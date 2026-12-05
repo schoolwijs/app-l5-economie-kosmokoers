@@ -22,6 +22,8 @@ if (external) { ok = false; console.error('Externe bestanden gevonden: ' + exter
 for (const f of ['schoolwijs.json', 'cover.svg']) {
   if (!fs.existsSync(path.join(root, f))) { ok = false; console.error('Bestand ontbreekt: ' + f); }
 }
-JSON.parse(fs.readFileSync(path.join(root, 'schoolwijs.json'), 'utf8'));
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'schoolwijs.json'), 'utf8'));
+// Schoolwijs weigert een samenvatting van meer dan 160 tekens.
+if (!manifest.summary || manifest.summary.length > 160) { ok = false; console.error('summary in schoolwijs.json heeft ' + (manifest.summary || '').length + ' tekens (max 160).'); }
 console.log(ok ? 'index.html is in orde (' + scripts.length + ' script).' : 'index.html heeft fouten.');
 process.exit(ok ? 0 : 1);
