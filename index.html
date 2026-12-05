@@ -81,8 +81,17 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 
 .money b { font-variant-numeric: tabular-nums; }
 .money:hover span { text-decoration: underline; }
 .money:focus-visible { outline: 3px solid var(--sky); }
-.side-go { padding: .6rem .75rem .75rem; border-top: 2px solid var(--ink); margin-top: auto; }
-.side-go .btn { width: 100%; }
+.journey { padding: .55rem .75rem; border-top: 2px solid var(--ink); background: var(--night); }
+.journey .btn { width: 100%; }
+.journey p { margin: 0; color: #d9d5ee; font-size: .8rem; text-align: center; }
+.coach { margin: 0; padding: .5rem .75rem; border-top: 2px solid var(--ink); background: #e6f0ff; font-size: .84rem; display: grid; gap: .15rem; }
+.coach b { font-size: .66rem; text-transform: uppercase; letter-spacing: .08em; }
+.steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .45rem; }
+.steps li::marker { font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-sw-reduced-motion='true']) .btn.pulse { animation: pulse 1.6s ease-in-out infinite; }
+}
+@keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(255, 198, 66, .55), 2px 2px 0 var(--ink); } }
 @media (max-width: 800px) {
   .side { max-height: 36vh; }
   .dock { grid-template-columns: 2.8rem 1fr; padding: .4rem .6rem; }
@@ -105,6 +114,7 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 
 .chip b { font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chip span { font-size: .66rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-soft); font-weight: 650; }
 .chip.accent { background: var(--sun); }
+.hud .help { margin-left: auto; align-self: center; }
 .chip.warn { background: #ffd9cf; }
 @media (max-width: 800px) {
   .hud { gap: .3rem; }
@@ -1407,6 +1417,7 @@ function renderHUD() {
     <div class="chip accent"><span>Week</span><b>${Math.min(S.week, S.weeks)} / ${S.weeks}</b></div>
     <div class="chip"><span>Geld</span><b class="${S.cash < 0 ? 'bad' : ''}">${fmt(S.cash)}</b></div>
     <div class="chip"><span>Nettowaarde</span><b>${fmt(netWorth())}</b></div>
+    <button class="btn small plain help" data-act="help">Hoe speel je?</button>
     ${S.loan > 0 ? `<div class="chip ${warnLoan ? 'warn' : ''}"><span>Lening</span><b>${fmt(S.loan)}</b></div>` : ''}
 `;
 }
@@ -1422,11 +1433,16 @@ function renderSide() {
   const fuelK = S.fuel / sh.tank, cargoK = cargoUsed() / sh.cargo;
   const fillCost = Math.round((sh.tank - S.fuel) * fuelPrice());
   const debt = S.loan + (S.flits || 0);
+  const coach = coachStep();
   $('#side').innerHTML = `
     <div class="dock">
       <svg viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(p, 0, 0, 5.8, 's')}</svg>
       <div><div class="kick">Je bent op</div><h2>${pl.name}</h2><p>${pl.about}</p></div>
     </div>
+    <div class="journey">${ui.tab !== 'reizen'
+      ? `<button class="btn big ${coach && coach.go ? 'pulse' : ''}" data-tab="reizen">Vertrek: kies een planeet</button>`
+      : '<p>Klik op de kaart op een planeet.</p>'}</div>
+    ${coach ? `<p class="coach" role="status"><b>${coach.step}</b>${coach.text}</p>` : ''}
     <button class="spec" data-tab="nieuws" title="Meer bij Nieuws">★ ${SPECIAL_SHORT[pl.special] || ''}</button>
     <div class="side-sec">
       <h3>Voor je vertrekt</h3>
@@ -1449,7 +1465,32 @@ function renderSide() {
       <button class="money" data-tab="bank"><span>Leningen</span><b class="${debt ? 'bad' : ''}">${fmt(debt)}</b></button>
       <button class="money" data-tab="beurs"><span>Aandelen</span><b>${fmt(stockValue())}</b></button>
     </div>
-    ${ui.tab !== 'reizen' ? '<div class="side-go"><button class="btn big" data-tab="reizen">Kies een bestemming</button></div>' : ''}`;
+`;
+}
+
+// Wat moet een nieuwe speler nu doen? Alleen in de eerste weken.
+function coachStep() {
+  if (S.week > 3 || S.over) return null;
+  const cargo = cargoUsed() > 0;
+  if (S.week === 1 && !cargo) return { step: 'Stap 1 van 3', text: 'Koop goederen bij Markt. Kies goederen met een groen bolletje: die zijn hier goedkoop.' };
+  if (S.week === 1 && (S.wageDue > 0 || S.fuel < ship().tank * 0.5)) return { step: 'Stap 2 van 3', text: 'Betaal het loon van je bemanning' + (S.fuel < ship().tank * 0.5 ? ' en tank bij' : '') + '. Dat doe je hieronder.' };
+  if (S.week === 1) return { step: 'Stap 3 van 3', text: 'Klik op Vertrek. Kies een planeet waar je goederen duur zijn. Een reis duurt één week.', go: true };
+  if (cargo && Object.keys(S.bought).length === 0) return { step: 'Verkopen', text: 'Ga naar Markt en verkoop je goederen. Is de prijs hoger dan wat je betaalde? Dan maak je winst.' };
+  return { step: 'Zo ga je verder', text: 'Koop weer goedkope goederen, betaal het loon en vertrek. Elke reis is één week.', go: cargo && !S.wageDue };
+}
+
+function showQuickStart(next) {
+  openDialog(`<p class="kicker">Hoe speel je?</p>
+    <h2 id="dlg-title">Handelen in 4 stappen</h2>
+    <ol class="steps">
+      <li><b>Je doel.</b> Na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven. Je nettowaarde is alles wat je bezit min je schulden.</li>
+      <li><b>Kopen.</b> Ga naar <b>Markt</b>. Koop goederen die hier goedkoop zijn (groen bolletje).</li>
+      <li><b>Vertrekken.</b> Betaal links het loon en tank bij. Klik dan links bovenaan op <b>Vertrek: kies een planeet</b>. Klik op de kaart op een planeet waar je goederen duur zijn. Een reis duurt één week.</li>
+      <li><b>Verkopen.</b> Op de nieuwe planeet ga je naar <b>Markt</b>. Is de prijs hoger dan wat je betaalde? Verkoop dan: je maakt winst.</li>
+    </ol>
+    <p class="small muted" style="margin:0">Na elke reis krijg je één vraag over economie. Je kunt deze uitleg altijd terugvinden met de knop "Hoe speel je?" bovenaan.</p>
+    <div class="actions"><button class="btn big mint" data-qs="ok" data-autofocus>Ik begin</button></div>`);
+  $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
 }
 
 function renderTabs() {
@@ -1512,7 +1553,7 @@ function viewMarket() {
       <p class="muted small hint" style="margin:0">Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.</p>
     </div>`;
   }
-  return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt.')}
+  return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
     <div>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
     <table class="market">
@@ -1924,6 +1965,7 @@ document.addEventListener('click', (ev) => {
   if (d.act === 'compare') { ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render(); $('#tab-reizen').focus(); }
   if (d.chart) { ui.chart = d.chart; render(); }
   if (d.act === 'closeov') { ui.dest = null; render(); }
+  if (d.act === 'help') showQuickStart();
 });
 
 function selectPlanet(i) {
@@ -2047,7 +2089,7 @@ function showIntro(saved) {
       S.q.missed = missedFromStore.slice();
       closeDialog(); render(); save();
       if (sw) { try { sw.progress(0, S.weeks); } catch (e) { console.warn(e); } }
-      showQuestion();
+      showQuickStart(() => showQuestion());
     }
   };
 }
@@ -2184,6 +2226,8 @@ async function boot() {
     }
     if (shot === 'aankomst') { buy(0, 20); depart(3); }
     if (shot === 'planeet') { selectPlanet(6); }
+    if (shot === 'help') { showQuickStart(); }
+    if (shot === 'stap3') { buy(0, 20); payCrew(); render(); }
     return;
   }
   const saved = await storeGet(SAVE_KEY);
