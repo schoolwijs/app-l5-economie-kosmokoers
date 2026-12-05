@@ -41,6 +41,8 @@ Oefent een leerling vrij, dan kiest de leerling deze instellingen zelf.
 
 Open `index.html` in een browser. Zonder Schoolwijs bewaart het spel de voortgang in de browser.
 
+Wil je het spel als apart venster? Installeer [Node.js](https://nodejs.org) en typ in deze map `npm install` en daarna `npm start`. Het venster toont hetzelfde `index.html`.
+
 Voor een automatische test open je `index.html?selftest`. De uitkomst verschijnt als JSON op de pagina.
 
 ## Licentie

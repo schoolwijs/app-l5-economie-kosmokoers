@@ -2139,6 +2139,7 @@ async function selfTest() {
   const out = JSON.stringify({ version: 1, steps });
   const pre = $('#selftest'); pre.textContent = out; pre.hidden = false;
   document.title = 'SELFTEST ' + out;
+  window.__selftest = { version: 1, steps };
 }
 
 boot();

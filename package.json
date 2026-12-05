@@ -1,0 +1,15 @@
+{
+  "name": "kosmokoers",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kosmokoers: handelsspel voor de les economie (Schoolwijs). Ook als los venster met Electron.",
+  "main": "desktop.js",
+  "license": "MIT",
+  "scripts": {
+    "build": "node --check desktop.js && node scripts/check-html.js",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}
