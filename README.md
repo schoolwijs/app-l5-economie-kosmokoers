@@ -2,7 +2,7 @@
 
 Een handelsspel voor de les economie in het 4e jaar secundair onderwijs (Vlaanderen).
 
-Je leidt een klein handelsbedrijf met één ruimteschip. Je koopt goederen op een planeet waar ze goedkoop zijn en verkoopt ze op een planeet waar ze duur zijn. Je betaalt loon, brandstof en heffingen. Je kiest zelf of je leent, spaart, je lading verzekert of aandelen koopt. Zes andere bedrijven doen hetzelfde. Na 10, 20 of 30 weken wint het bedrijf met de hoogste nettowaarde.
+Je leidt een klein handelsbedrijf met één ruimteschip. Je koopt goederen op een planeet waar ze goedkoop zijn en verkoopt ze op een planeet waar ze duur zijn. Voor je vertrekt, zie je wat elk goed op elke planeet kost. Je betaalt loon, brandstof en heffingen. Je kiest zelf of je leent (bij de bank of bij het dure Flitskrediet), spaart, je lading verzekert, aandelen koopt of investeert in een tankstation of landingsplatform. Zes andere bedrijven doen hetzelfde. Na 10, 20 of 30 weken wint het bedrijf met de hoogste nettowaarde.
 
 Elke week stelt de econoom één vraag over wat er net gebeurde: vraag en aanbod, winst, vaste en variabele kosten, nettowaarde, heffingen, prijs en vraag, rente, risico en verzekering, winst in procent en de beurs. Een fout antwoord krijgt uitleg en komt later terug.
 

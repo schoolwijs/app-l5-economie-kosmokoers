@@ -157,7 +157,11 @@ input[type='range'] { accent-color: var(--ink); width: 100%; min-height: 2rem; }
 .supply { border-collapse: separate; border-spacing: 2px; font-size: .72rem; width: 100%; }
 .supply th { font-weight: 700; text-align: center; padding: .1rem; }
 .supply th.g { text-align: left; white-space: nowrap; }
-.supply td { height: 1.3rem; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.supply td { height: 1.3rem; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; padding: 0 .15rem; }
+.supply td.here { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
+.supply th.here { text-decoration: underline; text-underline-offset: 2px; }
+.supply tr.sel th.g { color: var(--accent, #e0532f); }
+.chart-scroll { overflow-x: auto; }
 
 /* ---------- charts ---------- */
 .spark { width: 5rem; height: 1.4rem; display: block; }
@@ -259,8 +263,26 @@ const SAVE_RATE = 0.01;      // spaarrente per week (origineel 82:29f8)
 const LOAN_RATE = 0.05;      // leenrente per week bij de start (origineel 82:288c)
 const LOAN_RATE_MIN = 0.04;  // goede naam bij de bank: rente 1 punt lager, niet onder 4% (origineel 61:2b06)
 const CREDIT_BASE = 10000;   // vaste kredietlimiet (origineel 100.000 kubar, 82:28ae)
-const COMMISSION = 0.01;     // makelaarsloon op de beurs (1%, handleiding)
+const COMMISSION = 0.01;     // makelaarsloon op de beurs (1%, origineel 89:281a)
 const START_CASH = 5000;     // startgeld (origineel 50.000 kubar, 11:027e)
+const IMPORT_TAX = 3;        // invoerheffing in % bij aankomst (origineel 82:31a4)
+const EXPORT_TAX = 2;        // uitvoerheffing in % op wat je kocht, bij vertrek (origineel 82:30ec)
+const PAX_TAX = 15;          // belasting op ticketgeld in % (origineel 82:3864)
+const UNION_RAISE = 10;      // staking: de vakbond eist €10 meer loon per persoon (origineel 60:1ea6, 62:5616)
+const MIN_TICKET = 10;
+// Flitskrediet (de rol van Mr. Zinn): limiet €20.000 (origineel 200.000 kubar, 82:2b46).
+// Het origineel rekent 4% (82:2b56); hier 8%, zodat de les "snel geld is duur geld" klopt.
+const FLITS_LIMIT = 20000;
+const FLITS_RATE = 0.08;
+const flitsRoom = () => Math.max(0, Math.floor(FLITS_LIMIT / (1 + FLITS_RATE) / 100) * 100 - (S.flits || 0)); // na 1 week rente blijf je onder de limiet
+// Faciliteiten die je kunt kopen. Andere schepen betalen een vergoeding als ze landen (geschat).
+const FAC_TYPES = [
+  { type: 'tank', name: 'Tankstation', fee: [50, 80] },
+  { type: 'pad', name: 'Landingsplatform', fee: [70, 110] },
+  { type: 'balie', name: 'Ticketbalie', fee: [60, 90] },
+];
+const FAC_EVERY = 3;         // elke 3 weken een nieuw aanbod
+const FAC_PRICE = 15;        // prijs = 15 x de vergoeding       // laagste ticketprijs (origineel 100 kubar, 20:0f26)
 const pct = (r) => nf.format(Math.round(r * 1000) / 10) + '%';
 const LEVELS = { makkelijk: 0.35, normaal: 0.6, moeilijk: 0.85 };
 
@@ -280,19 +302,19 @@ const GOODS = [
 ];
 
 const PLANETS = [
-  { name: 'Frituria', x: 21, y: 41, r: 5.2, color: '#ffb23f', accent: '#e06a2c', style: 'spots', tariff: 3, paxTax: 8, fuel: 1.0, ins: 1.0, special: 'tip',
+  { name: 'Frituria', x: 21, y: 41, r: 5.2, color: '#ffb23f', accent: '#e06a2c', style: 'spots', fuel: 1.0, special: 'tip',
     about: 'Een warme planeet. Hier maken ze frieten en chocolade.' },
-  { name: 'Velora', x: 38, y: 15, r: 4.6, color: '#ff7aa8', accent: '#ffe0ea', style: 'rings', tariff: 5, paxTax: 12, fuel: 1.15, ins: 1.1, special: 'reclame',
+  { name: 'Velora', x: 38, y: 15, r: 4.6, color: '#ff7aa8', accent: '#ffe0ea', style: 'rings', fuel: 1.15, special: 'reclame',
     about: 'De planeet van de mode. Hier maken ze hoodies en sneakers.' },
-  { name: 'Pixelon', x: 61, y: 31, r: 5.6, color: '#5b8cff', accent: '#c4d6ff', style: 'grid', tariff: 5, paxTax: 10, fuel: 1.1, ins: 1.05, special: 'motor',
+  { name: 'Pixelon', x: 61, y: 31, r: 5.6, color: '#5b8cff', accent: '#c4d6ff', style: 'grid', fuel: 1.1, special: 'motor',
     about: 'Een planeet vol fabrieken. Hier maken ze oortjes, controllers en steps.' },
-  { name: 'Kaskado', x: 41, y: 52, r: 5.0, color: '#2fc0c9', accent: '#d2f6f3', style: 'waves', tariff: 3, paxTax: 9, fuel: 0.95, ins: 0.7, special: 'verzekering',
+  { name: 'Kaskado', x: 41, y: 52, r: 5.0, color: '#2fc0c9', accent: '#d2f6f3', style: 'waves', fuel: 0.95, special: 'verzekering',
     about: 'Een waterplaneet. Hier maken ze bubbelthee en sportdrank.' },
-  { name: 'Grindel', x: 80, y: 50, r: 5.4, color: '#a3968a', accent: '#6b6058', style: 'craters', tariff: 4, paxTax: 7, fuel: 0.9, ins: 1.15, special: 'werf',
+  { name: 'Grindel', x: 80, y: 50, r: 5.4, color: '#a3968a', accent: '#6b6058', style: 'craters', fuel: 0.9, special: 'werf',
     about: 'Een rotsplaneet met mijnen en een grote scheepswerf. Hier maken ze steps en skateboards.' },
-  { name: 'Mellow', x: 84, y: 14, r: 4.4, color: '#86d46f', accent: '#dcf6cf', style: 'smallring', tariff: 2, paxTax: 11, fuel: 1.05, ins: 0.95, special: 'trend',
+  { name: 'Mellow', x: 84, y: 14, r: 4.4, color: '#86d46f', accent: '#dcf6cf', style: 'smallring', fuel: 1.05, special: 'trend',
     about: 'Een rustige planeet vol tekenaars en spelwinkels. Hier maken ze manga en ruilkaarten.' },
-  { name: 'Nordra', x: 9, y: 11, r: 4.2, color: '#dcedff', accent: '#8fb9e6', style: 'ice', tariff: 6, paxTax: 14, fuel: 0.75, ins: 1.2, special: 'brandstof',
+  { name: 'Nordra', x: 9, y: 11, r: 4.2, color: '#dcedff', accent: '#8fb9e6', style: 'ice', fuel: 0.75, special: 'brandstof',
     about: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.' },
 ];
 
@@ -333,7 +355,7 @@ const MILESTONES = {
 
 // ---------- toestand ----------
 let S = null;
-const ui = { tab: 'markt', sel: null, qty: 1, dest: null, showSupply: false, buyShares: 1, bankAmount: 1000 };
+const ui = { tab: 'markt', sel: null, qty: 1, dest: null, showSupply: false, chart: 'prijs', buyShares: 1, bankAmount: 1000 };
 
 function rand() {
   let t = (S.rng = (S.rng + 0x6D2B79F5) >>> 0);
@@ -348,16 +370,18 @@ const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = 
 const dist = (a, b) => Math.round(Math.hypot(PLANETS[a].x - PLANETS[b].x, PLANETS[a].y - PLANETS[b].y));
 const ship = () => SHIPS[S.ship];
 const speed = () => ship().speed + S.engine;
-const wage = () => ship().crew * WAGE;
+const wage = () => ship().crew * (WAGE + (S.wageAdd || 0));
 const cargoUsed = () => Object.values(S.cargo).reduce((a, c) => a + c.qty, 0);
 const cargoValue = () => Object.values(S.cargo).reduce((a, c) => a + c.qty * c.avg, 0);
 const shipValue = () => Math.round(ship().price * 0.7);
 const stockValue = () => S.shares.reduce((a, n, i) => a + n * S.stocks[i].price, 0);
-const netWorth = () => Math.round(S.cash + S.savings + stockValue() + cargoValue() + shipValue() - S.loan - S.wageDue);
+const netWorth = () => Math.round(S.cash + S.savings + stockValue() + cargoValue() + shipValue() - S.loan - (S.flits || 0) - S.wageDue);
 const creditLimit = () => Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8));
 const loanRate = () => S.loanRate ?? LOAN_RATE;
 const hasEvent = (type, p, g) => S.events.some((e) => e.type === type && (p === undefined || e.p === p) && (g === undefined || e.g === g));
-const tariff = (p) => PLANETS[p].tariff * (hasEvent('belasting', p) ? 2 : 1);
+// Eén invoerheffing voor alle planeten. Nieuws kan ze op één planeet 1 punt hoger maken (origineel 45:333a).
+const tariff = (p) => IMPORT_TAX + (hasEvent('belasting', p) ? 1 : 0);
+const exportTax = () => Math.round(Object.values(S.bought).reduce((a, b) => a + Math.max(0, b.total), 0) * EXPORT_TAX / 100);
 const fuelNeed = (a, b) => Math.ceil(dist(a, b) * ship().fuelRate * (hasEvent('zonnestorm', b) ? 1.5 : 1));
 const fuelPrice = () => round2(FUEL_BASE * PLANETS[S.planet].fuel * S.fuelNoise);
 const p0 = (d) => 25 + 0.9 * d;
@@ -386,8 +410,10 @@ function quote(p, g, q, dir, start) {
   return { total: Math.round(total), s };
 }
 
+// Basispremie: elke week een toevalsbedrag tussen €1,50 en €101,50 (origineel 15 + toeval 0..1000 kubar, 82:283a, 82:2852).
+// Daarbovenop 1% van de waarde van je lading (geschat), en meer na elke schade.
 function premium() {
-  return Math.round((0.025 * cargoValue() + 0.012 * ship().price) * PLANETS[S.planet].ins * (1 + 0.15 * S.claims) * S.insNoise);
+  return Math.round(((S.insBase ?? 50) + 0.01 * cargoValue()) * (1 + 0.15 * S.claims) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1));
 }
 const adsBase = () => 60 * (S.ship + 1);
 function paxBonus() {
@@ -416,7 +442,7 @@ function newGame(weeks, level, seed) {
     adsPax: 0, adsGoods: 0, ticket: 45,
     shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), stockWeek: 0,
     stocks: [42, 75, 118, 60, 88, 35, 55].map((p) => ({ price: p, trend: 0, hist: [p], crashed: false })),
-    supply: SUPPLY0.map((r) => r.slice()), noise: [], avail: [], fuelNoise: 1, insNoise: 1,
+    supply: SUPPLY0.map((r) => r.slice()), noise: [], avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: 0, facs: [], offer: null,
     events: [], next: [], ais: [], late: [], hist: [], trendPaid: 0,
     q: { asked: 0, right: 0, again: [], seen: {}, count: {}, missed: [] },
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
@@ -438,7 +464,7 @@ function newGame(weeks, level, seed) {
 function rollNoise() {
   S.noise = PLANETS.map(() => GOODS.map(() => 1 + (rand() - 0.5) * 0.12));
   S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
-  S.insNoise = 1 + (rand() - 0.5) * 0.2;
+  S.insBase = rint(15, 1015) / 10;
 }
 
 function computeAvail(adsMult) {
@@ -478,7 +504,7 @@ function eventText(e) {
     case 'staking': return ['Staking in de haven van ' + P + '.', 'Er zijn minder goederen te koop. De prijzen op ' + P + ' stijgen.'];
     case 'tekort': return ['Tekort aan ' + G + ' op ' + P + '.', 'Er is bijna geen aanbod. Verkopers vragen een hoge prijs.'];
     case 'overschot': return ['Te veel ' + G + ' op ' + P + '.', 'Er is heel veel aanbod. De prijs op ' + P + ' is laag.'];
-    case 'belasting': return [P + ' verhoogt de heffingen.', 'De invoerheffing op ' + P + ' is drie weken dubbel zo hoog.'];
+    case 'belasting': return [P + ' verhoogt de heffingen.', 'De invoerheffing op ' + P + ' is drie weken ' + (IMPORT_TAX + 1) + '% in plaats van ' + IMPORT_TAX + '%.'];
     case 'beursop': return ['Goed nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' maken meer winst dan verwacht.'];
     case 'beursneer': return ['Slecht nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' verkopen minder dan verwacht.'];
     case 'piraten': return ['Piraten bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan is de kans op een overval groot.'];
@@ -687,6 +713,16 @@ function bank(action, amount) {
     if (amount <= 0) return toast('Je kredietlimiet is bereikt.');
     S.loan += amount; S.cash += amount;
     toast('Je leende ' + fmt(amount) + '. Je betaalt ' + pct(loanRate()) + ' rente per week.');
+  } else if (action === 'flitsleen') {
+    amount = Math.min(amount, flitsRoom());
+    if (amount <= 0) return toast('Flitskrediet leent je nu niets meer.');
+    S.flits += amount; S.cash += amount;
+    toast('Je leende ' + fmt(amount) + ' bij Flitskrediet. Je betaalt ' + pct(FLITS_RATE) + ' rente per week.');
+  } else if (action === 'flitsbetaal') {
+    amount = Math.min(amount, S.flits, Math.max(0, S.cash));
+    if (amount <= 0) return;
+    S.flits -= amount; S.cash -= amount;
+    toast('Je betaalde ' + fmt(amount) + ' terug aan Flitskrediet.');
   } else if (action === 'betaal') {
     amount = Math.min(amount, S.loan, Math.max(0, S.cash));
     if (amount <= 0) return;
@@ -719,6 +755,17 @@ function sellShares(n) {
   S.shareCost[i] = S.shares[i] ? S.shareCost[i] * (S.shares[i] - n) / S.shares[i] : 0;
   S.shares[i] -= n; S.cash += net;
   toast('Je verkocht ' + n + ' aandelen voor ' + fmt(net) + ' (na 1% commissie).');
+  save(); render();
+}
+
+function buyFacility() {
+  const o = S.offer;
+  if (!o || o.p !== S.planet || o.owner !== undefined) return;
+  if (o.price > S.cash) return toast('Je hebt niet genoeg geld. Je kunt een lening nemen.');
+  S.cash -= o.price;
+  S.facs.push({ p: o.p, type: o.type, name: o.name, fee: o.fee, price: o.price, owner: -1, earned: 0, since: S.week });
+  S.offer = null;
+  toast('Je kocht het ' + o.name.toLowerCase() + ' op ' + PLANETS[o.p].name + '. Andere schepen betalen je nu ' + fmt(o.fee) + ' als ze er landen.');
   save(); render();
 }
 
@@ -767,17 +814,24 @@ function depart(dest) {
     report.stayed = true;
     report.to = from;
     report.lines.push(['Je bemanning kreeg geen loon en staakt. Je blijft deze week op ' + PLANETS[from].name + '.', null]);
+    // Zoals in het origineel: na een staking eist de vakbond meer loon.
+    S.wageAdd = (S.wageAdd || 0) + UNION_RAISE;
+    report.lines.push(['De vakbond eist ' + fmt(UNION_RAISE) + ' meer loon per persoon. Het loon is nu ' + fmt(WAGE + S.wageAdd) + ' per persoon per week.', null]);
     return endWeek(from, report, 0);
   }
+
+  // Uitvoerheffing op wat je hier kocht.
+  const ex = exportTax();
+  if (ex) { S.cash -= ex; report.lines.push(['Uitvoerheffing ' + PLANETS[from].name + ' (' + EXPORT_TAX + '% van wat je hier kocht)', -ex]); }
 
   // Passagiers stappen in en betalen hun ticket.
   const d = dist(from, dest);
   const pax = Math.min(ship().seats, Math.round(ship().seats * paxFrac(S.ticket, d) * (0.85 + rand() * 0.3)));
   const rev = pax * S.ticket;
-  const ptax = Math.round(rev * PLANETS[from].paxTax / 100);
+  const ptax = Math.round(rev * PAX_TAX / 100);
   S.cash += rev - ptax;
   report.lines.push([pax + ' passagiers betaalden ' + fmt(S.ticket) + ' per ticket', rev]);
-  if (ptax) report.lines.push(['Belasting op passagiers (' + PLANETS[from].paxTax + '%)', -ptax]);
+  if (ptax) report.lines.push(['Belasting op passagiers (' + PAX_TAX + '%)', -ptax]);
 
   S.fuel -= need;
   report.lines.push(['Je verbruikte ' + need + ' liter brandstof.', null]);
@@ -835,6 +889,9 @@ function endWeek(dest, report, myTime) {
   S.savings += si; S.loan += li;
   if (si) report.lines.push(['Spaarrente (' + pct(SAVE_RATE) + ')', si]);
   if (li) report.lines.push(['Rente op je lening (' + pct(loanRate()) + ') komt bij je schuld', -li]);
+  const fi = Math.round((S.flits || 0) * FLITS_RATE);
+  if (fi) { S.flits += fi; report.lines.push(['Rente bij Flitskrediet (' + pct(FLITS_RATE) + ') komt bij je schuld', -fi]); }
+  if (S.flits > FLITS_LIMIT * 0.85 && S.flits <= FLITS_LIMIT) report.lines.push(['Let op: je schuld bij Flitskrediet is ' + fmt(S.flits) + '. Boven ' + fmt(FLITS_LIMIT) + ' neemt Flitskrediet je schip af. Betaal snel iets terug.', null]);
 
   // Beurs: koersen volgen trends. Een stijging geeft meer kans op een nieuwe stijging.
   S.stocks.forEach((st, i) => {
@@ -877,6 +934,39 @@ function endWeek(dest, report, myTime) {
     else aiTrade(ai, report);
   }
 
+  // Faciliteiten
+  S.facs = S.facs || [];
+  for (const fc of S.facs) {
+    const ships = S.ais.filter((a) => a.planet === fc.p && a.i !== fc.owner).length + rint(1, 3);
+    if (fc.owner === -1) {
+      const inc = ships * fc.fee;
+      fc.earned += inc; S.cash += inc;
+      report.lines.push([fc.name + ' op ' + PLANETS[fc.p].name + ': ' + ships + ' schepen betaalden je', inc]);
+    } else {
+      S.ais[fc.owner].cash += ships * fc.fee;
+      if (dest === fc.p) { S.cash -= fc.fee; report.lines.push([fc.name + ' van ' + COMPANIES[fc.owner].name + ' op ' + PLANETS[fc.p].name, -fc.fee]); }
+    }
+  }
+  if (S.offer && S.offer.until < S.week) S.offer = null;
+  if (S.offer) {
+    const buyer = S.ais.find((a) => a.planet === S.offer.p && a.cash > S.offer.price * 2.5 && rand() < 0.35);
+    if (buyer) {
+      buyer.cash -= S.offer.price;
+      S.facs.push({ ...S.offer, owner: buyer.i, earned: 0, since: S.week });
+      report.rivals.push(COMPANIES[buyer.i].name + ' kocht het ' + S.offer.name.toLowerCase() + ' op ' + PLANETS[S.offer.p].name + '.');
+      S.offer = null;
+    }
+  }
+  if (!S.offer && S.week % FAC_EVERY === 0 && S.week < S.weeks) {
+    const free = [];
+    PLANETS.forEach((_, p) => FAC_TYPES.forEach((t) => { if (!S.facs.some((x) => x.p === p && x.type === t.type)) free.push({ p, t }); }));
+    if (free.length) {
+      const { p, t } = pick(free);
+      const fee = roundTo(rint(t.fee[0], t.fee[1]), 5);
+      S.offer = { p, type: t.type, name: t.name, fee, price: fee * FAC_PRICE, until: S.week + 2 };
+    }
+  }
+
   // Invoerheffing
   if (!report.stayed) {
     const imp = Math.round(cargoValue() * tariff(dest) / 100);
@@ -898,7 +988,7 @@ function endWeek(dest, report, myTime) {
       report.lines.push(['Je hebt een goede naam bij de bank. Je leenrente daalt naar ' + pct(S.loanRate) + ' per week.', null]);
     }
   }
-  if (S.loan > creditLimit()) S.over = 'failliet';
+  if (S.loan > creditLimit() || (S.flits || 0) > FLITS_LIMIT) S.over = 'failliet';
   else if (S.week > S.weeks) S.over = 'einde';
   ui.dest = null;
   ui.sel = null;
@@ -1012,13 +1102,16 @@ function makeQuestion(type) {
       };
     }
     case 'belasting': {
-      const p = rint(0, PLANETS.length - 1);
-      const r = PLANETS[p].tariff;
+      const [kind, r, what] = pick([
+        ['invoerheffing', IMPORT_TAX, 'Je lading is %V waard als je aankomt.'],
+        ['uitvoerheffing', EXPORT_TAX, 'Je kocht op deze planeet voor %V goederen.'],
+        ['passagiersbelasting', PAX_TAX, 'Je passagiers betaalden samen %V voor hun tickets.'],
+      ]);
       const V = roundTo(1000 + rand() * 6000, 100);
       const correct = Math.round(V * r / 100);
       return {
-        item: 'belasting-' + r,
-        text: 'De invoerheffing op ' + PLANETS[p].name + ' is ' + r + '%. Je lading is ' + fmt(V) + ' waard. Hoeveel invoerheffing betaal je?',
+        item: 'belasting-' + kind,
+        text: 'De ' + kind + ' is ' + r + '%. ' + what.replace('%V', fmt(V)) + ' Hoeveel ' + kind + ' betaal je?',
         options: [opt(fmt(correct), true), opt(fmt(V * r / 10), false, 'procent'), opt(fmt(r), false, 'procent'), opt(fmt(V + correct), false, 'procent')],
         explain: r + '% betekent ' + r + ' euro per 100 euro. ' + fmt(V) + ' : 100 × ' + r + ' = ' + fmt(correct) + '.',
       };
@@ -1333,7 +1426,7 @@ function viewMarket() {
   }
   return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje).')}
     <div>
-    <h2>Markt van ${PLANETS[S.planet].name}</h2>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
     <table class="market">
       <thead><tr><th>Goed</th><th class="num">Prijs per krat</th><th class="num rng">Laagste – hoogste</th><th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
       <tbody>${rows}</tbody>
@@ -1356,7 +1449,7 @@ function viewTravel() {
     const ok = S.fuel >= need;
     return `<div class="dest ${ui.dest === i ? 'sel' : ''}">
       <svg class="pl" viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(i, 0, 0, 4.6, 'd')}</svg>
-      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
+      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${cargoUsed() ? ' · je lading brengt daar ± ' + fmt(cargoWorthAt(i)) + ' op' : ''}${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
       <button class="btn ${ok ? '' : 'plain'}" data-go="${i}" ${ok ? '' : 'disabled'} aria-label="Vlieg naar ${pl.name}">${ok ? 'Vlieg' : 'Te weinig brandstof'}</button>
     </div>`;
   }).join('');
@@ -1370,7 +1463,7 @@ function viewTravel() {
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd.');
   return `${tip('Betaal het loon, tank bij en kies een planeet. Elke reis duurt één week.')}
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
-    <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg' : 'Toon'} aanbodkaart</button></div>
+    <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
   ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Kijk hieronder bij "Voor je vertrekt".</p>` : ''}
   ${ui.showSupply ? supplyChart() : ''}
   <div style="display:grid;gap:.4rem">${dests}</div>
@@ -1386,8 +1479,8 @@ function viewTravel() {
     </div>
     <div class="box">
       <h3>Passagiers en reclame</h3>
-      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen · belasting ${PLANETS[cur].paxTax}%</label>
-      <input id="ticket" type="range" min="10" max="${maxP}" step="5" value="${S.ticket}">
+      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen · belasting ${PAX_TAX}%</label>
+      <input id="ticket" type="range" min="${MIN_TICKET}" max="${maxP}" step="5" value="${S.ticket}">
       <p class="small muted">Een hoge prijs geeft minder passagiers. Kijk bij elke planeet hoeveel passagiers je verwacht.</p>
       <div class="small">Reclame voor passagiers (deze reis)</div>
       <div class="seg" role="group" aria-label="Reclame voor passagiers">${adsSeg('pax', S.adsPax)}</div>
@@ -1398,14 +1491,41 @@ function viewTravel() {
   </div>`;
 }
 
+// Prijzen (of aanbod) van elk goed op elke planeet, zodat je voor vertrek kunt vergelijken.
 function supplyChart() {
-  const head = PLANETS.map((p) => `<th title="${p.name}">${p.name.slice(0, 4)}</th>`).join('');
-  const rows = GOODS.map((g, gi) => `<tr><th class="g">${g.name}</th>${PLANETS.map((_, p) => {
-    const s = S.supply[p][gi];
-    return `<td style="background:${supplyColor(s)}" title="${PLANETS[p].name}: aanbod ${Math.round(s * 100)}%">${Math.round(s * 100)}</td>`;
-  }).join('')}</tr>`).join('');
-  return `<div class="box"><h3>Aanbodkaart (aanbod in %)</h3><p class="small muted">Groen: veel aanbod, lage prijs. Koraal: weinig aanbod, hoge prijs.</p>
-    <table class="supply"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const cur = S.planet;
+  const prices = ui.chart !== 'aanbod';
+  const head = PLANETS.map((p, i) => `<th title="${p.name}" class="${i === cur ? 'here' : ''}">${p.name.slice(0, 4)}</th>`).join('');
+  const rows = GOODS.map((g, gi) => {
+    const own = S.cargo[gi];
+    const cells = PLANETS.map((_, p) => {
+      if (!prices) {
+        const s = S.supply[p][gi];
+        return `<td class="${p === cur ? 'here' : ''}" style="background:${supplyColor(s)}" title="${PLANETS[p].name}: aanbod ${Math.round(s * 100)}%">${Math.round(s * 100)}</td>`;
+      }
+      const pr = price(p, gi);
+      const [lo, hi] = range(gi);
+      const k = clamp((pr - lo) / (hi - lo), 0, 1);
+      const diff = pr - price(cur, gi);
+      const tip = p === cur ? PLANETS[p].name + ' (hier): ' + fmt(pr) : PLANETS[p].name + ': ' + fmt(pr) + ' (' + (diff >= 0 ? '+' : '−') + fmt(Math.abs(diff)) + ' tegenover hier)';
+      return `<td class="${p === cur ? 'here' : ''}" style="background:${supplyColor(1 - k)}" title="${tip}">${nf.format(pr)}</td>`;
+    }).join('');
+    return `<tr class="${ui.sel === gi ? 'sel' : ''}"><th class="g">${g.name}${own ? ' <span class="muted">(' + own.qty + ')</span>' : ''}</th>${cells}</tr>`;
+  }).join('');
+  const toggle = `<div class="seg" role="group" aria-label="Wat toont de tabel?">
+      <button data-chart="prijs" aria-pressed="${prices}">Prijzen</button><button data-chart="aanbod" aria-pressed="${!prices}">Aanbod</button></div>`;
+  const note = prices
+    ? 'Prijs per krat in euro, deze week. Groen: goedkoop. Koraal: duur. De omlijnde kolom is je planeet. Tussen haakjes: wat je in je ruim hebt. Let op: tot je aankomt, kunnen de prijzen nog veranderen.'
+    : 'Aanbod in %. Groen: veel aanbod, lage prijs. Koraal: weinig aanbod, hoge prijs.';
+  return `<div class="box"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${prices ? 'Prijzen op alle planeten' : 'Aanbod op alle planeten'}</h3>${toggle}</div>
+    <p class="small muted">${note}</p>
+    <div class="chart-scroll"><table class="supply"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+// Wat je lading opbrengt op een planeet (na invoerheffing), met de prijzen van deze week.
+function cargoWorthAt(p) {
+  const gross = Object.entries(S.cargo).reduce((a, [g, c]) => a + c.qty * price(p, +g), 0);
+  return Math.round(gross - cargoValue() * tariff(p) / 100);
 }
 
 function viewShip() {
@@ -1475,7 +1595,35 @@ function viewBank() {
       <button class="btn sky" data-bank="leen" ${room > 0 ? '' : 'disabled'}>Leen (max ${fmt(room)})</button>
       <button class="btn tomato" data-bank="betaal" ${S.loan > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal lening terug</button>
     </div>
+  </div>
+  <div class="split">
+    <div class="box">
+      <h2>Flitskrediet</h2>
+      <dl class="kv"><dt>Je schuld</dt><dd>${fmt(S.flits || 0)}</dd><dt>Rente</dt><dd>${pct(FLITS_RATE)} per week</dd><dt>Limiet</dt><dd>${fmt(FLITS_LIMIT)}</dd></dl>
+      <p class="small muted" style="margin:.3rem 0 .4rem">Flitskrediet vraagt geen uitleg en leent meteen. Maar de rente is hoog. Is je schuld hoger dan ${fmt(FLITS_LIMIT)}? Dan neemt Flitskrediet je schip af en ben je failliet. Het bedrag kies je hierboven.</p>
+      <div class="row">
+        <button class="btn sky" data-bank="flitsleen" ${flitsRoom() > 0 ? '' : 'disabled'}>Leen (max ${fmt(flitsRoom())})</button>
+        <button class="btn tomato" data-bank="flitsbetaal" ${S.flits > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal terug</button>
+      </div>
+    </div>
+    ${facilityBox()}
   </div>`;
+}
+
+function facilityBox() {
+  const o = S.offer;
+  const mine = (S.facs || []).filter((f) => f.owner === -1);
+  const others = (S.facs || []).filter((f) => f.owner !== -1);
+  let offer = '<p class="small muted">Nu is er geen faciliteit te koop. Elke 3 weken komt er een nieuwe. Kijk ook bij Nieuws.</p>';
+  if (o) {
+    const perWeek = o.fee * 3;
+    offer = `<p class="small">Te koop tot week ${o.until}: een <b>${o.name.toLowerCase()} op ${PLANETS[o.p].name}</b> voor <b>${fmt(o.price)}</b>. Elk schip dat er landt, betaalt ${fmt(o.fee)}. Met ongeveer 3 schepen per week verdien je ± ${fmt(perWeek)} per week. Dan heb je je geld terug na ± ${Math.ceil(o.price / perWeek)} weken.</p>
+      ${o.p === S.planet ? `<button class="btn mint" data-act="facility" ${S.cash >= o.price ? '' : 'disabled'}>Koop voor ${fmt(o.price)}</button>` : `<p class="small muted">Je kunt het alleen kopen als je op ${PLANETS[o.p].name} bent.</p>`}`;
+  }
+  const list = mine.length ? '<ul class="lines">' + mine.map((f) => `<li><span>${f.name} op ${PLANETS[f.p].name}</span><span>${fmt(f.earned)} verdiend</span></li>`).join('') + '</ul>' : '';
+  const theirs = others.length ? '<p class="small muted" style="margin:.3rem 0 0">Van concurrenten: ' + others.map((f) => f.name.toLowerCase() + ' op ' + PLANETS[f.p].name + ' (' + fmt(f.fee) + ')').join(', ') + '. Daar betaal jij als je landt.</p>' : '';
+  return `<div class="box"><h2>Investeren</h2>${offer}${list}${theirs}
+    <p class="small muted" style="margin:.3rem 0 0">Een faciliteit telt niet mee in je nettowaarde. Ze brengt wel elke week geld op.</p></div>`;
 }
 
 function sparkline(hist, color) {
@@ -1549,7 +1697,7 @@ function viewNews() {
   }
   return `${tip('Lees het nieuws voor je vertrekt. Het vertelt waar prijzen stijgen en waar het gevaarlijk is.')}
   <div class="split">
-    <div class="box"><h2>Nieuws van week ${Math.min(S.week, S.weeks)}</h2>${news.length ? '<ul class="lines">' + news.map(li).join('') + '</ul>' : '<p class="small muted">Geen groot nieuws deze week.</p>'}</div>
+    <div class="box"><h2>Nieuws van week ${Math.min(S.week, S.weeks)}</h2>${news.length ? '<ul class="lines">' + news.map(li).join('') + '</ul>' : '<p class="small muted">Geen groot nieuws deze week.</p>'}${S.offer ? `<p class="small" style="margin:.4rem 0 0"><b>Te koop:</b> een ${S.offer.name.toLowerCase()} op ${PLANETS[S.offer.p].name} (${fmt(S.offer.price)}). Kijk bij Bank.</p>` : ''}</div>
     <div class="box"><h2>Ruimteweer</h2>${weather.length ? '<ul class="lines">' + weather.map(li).join('') + '</ul>' : '<p class="small muted">Rustig ruimteweer. Geen gevaar op de routes.</p>'}
       <p class="small muted" style="margin:.4rem 0 0">Een verzekering betaalt je schade terug als er iets misgaat.</p></div>
   </div>
@@ -1605,7 +1753,7 @@ function render() {
 }
 function keyOf(el) {
   if (el.id) return '#' + el.id;
-  for (const a of ['data-sel', 'data-buy', 'data-sell', 'data-qty', 'data-qtyset', 'data-act', 'data-go', 'data-bank', 'data-fuel', 'data-shares', 'data-ship', 'data-bankset', 'data-shareset']) {
+  for (const a of ['data-sel', 'data-buy', 'data-sell', 'data-qty', 'data-qtyset', 'data-act', 'data-go', 'data-bank', 'data-fuel', 'data-shares', 'data-ship', 'data-bankset', 'data-shareset', 'data-chart']) {
     if (el.hasAttribute(a)) return `[${a}="${el.getAttribute(a)}"]`;
   }
   if (el.hasAttribute('data-ads')) return `[data-ads="${el.dataset.ads}"][data-amount="${el.dataset.amount}"]`;
@@ -1643,7 +1791,10 @@ document.addEventListener('click', (ev) => {
   if (d.act === 'insure') return buyInsurance();
   if (d.act === 'engine') return buyEngine();
   if (d.act === 'trend') return buyTrend();
+  if (d.act === 'facility') return buyFacility();
   if (d.act === 'supply') { ui.showSupply = !ui.showSupply; render(); }
+  if (d.act === 'compare') { ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render(); $('#tab-reizen').focus(); }
+  if (d.chart) { ui.chart = d.chart; render(); }
 });
 
 function selectPlanet(i) {
@@ -1758,7 +1909,7 @@ function showIntro(saved) {
     if (b.dataset.weeks) { choice.weeks = +b.dataset.weeks; press(); $('#wk-lbl').textContent = choice.weeks; }
     if (b.dataset.level) { choice.level = b.dataset.level; press(); }
     if (b.dataset.start === 'continue') {
-      S = saved; ui.tab = 'markt'; ui.sel = null; ui.dest = null;
+      S = saved; S.facs = S.facs || []; S.flits = S.flits || 0; ui.tab = 'markt'; ui.sel = null; ui.dest = null;
       closeDialog(); render();
       if (S.over) showEnd(); else if (S.pendingQuestion) showQuestion();
     }
@@ -1831,7 +1982,7 @@ async function showEnd() {
   const bankrupt = S.over === 'failliet';
   const msList = Object.keys(MILESTONES).filter((k) => S.ms[k]);
   openDialog(`<div class="kicker">${bankrupt ? 'Het spel is voorbij' : 'Einde van het spel'}</div>
-    <h2 id="dlg-title">${bankrupt ? 'Failliet! Je lening werd hoger dan je kredietlimiet.' : rank === 1 ? 'Je bent het rijkste bedrijf van het stelsel!' : 'Je eindigt op plaats ' + rank + ' van 7.'}</h2>
+    <h2 id="dlg-title">${bankrupt ? ((S.flits || 0) > FLITS_LIMIT ? 'Failliet! Flitskrediet nam je schip af.' : 'Failliet! Je lening werd hoger dan je kredietlimiet.') : rank === 1 ? 'Je bent het rijkste bedrijf van het stelsel!' : 'Je eindigt op plaats ' + rank + ' van 7.'}</h2>
     <div class="split">
       <ul class="lines">${list.map((l, i) => `<li${l.me ? ' style="font-weight:800"' : ''}><span>${i + 1}. ${l.name}</span><span>${fmt(l.nw)}</span></li>`).join('')}</ul>
       <div>
@@ -1940,6 +2091,18 @@ async function selfTest() {
   const hud = $('#hud').textContent;
   const hudOk = ['Week', 'Geld', 'Nettowaarde', 'Brandstof', 'Laadruim'].every((w) => hud.includes(w)) && !!$('#map svg') && !!$('#view table');
   steps.push({ step: 'hud', passed: hudOk && answered, detail: 'week, geld, nettowaarde, laadruim, brandstof, kaart en markt staan op het scherm; weekvraag beantwoord: ' + answered });
+  // Prijzen op andere planeten, voor vertrek.
+  ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render();
+  const cells = [...document.querySelectorAll('#view table.supply tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+  const pricesOk = cells.length === GOODS.length && cells.every((r) => r.length === PLANETS.length) && cells[3][2] === nf.format(price(2, 3));
+  ui.chart = 'aanbod'; render();
+  const supplyOk = !!document.querySelector('#view table.supply td');
+  ui.chart = 'prijs'; ui.showSupply = false; ui.tab = 'markt'; render();
+  steps.push({ step: 'prices', passed: pricesOk && supplyOk, detail: 'tabel met de prijs van ' + cells.length + ' goederen op ' + (cells[0] || []).length + ' planeten; aanbodtabel: ' + supplyOk });
+  // Flitskrediet: lenen en terugbetalen.
+  const c1 = S.cash; bank('flitsleen', 1000); const lent = S.flits === 1000 && S.cash === c1 + 1000; bank('flitsbetaal', 1000);
+  const flitsOk = lent && S.flits === 0 && S.cash === c1;
+  let facBought = 0;
   // Een eenvoudige speler speelt de rest van het spel uit, om te zien of alles blijft werken.
   const errors = [];
   const log = [];
@@ -1963,6 +2126,7 @@ async function selfTest() {
       let dest = (S.planet + 1) % PLANETS.length;
       if (best && best.v > 0) { buy(best.g, Math.floor(best.n * 0.9)); dest = best.d; }
       log.push(S.week + ':' + PLANETS[S.planet].name.slice(0, 3) + '>' + PLANETS[dest].name.slice(0, 3) + (best ? ' ' + GOODS[best.g].name.slice(0, 5) + ' ' + Math.floor(best.n * 0.9) + ' exp+' + Math.round(best.v) : '') + ' c' + Math.round(S.cash) + ' nw' + netWorth());
+      if (S.offer && S.offer.p === S.planet && S.cash > S.offer.price * 2) { buyFacility(); facBought++; }
       buyInsurance();
       if (S.week >= 4 && PLANETS[S.planet].special === 'werf' && S.ship < 1 && S.cash > SHIPS[1].price) buyShip(1);
       depart(dest);
@@ -1970,6 +2134,7 @@ async function selfTest() {
     }
   } catch (e) { errors.push(String(e)); }
   const ranking = [netWorth(), ...S.ais.map(aiNetWorth)];
+  steps.push({ step: 'bank', passed: flitsOk, detail: 'flitskrediet geleend en terugbetaald: ' + flitsOk + '; faciliteiten gekocht door speler: ' + facBought + ', door concurrenten: ' + S.facs.filter((f) => f.owner !== -1).length + ', verdiend: ' + fmt(S.facs.filter((f) => f.owner === -1).reduce((a, f) => a + f.earned, 0)) });
   steps.push({ step: 'playthrough', passed: !!S.over && errors.length === 0, detail: 'einde: ' + S.over + ', week ' + S.week + ', nettowaarde speler ' + fmt(netWorth()) + ', concurrenten ' + S.ais.map((a) => fmt(aiNetWorth(a))).join(' / ') + ', plaats ' + (ranking.filter((v) => v > ranking[0]).length + 1) + ', fouten: ' + (errors.join('; ') || 'geen'), log: /[?&]log/.test(location.search) ? log : undefined });
   const out = JSON.stringify({ version: 1, steps });
   const pre = $('#selftest'); pre.textContent = out; pre.hidden = false;
