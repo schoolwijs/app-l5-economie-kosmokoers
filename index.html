@@ -2145,12 +2145,14 @@ async function selfTest() {
   steps.push({ step: 'hud', passed: hudOk && answered, detail: 'week, geld, nettowaarde, laadruim, brandstof, kaart en markt staan op het scherm; weekvraag beantwoord: ' + answered });
   // Prijzen op andere planeten, voor vertrek.
   ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render();
-  const cells = [...document.querySelectorAll('#view table.supply tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+  const cells = [...document.querySelectorAll('#view table.supply tbody tr:not(.fuelrow)')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
   const pricesOk = cells.length === GOODS.length && cells.every((r) => r.length === PLANETS.length) && cells[3][2] === nf.format(price(2, 3));
+  const fuelCells = [...document.querySelectorAll('#view table.supply tr.fuelrow td')];
+  const fuelOk = fuelCells.length === PLANETS.length && fuelCells[6].textContent === fuelPriceAt(6).toFixed(2).replace('.', ',');
   ui.chart = 'aanbod'; render();
   const supplyOk = !!document.querySelector('#view table.supply td');
   ui.chart = 'prijs'; ui.showSupply = false; ui.tab = 'markt'; render();
-  steps.push({ step: 'prices', passed: pricesOk && supplyOk, detail: 'tabel met de prijs van ' + cells.length + ' goederen op ' + (cells[0] || []).length + ' planeten; aanbodtabel: ' + supplyOk });
+  steps.push({ step: 'prices', passed: pricesOk && supplyOk && fuelOk, detail: 'tabel met de prijs van ' + cells.length + ' goederen op ' + (cells[0] || []).length + ' planeten; brandstofrij: ' + fuelOk + '; aanbodtabel: ' + supplyOk });
   // Flitskrediet: lenen en terugbetalen.
   const c1 = S.cash; bank('flitsleen', 1000); const lent = S.flits === 1000 && S.cash === c1 + 1000; bank('flitsbetaal', 1000);
   const flitsOk = lent && S.flits === 0 && S.cash === c1;
