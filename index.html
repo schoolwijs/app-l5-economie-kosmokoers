@@ -1,0 +1,1982 @@
+<!doctype html>
+<html lang="nl-BE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmokoers</title>
+<script src="/_sdk/v1.js"></script>
+<style>
+:root {
+  --paper: #f4efe4;
+  --paper-2: #fbf8f1;
+  --ink: #1c1a2e;
+  --ink-soft: #5a566f;
+  --night: #1d1b32;
+  --tomato: #ff6a48;
+  --mint: #2fc79a;
+  --sun: #ffc642;
+  --sky: #5b8cff;
+  --rose: #ff7aa8;
+  --good: #137a54;
+  --bad: #c13a22;
+  --radius: 14px;
+  --shadow: 3px 3px 0 var(--ink);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html { font-size: 100%; }
+@media (min-width: 1600px) and (min-height: 800px) { html, html[data-sw-reading='large'] { font-size: 150%; } }
+html[data-sw-reading='dyslexia'] body { letter-spacing: .03em; word-spacing: .12em; }
+body {
+  margin: 0;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(rgba(28, 26, 46, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(28, 26, 46, .045) 1px, transparent 1px);
+  background-size: 1.5rem 1.5rem;
+  line-height: 1.4;
+}
+[hidden] { display: none !important; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--ink-soft); }
+.small { font-size: .82rem; }
+.good { color: var(--good); }
+.bad { color: var(--bad); }
+h1, h2, h3 { margin: 0 0 .5rem; line-height: 1.15; letter-spacing: -.01em; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-soft); }
+p { margin: 0 0 .5rem; }
+
+/* ---------- layout ---------- */
+.app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; padding: .6rem; }
+main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.35fr); min-height: 0; }
+@media (max-width: 800px) {
+  main { grid-template: minmax(0, 1fr) minmax(0, 2.2fr) / minmax(0, 1fr); }
+}
+
+/* ---------- HUD ---------- */
+.hud { display: flex; flex-wrap: wrap; align-items: stretch; gap: .4rem; }
+.brand { display: flex; align-items: center; gap: .45rem; padding: 0 .5rem 0 .1rem; font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; }
+.brand svg { width: 1.9rem; height: 1.9rem; }
+.chip { background: var(--paper-2); border: 2px solid var(--ink); border-radius: 10px; padding: .15rem .6rem; display: grid; min-width: 5.2rem; }
+.chip b { font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip span { font-size: .66rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-soft); font-weight: 650; }
+.chip.accent { background: var(--sun); }
+.chip.warn { background: #ffd9cf; }
+@media (max-width: 800px) {
+  .hud { gap: .3rem; }
+  .brand span { display: none; }
+  .chip { min-width: 0; padding: .1rem .45rem; }
+  .chip b { font-size: .86rem; }
+  .chip span { font-size: .58rem; }
+}
+
+/* ---------- map ---------- */
+.map { background: var(--night); border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; position: relative; min-height: 0; }
+.map svg { width: 100%; height: 100%; display: block; }
+.map .planet { cursor: pointer; }
+.map .planet:focus-visible { outline: none; }
+.map .planet:focus-visible .halo, .map .planet:hover .halo { stroke: var(--sun); stroke-width: .5; }
+.map-legend { position: absolute; left: .6rem; bottom: .45rem; color: #d9d5ee; font-size: .72rem; display: flex; gap: .7rem; flex-wrap: wrap; pointer-events: none; }
+.map-legend i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .25rem; vertical-align: -1px; border: 1px solid #1c1a2e; }
+
+/* ---------- panel ---------- */
+.panel { background: var(--paper-2); border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.tabs { display: flex; gap: .2rem; padding: .35rem; border-bottom: 2px solid var(--ink); overflow-x: auto; scrollbar-width: thin; }
+.tab { flex: 1 0 auto; border: 2px solid transparent; background: none; border-radius: 9px; padding: .35rem .5rem; font-weight: 700; cursor: pointer; min-height: 2.6rem; display: flex; align-items: center; justify-content: center; gap: .35rem; }
+.tab svg { width: 1.1rem; height: 1.1rem; }
+@media (max-width: 1250px) { .tab svg { display: none; } .tab { padding: .35rem .4rem; } }
+.tab:hover { border-color: var(--ink); }
+.tab[aria-selected='true'] { background: var(--ink); color: var(--paper-2); }
+.tab .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--tomato); border: 1px solid var(--ink); }
+.view { overflow-y: auto; padding: .75rem .9rem; min-height: 0; display: flex; flex-direction: column; gap: .7rem; }
+.tip { background: #fff4cf; border: 2px dashed #c79a1d; border-radius: 10px; padding: .4rem .7rem; font-size: .86rem; }
+.tip b { margin-right: .35rem; }
+.box { border: 2px solid var(--ink); border-radius: 12px; padding: .6rem .75rem; background: #fff; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .7rem; align-items: start; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: .15rem .8rem; font-size: .92rem; margin: 0; }
+.kv dt { color: var(--ink-soft); }
+.kv dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- buttons ---------- */
+.btn { border: 2px solid var(--ink); border-radius: 10px; background: var(--sun); padding: .45rem .85rem; min-height: 2.75rem; font-weight: 700; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: .35rem; white-space: nowrap; }
+.btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
+.btn:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+.btn.mint { background: var(--mint); }
+.btn.tomato { background: var(--tomato); }
+.btn.sky { background: #a9c3ff; }
+.btn.plain { background: var(--paper-2); }
+.btn.small { min-height: 2.25rem; padding: .25rem .55rem; font-size: .88rem; }
+.btn.big { font-size: 1.05rem; padding: .6rem 1.2rem; }
+.seg { display: inline-flex; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; flex-wrap: wrap; }
+.seg button { border: 0; border-right: 2px solid var(--ink); background: var(--paper-2); padding: .3rem .6rem; min-height: 2.4rem; font-weight: 700; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed='true'] { background: var(--ink); color: var(--paper-2); }
+input[type='number'] { width: 5.5rem; border: 2px solid var(--ink); border-radius: 9px; padding: .35rem .5rem; min-height: 2.5rem; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+input[type='range'] { accent-color: var(--ink); width: 100%; min-height: 2rem; }
+
+/* ---------- market ---------- */
+.market { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.market th { text-align: left; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); padding: .15rem .35rem; border-bottom: 2px solid var(--ink); }
+.market th.num { text-align: right; }
+.market td { padding: 0 .35rem; border-bottom: 1px solid #e4ddcc; height: 2.2rem; }
+.market tr.sel td { background: #ffe9a8; }
+.market tbody tr:hover td { background: #fff3d1; }
+.rowbtn { all: unset; cursor: pointer; display: flex; align-items: center; gap: .45rem; width: 100%; min-height: 2.15rem; font-weight: 600; }
+.rowbtn:focus-visible { outline: 3px solid var(--sky); }
+.gicon { width: 1.35rem; height: 1.35rem; flex: none; }
+.meter { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-left: .35rem; vertical-align: 0; border: 1.5px solid var(--ink); }
+.trade { position: sticky; bottom: -.75rem; margin: auto -.9rem -.75rem; padding: .55rem .9rem .65rem; background: var(--paper-2); border-top: 2px solid var(--ink); display: grid; gap: .45rem; }
+.trade .head { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.trade .head b { display: inline-flex; gap: .35rem; align-items: center; }
+@media (max-width: 560px) { .market .rng { display: none; } }
+@media (max-width: 800px), (max-height: 640px) {
+  .trade { position: static; margin: 0 -.9rem -.75rem; }
+  .trade .hint { display: none; }
+}
+@media (max-width: 800px) { .map-legend { display: none; } }
+
+/* ---------- destinations ---------- */
+.dest { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem .6rem; align-items: center; border: 2px solid var(--ink); border-radius: 12px; padding: .4rem .6rem; background: #fff; }
+.dest.sel { background: #fff0c4; box-shadow: 2px 2px 0 var(--ink); }
+.dest .pl { width: 2.1rem; height: 2.1rem; }
+.dest .info { font-size: .8rem; color: var(--ink-soft); }
+.flag { display: inline-block; font-size: .68rem; font-weight: 750; border-radius: 6px; padding: .02rem .35rem; margin-left: .3rem; border: 1.5px solid var(--ink); background: #ffd5cb; vertical-align: 1px; }
+.flag.blue { background: #d4e1ff; }
+.check { display: grid; grid-template-columns: 1.6rem 1fr auto; gap: .45rem; align-items: center; padding: .3rem 0; border-bottom: 1px dashed #d8cfbb; }
+.check:last-child { border-bottom: 0; }
+.tick { width: 1.45rem; height: 1.45rem; border-radius: 50%; border: 2px solid var(--ink); display: grid; place-items: center; font-weight: 900; font-size: .78rem; }
+.tick.ok { background: var(--mint); }
+.tick.no { background: #ffd5cb; }
+
+/* ---------- supply chart ---------- */
+.supply { border-collapse: separate; border-spacing: 2px; font-size: .72rem; width: 100%; }
+.supply th { font-weight: 700; text-align: center; padding: .1rem; }
+.supply th.g { text-align: left; white-space: nowrap; }
+.supply td { height: 1.3rem; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---------- charts ---------- */
+.spark { width: 5rem; height: 1.4rem; display: block; }
+.chart { width: 100%; height: auto; max-height: 14rem; display: block; }
+.bar { height: .75rem; border-radius: 4px; border: 1.5px solid var(--ink); }
+.limit { height: .9rem; border: 2px solid var(--ink); border-radius: 6px; background: #fff; overflow: hidden; }
+.limit > div { height: 100%; background: var(--mint); }
+.limit.warn > div { background: var(--tomato); }
+
+/* ---------- dialogs ---------- */
+.overlay { position: fixed; inset: 0; background: rgba(28, 26, 46, .62); display: grid; place-items: center; padding: .75rem; z-index: 20; }
+.dialog { width: min(40rem, 100%); max-height: 100%; overflow-y: auto; background: var(--paper-2); border: 2px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); padding: 1.05rem 1.2rem; display: flex; flex-direction: column; gap: .65rem; }
+.dialog.wide { width: min(52rem, 100%); }
+.dialog:focus { outline: none; }
+.dialog h2 { font-size: 1.3rem; }
+.kicker { font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-soft); }
+.lines { margin: 0; padding: 0; list-style: none; display: grid; gap: .2rem; font-size: .92rem; }
+.lines li { display: flex; justify-content: space-between; gap: .8rem; border-bottom: 1px dashed #d8cfbb; padding: .12rem 0; }
+.lines li span:last-child { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.lines li.note { display: block; color: var(--ink-soft); }
+.lines li.note b { color: var(--ink); }
+.example { background: #e6f0ff; border: 2px solid var(--ink); border-radius: 12px; padding: .5rem .75rem; font-size: .9rem; }
+.example b { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .1rem; }
+.question { font-size: 1.1rem; font-weight: 650; margin: 0; }
+.opts { display: grid; gap: .45rem; }
+.opt { text-align: left; border: 2px solid var(--ink); border-radius: 12px; background: #fff; padding: .5rem .8rem; min-height: 2.8rem; font-weight: 600; cursor: pointer; display: flex; gap: .6rem; align-items: center; box-shadow: 2px 2px 0 var(--ink); }
+.opt:hover:not(:disabled) { background: #fff7dc; }
+.opt kbd { font: inherit; font-size: .74rem; font-weight: 800; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0 .35rem; background: var(--paper); }
+.opt:disabled { cursor: default; box-shadow: none; }
+.opt.right { background: #c9f1df; }
+.opt.wrong { background: #ffd5cb; }
+.feedback { border-left: 5px solid var(--good); padding: .35rem .7rem; background: #eefaf4; border-radius: 0 10px 10px 0; font-size: .93rem; }
+.feedback.no { border-color: var(--bad); background: #fff0ec; }
+.actions { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }
+.title-art { width: 100%; height: auto; max-height: 11rem; border-radius: 12px; border: 2px solid var(--ink); background: var(--night); display: block; }
+.logo { font-size: 2.3rem; font-weight: 850; letter-spacing: -.04em; line-height: 1; margin: 0; }
+.logo span { color: var(--tomato); }
+.toast { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); background: var(--ink); color: var(--paper-2); padding: .55rem 1rem; border-radius: 12px; font-weight: 600; z-index: 30; box-shadow: 3px 3px 0 var(--sun); max-width: calc(100% - 2rem); }
+.toast.ms { background: var(--sun); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); border: 2px solid var(--ink); }
+@media (max-height: 640px) {
+  .dialog { padding: .7rem .9rem; gap: .45rem; }
+  .question { font-size: 1rem; }
+  .opt { min-height: 2.45rem; padding: .3rem .7rem; }
+  .title-art { max-height: 6.5rem; }
+  .example { padding: .35rem .6rem; font-size: .85rem; }
+  .trade { gap: .3rem; padding: .4rem .9rem .5rem; }
+  .tip { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-sw-reduced-motion='true']) .toast { animation: rise .25s ease-out; }
+}
+@keyframes rise { from { transform: translate(-50%, 1rem); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hud" id="hud" aria-label="Je bedrijf"></header>
+  <main>
+    <div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
+    <section class="panel" aria-label="Acties">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="view" id="view" role="tabpanel"></div>
+    </section>
+  </main>
+</div>
+<div id="overlay" class="overlay" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<pre id="selftest" hidden></pre>
+
+<script type="module">
+// =====================================================================
+// Kosmokoers: een handelsspel tussen zeven planeten.
+// Geinspireerd op Gazillionaire Deluxe (LavaMind, 1996).
+// Alle code, tekst en beelden in dit bestand zijn nieuw.
+// =====================================================================
+
+// ---------- Schoolwijs ----------
+let sw = null;
+try { sw = window.Schoolwijs ? await window.Schoolwijs.connect() : null; } catch (e) { console.warn(e); sw = null; }
+const pending = [];
+const send = (call) => { try { if (call && call.catch) pending.push(call.catch((err) => console.warn(err && err.message))); } catch (e) { console.warn(e); } };
+const SELFTEST = /[?&]selftest/.test(location.search);
+
+// ---------- hulpjes ----------
+const $ = (s, r = document) => r.querySelector(s);
+const eur0 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 });
+const eur2 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat('nl-BE');
+const fmt = (v) => eur0.format(Math.round(v));
+const fmt2 = (v) => eur2.format(v);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const round2 = (v) => Math.round(v * 100) / 100;
+
+// ---------- spelregels ----------
+const WAGE = 150;            // loon per bemanningslid per week
+const FUEL_BASE = 2.6;       // euro per liter brandstof
+// Uit de code van het origineel (GAZ2.EXE, p-code), bedragen gedeeld door 10:
+const SAVE_RATE = 0.01;      // spaarrente per week (origineel 82:29f8)
+const LOAN_RATE = 0.05;      // leenrente per week bij de start (origineel 82:288c)
+const LOAN_RATE_MIN = 0.04;  // goede naam bij de bank: rente 1 punt lager, niet onder 4% (origineel 61:2b06)
+const CREDIT_BASE = 10000;   // vaste kredietlimiet (origineel 100.000 kubar, 82:28ae)
+const COMMISSION = 0.01;     // makelaarsloon op de beurs (1%, handleiding)
+const START_CASH = 5000;     // startgeld (origineel 50.000 kubar, 11:027e)
+const pct = (r) => nf.format(Math.round(r * 1000) / 10) + '%';
+const LEVELS = { makkelijk: 0.35, normaal: 0.6, moeilijk: 0.85 };
+
+const GOODS = [
+  { name: 'Diepvriesfrieten', base: 60, depth: 140, icon: 'fries' },
+  { name: 'Chocolade', base: 140, depth: 110, icon: 'choco' },
+  { name: 'Bubbelthee', base: 90, depth: 120, icon: 'tea' },
+  { name: 'Sportdrank', base: 70, depth: 130, icon: 'bottle' },
+  { name: 'Hoodies', base: 300, depth: 80, icon: 'hoodie' },
+  { name: 'Sneakers', base: 520, depth: 60, icon: 'shoe' },
+  { name: 'Ruilkaarten', base: 200, depth: 90, icon: 'cards' },
+  { name: 'Manga', base: 160, depth: 100, icon: 'book' },
+  { name: 'Skateboards', base: 380, depth: 60, icon: 'skate' },
+  { name: 'Draadloze oortjes', base: 650, depth: 50, icon: 'buds' },
+  { name: 'Gamecontrollers', base: 480, depth: 55, icon: 'pad' },
+  { name: 'Elektrische steps', base: 900, depth: 40, icon: 'scooter' },
+];
+
+const PLANETS = [
+  { name: 'Frituria', x: 21, y: 41, r: 5.2, color: '#ffb23f', accent: '#e06a2c', style: 'spots', tariff: 3, paxTax: 8, fuel: 1.0, ins: 1.0, special: 'tip',
+    about: 'Een warme planeet. Hier maken ze frieten en chocolade.' },
+  { name: 'Velora', x: 38, y: 15, r: 4.6, color: '#ff7aa8', accent: '#ffe0ea', style: 'rings', tariff: 5, paxTax: 12, fuel: 1.15, ins: 1.1, special: 'reclame',
+    about: 'De planeet van de mode. Hier maken ze hoodies en sneakers.' },
+  { name: 'Pixelon', x: 61, y: 31, r: 5.6, color: '#5b8cff', accent: '#c4d6ff', style: 'grid', tariff: 5, paxTax: 10, fuel: 1.1, ins: 1.05, special: 'motor',
+    about: 'Een planeet vol fabrieken. Hier maken ze oortjes, controllers en steps.' },
+  { name: 'Kaskado', x: 41, y: 52, r: 5.0, color: '#2fc0c9', accent: '#d2f6f3', style: 'waves', tariff: 3, paxTax: 9, fuel: 0.95, ins: 0.7, special: 'verzekering',
+    about: 'Een waterplaneet. Hier maken ze bubbelthee en sportdrank.' },
+  { name: 'Grindel', x: 80, y: 50, r: 5.4, color: '#a3968a', accent: '#6b6058', style: 'craters', tariff: 4, paxTax: 7, fuel: 0.9, ins: 1.15, special: 'werf',
+    about: 'Een rotsplaneet met mijnen en een grote scheepswerf. Hier maken ze steps en skateboards.' },
+  { name: 'Mellow', x: 84, y: 14, r: 4.4, color: '#86d46f', accent: '#dcf6cf', style: 'smallring', tariff: 2, paxTax: 11, fuel: 1.05, ins: 0.95, special: 'trend',
+    about: 'Een rustige planeet vol tekenaars en spelwinkels. Hier maken ze manga en ruilkaarten.' },
+  { name: 'Nordra', x: 9, y: 11, r: 4.2, color: '#dcedff', accent: '#8fb9e6', style: 'ice', tariff: 6, paxTax: 14, fuel: 0.75, ins: 1.2, special: 'brandstof',
+    about: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.' },
+];
+
+// Basisaanbod per planeet (rij) en goed (kolom): 0 = bijna niets te koop, 1 = heel veel te koop.
+const SUPPLY0 = [
+  [0.92, 0.85, 0.50, 0.62, 0.30, 0.45, 0.50, 0.40, 0.45, 0.15, 0.40, 0.20],
+  [0.15, 0.50, 0.20, 0.45, 0.90, 0.85, 0.55, 0.30, 0.50, 0.45, 0.50, 0.40],
+  [0.25, 0.15, 0.50, 0.40, 0.50, 0.40, 0.55, 0.50, 0.20, 0.90, 0.85, 0.70],
+  [0.50, 0.45, 0.92, 0.85, 0.40, 0.15, 0.20, 0.50, 0.45, 0.50, 0.30, 0.50],
+  [0.45, 0.25, 0.30, 0.15, 0.45, 0.60, 0.50, 0.20, 0.85, 0.40, 0.45, 0.90],
+  [0.50, 0.55, 0.45, 0.50, 0.15, 0.45, 0.88, 0.90, 0.50, 0.20, 0.50, 0.25],
+  [0.20, 0.70, 0.60, 0.50, 0.40, 0.30, 0.45, 0.70, 0.25, 0.35, 0.15, 0.45],
+];
+
+const SHIPS = [
+  { name: 'Kruimel', cargo: 40, seats: 6, tank: 120, speed: 6, fuelRate: 1.0, crew: 2, price: 6000 },
+  { name: 'Komeet', cargo: 90, seats: 14, tank: 200, speed: 7, fuelRate: 1.7, crew: 4, price: 26000 },
+  { name: 'Nevel', cargo: 180, seats: 28, tank: 340, speed: 8, fuelRate: 2.8, crew: 7, price: 65000 },
+  { name: 'Titaan', cargo: 350, seats: 50, tank: 560, speed: 9, fuelRate: 4.5, crew: 12, price: 150000 },
+];
+
+const COMPANIES = [
+  { name: 'Max Marge', color: '#ff6a48', talent: 1.1 },
+  { name: 'Turbo Trading', color: '#5b8cff', talent: 0.9 },
+  { name: 'Kosmo & Co', color: '#2fc79a', talent: 1.0 },
+  { name: 'Nova Handel', color: '#ffc642', talent: 0.85 },
+  { name: 'Sterrenkar', color: '#ff7aa8', talent: 1.05 },
+  { name: 'Komeetkoeriers', color: '#b9ab9f', talent: 0.95 },
+];
+
+const MILESTONES = {
+  'eerste-winst': 'Je eerste verkoop met winst',
+  'lening-afbetaald': 'Een lening helemaal terugbetaald',
+  'groter-schip': 'Een groter schip gekocht',
+  'vermogen-verdubbeld': 'Je nettowaarde verdubbeld',
+  'top-drie': 'Geëindigd in de top 3',
+};
+
+// ---------- toestand ----------
+let S = null;
+const ui = { tab: 'markt', sel: null, qty: 1, dest: null, showSupply: false, buyShares: 1, bankAmount: 1000 };
+
+function rand() {
+  let t = (S.rng = (S.rng + 0x6D2B79F5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const rint = (a, b) => a + Math.floor(rand() * (b - a + 1));
+const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+
+const dist = (a, b) => Math.round(Math.hypot(PLANETS[a].x - PLANETS[b].x, PLANETS[a].y - PLANETS[b].y));
+const ship = () => SHIPS[S.ship];
+const speed = () => ship().speed + S.engine;
+const wage = () => ship().crew * WAGE;
+const cargoUsed = () => Object.values(S.cargo).reduce((a, c) => a + c.qty, 0);
+const cargoValue = () => Object.values(S.cargo).reduce((a, c) => a + c.qty * c.avg, 0);
+const shipValue = () => Math.round(ship().price * 0.7);
+const stockValue = () => S.shares.reduce((a, n, i) => a + n * S.stocks[i].price, 0);
+const netWorth = () => Math.round(S.cash + S.savings + stockValue() + cargoValue() + shipValue() - S.loan - S.wageDue);
+const creditLimit = () => Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8));
+const loanRate = () => S.loanRate ?? LOAN_RATE;
+const hasEvent = (type, p, g) => S.events.some((e) => e.type === type && (p === undefined || e.p === p) && (g === undefined || e.g === g));
+const tariff = (p) => PLANETS[p].tariff * (hasEvent('belasting', p) ? 2 : 1);
+const fuelNeed = (a, b) => Math.ceil(dist(a, b) * ship().fuelRate * (hasEvent('zonnestorm', b) ? 1.5 : 1));
+const fuelPrice = () => round2(FUEL_BASE * PLANETS[S.planet].fuel * S.fuelNoise);
+const p0 = (d) => 25 + 0.9 * d;
+
+function eventMult(p, g) {
+  let m = 1;
+  for (const e of S.events) {
+    if (e.type === 'hype' && e.g === g) m *= 1 + 0.35 * (e.weeks / 3);
+    if (e.type === 'staking' && e.p === p) m *= 1.2;
+  }
+  return m;
+}
+const unitPrice = (p, g, s) => GOODS[g].base * (1.45 - 0.9 * s) * S.noise[p][g] * eventMult(p, g);
+const price = (p, g) => Math.max(1, Math.round(unitPrice(p, g, S.supply[p][g])));
+const range = (g) => [Math.round(GOODS[g].base * 0.568 * 0.94), Math.round(GOODS[g].base * 1.432 * 1.06)];
+
+// Prijs voor q kratten. Elke krat die je koopt, maakt het aanbod kleiner en de prijs hoger (en omgekeerd).
+function quote(p, g, q, dir, start) {
+  let s = start ?? S.supply[p][g];
+  let total = 0;
+  const d = GOODS[g].depth * 2;
+  for (let i = 0; i < q; i++) {
+    total += unitPrice(p, g, s);
+    s = clamp(s - dir / d, 0.02, 0.98);
+  }
+  return { total: Math.round(total), s };
+}
+
+function premium() {
+  return Math.round((0.025 * cargoValue() + 0.012 * ship().price) * PLANETS[S.planet].ins * (1 + 0.15 * S.claims) * S.insNoise);
+}
+const adsBase = () => 60 * (S.ship + 1);
+function paxBonus() {
+  const k = 0.6 * (1 - Math.exp(-S.adsPax / (ship().seats * 12)));
+  return PLANETS[S.planet].special === 'reclame' ? k * 1.5 : k;
+}
+function goodsAdsMult(amount, from) {
+  const k = 1 - Math.exp(-amount / (ship().cargo * 6));
+  return 1 + 0.8 * (PLANETS[from].special === 'reclame' ? Math.min(1, k * 1.5) : k);
+}
+function paxFrac(ticket, d) { return clamp(1.25 - 0.75 * ticket / p0(d), 0, 1) * (1 + paxBonus()); }
+const expectedPax = (d) => Math.min(ship().seats, Math.round(ship().seats * paxFrac(S.ticket, d)));
+
+function aiNetWorth(ai) {
+  const cargo = ai.cargo ? ai.cargo.qty * ai.cargo.avg : 0;
+  return Math.round(ai.cash + cargo + SHIPS[ai.ship].price * 0.7 - ai.loan);
+}
+
+// ---------- nieuw spel ----------
+function newGame(weeks, level, seed) {
+  S = {
+    v: 1, rng: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
+    week: 1, weeks, level,
+    planet: 0, cash: START_CASH, savings: 0, loan: 0, loanRate: LOAN_RATE, ship: 0, engine: 0,
+    fuel: SHIPS[0].tank, cargo: {}, bought: {}, wageDue: 0, insured: false, insuredValue: 0, claims: 0,
+    adsPax: 0, adsGoods: 0, ticket: 45,
+    shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), stockWeek: 0,
+    stocks: [42, 75, 118, 60, 88, 35, 55].map((p) => ({ price: p, trend: 0, hist: [p], crashed: false })),
+    supply: SUPPLY0.map((r) => r.slice()), noise: [], avail: [], fuelNoise: 1, insNoise: 1,
+    events: [], next: [], ais: [], late: [], hist: [], trendPaid: 0,
+    q: { asked: 0, right: 0, again: [], seen: {}, count: {}, missed: [] },
+    ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
+  };
+  S.wageDue = wage();
+  S.ais = COMPANIES.map((c, i) => ({ i, planet: (i + 1) % PLANETS.length, dest: (i + 1) % PLANETS.length, cash: START_CASH, loan: 0, ship: 0, cargo: null }));
+  rollNoise();
+  S.next = genEvents();
+  activateEvents();
+  S.next = genEvents();
+  computeAvail(1);
+  // De concurrenten kopen hun eerste lading.
+  for (const ai of S.ais) aiTrade(ai, null);
+  S.startNW = netWorth();
+  S.hist.push(snapshot());
+  ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.qty = 1;
+}
+
+function rollNoise() {
+  S.noise = PLANETS.map(() => GOODS.map(() => 1 + (rand() - 0.5) * 0.12));
+  S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
+  S.insNoise = 1 + (rand() - 0.5) * 0.2;
+}
+
+function computeAvail(adsMult) {
+  S.avail = PLANETS.map((_, p) => GOODS.map((g, i) => {
+    let m = hasEvent('staking', p) ? 0.5 : 1;
+    if (p === S.planet) m *= adsMult;
+    return Math.max(0, Math.floor(g.depth * S.supply[p][i] * m));
+  }));
+}
+
+function snapshot() {
+  return { w: S.week, me: netWorth(), ai: S.ais.map(aiNetWorth) };
+}
+
+// ---------- nieuws en weer ----------
+function genEvents() {
+  const list = [];
+  const n = 1 + (rand() < 0.45 ? 1 : 0);
+  for (let k = 0; k < n; k++) {
+    const type = pick(['hype', 'staking', 'tekort', 'overschot', 'tekort', 'overschot', 'belasting', 'beursop', 'beursneer']);
+    const p = rint(0, PLANETS.length - 1);
+    const g = rint(0, GOODS.length - 1);
+    if (type === 'hype' && (S.events.some((e) => e.type === 'hype') || list.some((e) => e.type === 'hype'))) continue;
+    list.push({ type, p, g, weeks: type === 'hype' || type === 'belasting' ? 3 : type === 'staking' ? 2 : 1 });
+  }
+  if (rand() < 0.6) {
+    list.push({ type: pick(['piraten', 'piraten', 'meteoren', 'zonnestorm']), p: rint(0, PLANETS.length - 1), weeks: 1 });
+  }
+  return list;
+}
+
+function eventText(e) {
+  const P = PLANETS[e.p] ? PLANETS[e.p].name : '';
+  const G = GOODS[e.g] ? GOODS[e.g].name.toLowerCase() : '';
+  switch (e.type) {
+    case 'hype': return ['Hype: iedereen wil ' + G + '.', 'De prijs van ' + G + ' stijgt op alle planeten.'];
+    case 'staking': return ['Staking in de haven van ' + P + '.', 'Er zijn minder goederen te koop. De prijzen op ' + P + ' stijgen.'];
+    case 'tekort': return ['Tekort aan ' + G + ' op ' + P + '.', 'Er is bijna geen aanbod. Verkopers vragen een hoge prijs.'];
+    case 'overschot': return ['Te veel ' + G + ' op ' + P + '.', 'Er is heel veel aanbod. De prijs op ' + P + ' is laag.'];
+    case 'belasting': return [P + ' verhoogt de heffingen.', 'De invoerheffing op ' + P + ' is drie weken dubbel zo hoog.'];
+    case 'beursop': return ['Goed nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' maken meer winst dan verwacht.'];
+    case 'beursneer': return ['Slecht nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' verkopen minder dan verwacht.'];
+    case 'piraten': return ['Piraten bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan is de kans op een overval groot.'];
+    case 'meteoren': return ['Meteorenregen bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan kan je schip schade krijgen.'];
+    case 'zonnestorm': return ['Zonnestorm bij ' + P + '.', 'Een reis naar ' + P + ' kost 50% meer brandstof.'];
+  }
+  return ['', ''];
+}
+const isWeather = (e) => ['piraten', 'meteoren', 'zonnestorm'].includes(e.type);
+
+function activateEvents() {
+  S.events = S.events.filter((e) => !isWeather(e)).map((e) => ({ ...e, weeks: e.weeks - 1 })).filter((e) => e.weeks > 0);
+  for (const e of S.next) {
+    if (e.type === 'tekort') S.supply[e.p][e.g] = 0.03;
+    if (e.type === 'overschot') S.supply[e.p][e.g] = 0.97;
+    if (e.type === 'beursop') S.stocks[e.p].trend = clamp(S.stocks[e.p].trend + 0.7, -1, 1);
+    if (e.type === 'beursneer') S.stocks[e.p].trend = clamp(S.stocks[e.p].trend - 0.7, -1, 1);
+    S.events.push({ ...e });
+  }
+}
+
+// ---------- concurrenten ----------
+function aiTrade(ai, report) {
+  const p = ai.planet;
+  const sh = SHIPS[ai.ship];
+  const here = report && p === S.planet;
+  if (ai.cargo) {
+    const { g, qty } = ai.cargo;
+    const q = quote(p, g, qty, -1);
+    S.supply[p][g] = q.s;
+    S.avail[p][g] += qty;
+    ai.cash += q.total * (1 - tariff(p) / 100);
+    ai.cargo = null;
+    if (here) report.rivals.push(COMPANIES[ai.i].name + ' was hier eerst en verkocht ' + qty + ' kratten ' + GOODS[g].name.toLowerCase() + '.');
+  }
+  ai.cash -= sh.crew * WAGE;
+  if (ai.ship < SHIPS.length - 1 && ai.cash > SHIPS[ai.ship + 1].price * 1.3) {
+    ai.cash -= SHIPS[ai.ship + 1].price - Math.round(sh.price * 0.7);
+    ai.ship++;
+  }
+  const cap = SHIPS[ai.ship].cargo;
+  const skill = Math.min(0.95, LEVELS[S.level] * COMPANIES[ai.i].talent);
+  let best = null;
+  if (rand() < skill) {
+    for (let g = 0; g < GOODS.length; g++) {
+      const buyP = price(p, g);
+      const qty = Math.min(cap, S.avail[p][g], Math.floor(Math.max(0, ai.cash) * 0.85 / buyP));
+      if (qty <= 0) continue;
+      for (let d = 0; d < PLANETS.length; d++) {
+        if (d === p) continue;
+        const margin = price(d, g) * 0.88 * (1 - tariff(d) / 100) - buyP;
+        const val = margin * qty - dist(p, d) * SHIPS[ai.ship].fuelRate * FUEL_BASE;
+        if (!best || val > best.val) best = { g, d, qty, val };
+      }
+    }
+  } else {
+    const options = GOODS.map((_, g) => g).filter((g) => S.supply[p][g] > 0.5);
+    const g = options.length ? pick(options) : rint(0, GOODS.length - 1);
+    let d = rint(0, PLANETS.length - 1);
+    if (d === p) d = (d + 1) % PLANETS.length;
+    const qty = Math.min(cap, S.avail[p][g], Math.floor(Math.max(0, ai.cash) * 0.7 / price(p, g)));
+    best = { g, d, qty, val: 1 };
+  }
+  if (best && best.val > 0 && best.qty > 0) {
+    const q = quote(p, best.g, best.qty, 1);
+    ai.cash -= q.total;
+    S.supply[p][best.g] = q.s;
+    S.avail[p][best.g] -= best.qty;
+    ai.cargo = { g: best.g, qty: best.qty, avg: q.total / best.qty };
+    if (here) report.rivals.push(COMPANIES[ai.i].name + ' was hier eerst en kocht ' + best.qty + ' kratten ' + GOODS[best.g].name.toLowerCase() + '.');
+  }
+  let d = best ? best.d : (p + 1) % PLANETS.length;
+  if (d === p) d = (p + 1) % PLANETS.length;
+  ai.dest = d;
+  const dd = dist(p, d);
+  ai.cash -= dd * SHIPS[ai.ship].fuelRate * FUEL_BASE * PLANETS[p].fuel;
+  ai.cash += SHIPS[ai.ship].seats * 0.55 * p0(dd) * 0.9;
+  if (rand() < 0.06) ai.cash -= rint(300, 900) * (ai.ship + 1);
+  if (ai.cash < 0) { ai.loan += -ai.cash; ai.cash = 0; }
+  if (ai.loan > 0 && ai.cash > ai.loan * 1.5) { ai.cash -= ai.loan; ai.loan = 0; }
+}
+
+// ---------- handelen ----------
+function maxBuyable(p, g) {
+  const free = ship().cargo - cargoUsed();
+  const cap = Math.min(S.avail[p][g], free);
+  let n = 0;
+  while (n < cap && quote(p, g, n + 1, 1).total <= S.cash) n++;
+  return n;
+}
+
+function buy(g, q) {
+  const p = S.planet;
+  q = Math.floor(q);
+  if (q <= 0) return;
+  if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop eerst iets.');
+  if (q > S.avail[p][g]) return toast('Er zijn maar ' + S.avail[p][g] + ' kratten te koop.');
+  if (q > ship().cargo - cargoUsed()) return toast('Je schip heeft niet genoeg plaats.');
+  const qb = quote(p, g, q, 1);
+  if (qb.total > S.cash) return toast('Je hebt niet genoeg geld.');
+  S.cash -= qb.total;
+  S.supply[p][g] = qb.s;
+  S.avail[p][g] -= q;
+  const c = S.cargo[g] || { qty: 0, avg: 0 };
+  c.avg = (c.avg * c.qty + qb.total) / (c.qty + q);
+  c.qty += q;
+  S.cargo[g] = c;
+  const b = S.bought[g] || { qty: 0, total: 0 };
+  b.qty += q; b.total += qb.total;
+  S.bought[g] = b;
+  beep(520);
+  toast('Je kocht ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' voor ' + fmt(qb.total) + '.');
+  save(); render();
+}
+
+// Wat je deze week kocht, mag je op dezelfde planeet terugbrengen voor dezelfde prijs (zoals in het origineel).
+function sellQuote(g, q) {
+  const p = S.planet;
+  const b = S.bought[g];
+  const refundQty = b && b.qty > 0 ? Math.min(q, b.qty) : 0;
+  const refund = refundQty ? Math.round(b.total / b.qty * refundQty) : 0;
+  const rest = q - refundQty;
+  const d = GOODS[g].depth * 2;
+  const start = clamp(S.supply[p][g] + refundQty / d, 0.02, 0.98);
+  const qq = rest > 0 ? quote(p, g, rest, -1, start) : { total: 0, s: start };
+  return { total: refund + qq.total, refundQty, refund, rest, s: qq.s };
+}
+
+function sell(g, q) {
+  const p = S.planet;
+  const c = S.cargo[g];
+  q = Math.floor(q);
+  if (!c || q <= 0) return;
+  q = Math.min(q, c.qty);
+  const sq = sellQuote(g, q);
+  if (sq.refundQty) {
+    const b = S.bought[g];
+    b.total -= sq.refund; b.qty -= sq.refundQty;
+  }
+  S.supply[p][g] = sq.s;
+  S.avail[p][g] += q;
+  const profit = sq.total - c.avg * q;
+  S.cash += sq.total;
+  c.qty -= q;
+  if (c.qty <= 0) delete S.cargo[g];
+  beep(780);
+  if (sq.refundQty === q) toast('Je bracht ' + q + ' kratten terug. Je krijgt je geld terug.');
+  else toast('Je verkocht ' + q + ' kratten voor ' + fmt(sq.total) + '. ' + (profit >= 0 ? 'Winst: ' : 'Verlies: ') + fmt(Math.abs(profit)) + '.');
+  if (sq.rest > 0) S.stats.profit += profit;
+  if (sq.rest > 0 && profit > 0) milestone('eerste-winst');
+  save(); render();
+}
+
+function buyFuel(liters) {
+  liters = Math.min(Math.floor(liters), ship().tank - S.fuel);
+  if (liters <= 0) return;
+  const pr = fuelPrice();
+  liters = Math.min(liters, Math.floor(Math.max(0, S.cash) / pr));
+  if (liters <= 0) return toast('Je hebt niet genoeg geld voor brandstof.');
+  const cost = Math.round(liters * pr);
+  S.cash -= cost; S.fuel += liters;
+  toast('Je tankte ' + liters + ' liter voor ' + fmt(cost) + '.');
+  save(); render();
+}
+
+function payCrew() {
+  if (S.wageDue <= 0) return;
+  if (S.wageDue > S.cash) return toast('Je hebt niet genoeg geld om het loon te betalen.');
+  S.cash -= S.wageDue; S.wageDue = 0;
+  toast('Je betaalde het loon. De bemanning is tevreden.');
+  save(); render();
+}
+
+function buyInsurance() {
+  if (S.insured) return;
+  const pr = premium();
+  if (pr > S.cash) return toast('Je hebt niet genoeg geld voor de verzekering.');
+  S.cash -= pr; S.insured = true; S.insuredValue = Math.round(cargoValue());
+  toast('Je bent verzekerd voor de volgende reis.');
+  save(); render();
+}
+
+function setAds(kind, amount) {
+  const key = kind === 'pax' ? 'adsPax' : 'adsGoods';
+  const diff = amount - S[key];
+  if (diff > S.cash) return toast('Je hebt niet genoeg geld voor die reclame.');
+  S.cash -= diff; S[key] = amount;
+  save(); render();
+}
+
+function bank(action, amount) {
+  amount = Math.floor(amount);
+  if (!(amount > 0)) return toast('Vul eerst een bedrag in.');
+  if (action === 'stort') {
+    amount = Math.min(amount, Math.max(0, S.cash));
+    if (amount <= 0) return;
+    S.cash -= amount; S.savings += amount;
+    toast('Je zette ' + fmt(amount) + ' op je spaarrekening.');
+  } else if (action === 'haal') {
+    amount = Math.min(amount, S.savings);
+    S.savings -= amount; S.cash += amount;
+    toast('Je haalde ' + fmt(amount) + ' van je spaarrekening.');
+  } else if (action === 'leen') {
+    const room = Math.max(0, creditLimit() - S.loan);
+    amount = Math.min(amount, room);
+    if (amount <= 0) return toast('Je kredietlimiet is bereikt.');
+    S.loan += amount; S.cash += amount;
+    toast('Je leende ' + fmt(amount) + '. Je betaalt ' + pct(loanRate()) + ' rente per week.');
+  } else if (action === 'betaal') {
+    amount = Math.min(amount, S.loan, Math.max(0, S.cash));
+    if (amount <= 0) return;
+    S.loan -= amount; S.cash -= amount;
+    toast('Je betaalde ' + fmt(amount) + ' van je lening terug.');
+    if (S.loan === 0) milestone('lening-afbetaald');
+  }
+  save(); render();
+}
+
+function buyShares(n) {
+  const i = S.planet;
+  const st = S.stocks[i];
+  n = Math.floor(n);
+  if (n <= 0 || st.price <= 0) return;
+  if (S.stockWeek === S.week) return toast('Je kocht deze week al aandelen. Dat mag maar één keer per week.');
+  const cost = Math.round(n * st.price * (1 + COMMISSION));
+  if (cost > S.cash * 0.5) return toast('Je mag maximaal de helft van je geld beleggen.');
+  S.cash -= cost; S.shares[i] += n; S.shareCost[i] += cost; S.stockWeek = S.week;
+  toast('Je kocht ' + n + ' aandelen voor ' + fmt(cost) + ' (met 1% commissie).');
+  save(); render();
+}
+
+function sellShares(n) {
+  const i = S.planet;
+  const st = S.stocks[i];
+  n = Math.min(Math.floor(n), S.shares[i]);
+  if (n <= 0) return;
+  const net = Math.round(n * st.price * (1 - COMMISSION));
+  S.shareCost[i] = S.shares[i] ? S.shareCost[i] * (S.shares[i] - n) / S.shares[i] : 0;
+  S.shares[i] -= n; S.cash += net;
+  toast('Je verkocht ' + n + ' aandelen voor ' + fmt(net) + ' (na 1% commissie).');
+  save(); render();
+}
+
+function buyShip(level) {
+  if (PLANETS[S.planet].special !== 'werf' || level <= S.ship) return;
+  const cost = SHIPS[level].price - shipValue();
+  if (cost > S.cash) return toast('Je hebt niet genoeg geld. Je kunt een lening nemen bij de bank.');
+  S.cash -= cost; S.ship = level;
+  S.fuel = Math.min(S.fuel, ship().tank);
+  milestone('groter-schip');
+  toast('Je kocht de ' + ship().name + '. Je oude schip ging in ruil.');
+  save(); render();
+}
+
+function buyEngine() {
+  if (PLANETS[S.planet].special !== 'motor' || S.engine >= 3) return;
+  const cost = 2500 * (S.engine + 1);
+  if (cost > S.cash) return toast('Je hebt niet genoeg geld.');
+  S.cash -= cost; S.engine++;
+  toast('Je motor is sneller. Je komt vaker als eerste aan.');
+  save(); render();
+}
+
+function buyTrend() {
+  if (PLANETS[S.planet].special !== 'trend' || S.trendPaid === S.week) return;
+  if (S.cash < 150) return toast('Je hebt niet genoeg geld.');
+  S.cash -= 150; S.trendPaid = S.week;
+  save(); render();
+}
+
+// ---------- een week vliegen ----------
+function depart(dest) {
+  const from = S.planet;
+  if (dest === from || S.over) return;
+  const need = fuelNeed(from, dest);
+  if (S.fuel < need) return toast('Je hebt te weinig brandstof. Tank eerst bij.');
+  if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop iets of neem een lening.');
+  const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false };
+
+  // Concurrenten die na jou aankwamen, handelen nu.
+  for (const k of S.late) aiTrade(S.ais[k], null);
+  S.late = [];
+
+  // Geen loon betaald? Dan kan de bemanning staken.
+  if (S.wageDue > 0 && rand() < 0.4) {
+    report.stayed = true;
+    report.to = from;
+    report.lines.push(['Je bemanning kreeg geen loon en staakt. Je blijft deze week op ' + PLANETS[from].name + '.', null]);
+    return endWeek(from, report, 0);
+  }
+
+  // Passagiers stappen in en betalen hun ticket.
+  const d = dist(from, dest);
+  const pax = Math.min(ship().seats, Math.round(ship().seats * paxFrac(S.ticket, d) * (0.85 + rand() * 0.3)));
+  const rev = pax * S.ticket;
+  const ptax = Math.round(rev * PLANETS[from].paxTax / 100);
+  S.cash += rev - ptax;
+  report.lines.push([pax + ' passagiers betaalden ' + fmt(S.ticket) + ' per ticket', rev]);
+  if (ptax) report.lines.push(['Belasting op passagiers (' + PLANETS[from].paxTax + '%)', -ptax]);
+
+  S.fuel -= need;
+  report.lines.push(['Je verbruikte ' + need + ' liter brandstof.', null]);
+
+  // Onderweg kan er iets misgaan.
+  let risk = 0.06;
+  if (hasEvent('piraten', dest)) risk += 0.3;
+  if (hasEvent('meteoren', dest)) risk += 0.25;
+  if (rand() < risk) {
+    let type = pick(['piraten', 'meteoor', 'brand']);
+    if (hasEvent('piraten', dest) && rand() < 0.75) type = 'piraten';
+    else if (hasEvent('meteoren', dest) && rand() < 0.75) type = 'meteoor';
+    let loss = 0;
+    let text;
+    if (type === 'piraten' || type === 'brand') {
+      const share = type === 'piraten' ? 0.35 : 0.15;
+      for (const [g, c] of Object.entries(S.cargo)) {
+        const lost = Math.floor(c.qty * share);
+        loss += lost * c.avg; c.qty -= lost;
+        if (c.qty <= 0) delete S.cargo[g];
+      }
+      text = type === 'piraten' ? 'Piraten overvielen je schip. Ze namen 35% van je lading mee.' : 'Er was brand in je laadruim. Je verloor 15% van je lading.';
+      if (loss === 0) text += ' Gelukkig had je bijna geen lading.';
+    } else {
+      loss = rint(300, 1000) * (S.ship + 1);
+      text = 'Een meteoriet raakte je schip. De herstelling kost ' + fmt(loss) + '.';
+    }
+    loss = Math.round(loss);
+    let paid = 0;
+    if (S.insured) {
+      paid = type === 'meteoor' ? loss : Math.min(loss, S.insuredValue);
+      if (loss > 0) S.claims++;
+    }
+    if (type === 'meteoor') {
+      const due = loss - paid;
+      if (due > Math.max(0, S.cash)) {
+        S.loan += due - Math.max(0, S.cash);
+        S.cash = Math.min(S.cash, 0);
+        report.lines.push(['Je had te weinig geld. De rest van de herstelling staat nu op je lening.', null]);
+      } else S.cash -= due;
+    } else {
+      S.cash += paid;
+    }
+    report.incident = { text, loss, paid, insured: S.insured };
+  }
+  endWeek(dest, report, d / speed());
+}
+
+function endWeek(dest, report, myTime) {
+  const from = S.planet;
+  S.week++;
+  // Rente
+  const si = Math.round(S.savings * SAVE_RATE);
+  const li = Math.round(S.loan * loanRate());
+  S.savings += si; S.loan += li;
+  if (si) report.lines.push(['Spaarrente (' + pct(SAVE_RATE) + ')', si]);
+  if (li) report.lines.push(['Rente op je lening (' + pct(loanRate()) + ') komt bij je schuld', -li]);
+
+  // Beurs: koersen volgen trends. Een stijging geeft meer kans op een nieuwe stijging.
+  S.stocks.forEach((st, i) => {
+    if (st.crashed) { st.price = 40; st.trend = 0.3; st.crashed = false; st.hist.push(st.price); if (st.hist.length > 20) st.hist.shift(); return; }
+    const ch = st.trend * 0.05 + (rand() - 0.5) * 0.09;
+    st.trend = ch > 0 ? Math.min(1, st.trend + 0.15) : Math.max(-1, st.trend - 0.25);
+    if (rand() < 0.08) st.trend = -st.trend * 0.6;
+    st.price = round2(st.price * (1 + ch));
+    if (st.price < 4) {
+      st.price = 0; st.crashed = true;
+      if (S.shares[i] > 0) report.lines.push(['Beurskrach op ' + PLANETS[i].name + '! Je aandelen daar zijn niets meer waard.', null]);
+      S.shares[i] = 0; S.shareCost[i] = 0;
+    }
+    st.hist.push(st.price);
+    if (st.hist.length > 20) st.hist.shift();
+  });
+
+  // Markten keren langzaam terug naar normaal.
+  for (let p = 0; p < PLANETS.length; p++) {
+    for (let g = 0; g < GOODS.length; g++) {
+      const s = S.supply[p][g];
+      S.supply[p][g] = clamp(s + (SUPPLY0[p][g] - s) * 0.3 + (rand() - 0.5) * 0.08, 0.02, 0.98);
+    }
+  }
+  rollNoise();
+  activateEvents();
+  S.next = genEvents();
+
+  const adsMult = report.stayed ? 1 : goodsAdsMult(S.adsGoods, from);
+  S.planet = dest;
+  computeAvail(adsMult);
+
+  // Concurrenten komen aan. Wie sneller op jouw planeet is, handelt voor jou.
+  for (const ai of S.ais) {
+    const prev = ai.planet;
+    ai.planet = ai.dest;
+    const t = dist(prev, ai.planet) / SHIPS[ai.ship].speed;
+    ai.loan = Math.round(ai.loan * (1 + LOAN_RATE));
+    if (!report.stayed && ai.planet === dest && t > myTime) S.late.push(ai.i);
+    else aiTrade(ai, report);
+  }
+
+  // Invoerheffing
+  if (!report.stayed) {
+    const imp = Math.round(cargoValue() * tariff(dest) / 100);
+    if (imp) { S.cash -= imp; report.lines.push(['Invoerheffing ' + PLANETS[dest].name + ' (' + tariff(dest) + '%)', -imp]); }
+  }
+
+  // Nieuwe week
+  S.insured = false; S.insuredValue = 0; S.adsPax = 0; S.adsGoods = 0; S.bought = {};
+  const owed = S.wageDue;
+  S.wageDue += wage();
+  if (owed > 0) report.lines.push(['Je bemanning wacht nog op ' + fmt(owed) + ' loon.', null]);
+
+  S.hist.push(snapshot());
+  if (netWorth() >= S.startNW * 2) {
+    milestone('vermogen-verdubbeld');
+    // Zoals in het origineel: een goede naam bij de bank geeft 1 punt minder rente (niet onder 4%).
+    if (loanRate() > LOAN_RATE_MIN) {
+      S.loanRate = Math.max(LOAN_RATE_MIN, round2(loanRate() - 0.01));
+      report.lines.push(['Je hebt een goede naam bij de bank. Je leenrente daalt naar ' + pct(S.loanRate) + ' per week.', null]);
+    }
+  }
+  if (S.loan > creditLimit()) S.over = 'failliet';
+  else if (S.week > S.weeks) S.over = 'einde';
+  ui.dest = null;
+  ui.sel = null;
+  if (sw) { try { sw.progress(Math.min(S.week - 1, S.weeks), S.weeks); } catch (e) { console.warn(e); } }
+  save();
+  render();
+  animateTrip(from, S.planet, () => showArrival(report));
+}
+
+// ---------- mijlpalen ----------
+function milestone(id) {
+  if (S.ms[id]) return;
+  S.ms[id] = S.week;
+  toast('Mijlpaal: ' + MILESTONES[id] + '!', true);
+  send(sw?.evidence.milestone(id));
+}
+
+// ---------- weekvragen ----------
+const SKILL_ORDER = [
+  ['aanbod', 'winst', 'kosten'],
+  ['nettowaarde', 'belasting', 'elasticiteit'],
+  ['rente', 'verzekering', 'marge', 'beurs'],
+];
+function unlockedTypes() {
+  const f = (S.week - 1) / S.weeks;
+  const t = SKILL_ORDER[0].slice();
+  if (f >= 0.2) t.push(...SKILL_ORDER[1]);
+  if (f >= 0.45) t.push(...SKILL_ORDER[2]);
+  return t;
+}
+
+const EXAMPLES = {
+  aanbod: 'Tien mensen verkopen dezelfde strip op de rommelmarkt. Elke verkoper wil zijn strip kwijt. Dus vragen ze minder geld. Veel aanbod geeft een lage prijs. Weinig aanbod geeft een hoge prijs.',
+  winst: 'Je koopt 5 hoodies aan € 20. Je verkoopt ze aan € 30. Per hoodie verdien je € 30 − € 20 = € 10. Voor 5 hoodies is je winst 5 × € 10 = € 50.',
+  kosten: 'Een vaste kost blijft gelijk, ook als je meer werkt. Voorbeeld: de huur van een winkel. Een variabele kost stijgt als je meer werkt. Voorbeeld: de verpakking van elk pakje.',
+  nettowaarde: 'Je hebt € 500 op je rekening en een fiets van € 200. Je bent je broer € 100 schuldig. Je nettowaarde is € 500 + € 200 − € 100 = € 600.',
+  belasting: '6% betekent 6 euro per 100 euro. Op € 300 betaal je dus 3 × € 6 = € 18.',
+  elasticiteit: 'Een cinema verhoogt de prijs van een ticket. Dan komen er minder mensen. Hoe hoger de prijs, hoe kleiner de vraag.',
+  rente: 'Je leent € 100 aan 10% per week. Na 1 week is je schuld € 110. In week 2 betaal je ook rente op de rente: € 110 + € 11 = € 121.',
+  verzekering: 'De kans op schade is 1 op 10. De schade is € 1.000. Gemiddeld verlies je dan € 1.000 : 10 = € 100 per reis. Dat is de verwachte schade.',
+  marge: 'Je koopt een krat aan € 200 en verkoopt hem aan € 250. Je winst is € 50. In procent van de aankoopprijs: 50 : 200 × 100 = 25%.',
+  beurs: 'Je koopt aandelen voor € 500. De makelaar vraagt 1% commissie. 1% van € 500 is € 5. Je betaalt dus € 505.',
+};
+const SKILL_LABEL = {
+  aanbod: 'Vraag en aanbod', winst: 'Winst berekenen', kosten: 'Vaste en variabele kosten', nettowaarde: 'Nettowaarde',
+  belasting: 'Heffingen', elasticiteit: 'Prijs en vraag', rente: 'Rente', verzekering: 'Risico en verzekering',
+  marge: 'Winst in procent', beurs: 'Aandelen en beurs',
+};
+
+function opt(label, correct, errorType) { return { label, correct, errorType: errorType || null }; }
+const roundTo = (v, step) => Math.max(step, Math.round(v / step) * step);
+
+function makeQuestion(type) {
+  switch (type) {
+    case 'aanbod': {
+      const cands = [];
+      for (let p = 0; p < PLANETS.length; p++) for (let g = 0; g < GOODS.length; g++) {
+        const s = S.supply[p][g];
+        if (s > 0.78 || s < 0.22) cands.push({ p, g, s });
+      }
+      const c = cands.length ? pick(cands) : { p: 0, g: 0, s: 0.9 };
+      const high = c.s > 0.5;
+      const pc = Math.round(c.s * 100);
+      return {
+        item: 'aanbod-' + (high ? 'veel' : 'weinig'),
+        text: 'Op ' + PLANETS[c.p].name + ' is het aanbod van ' + GOODS[c.g].name.toLowerCase() + ' ' + pc + '%. Wat verwacht je van de prijs daar?',
+        options: [opt('De prijs is laag.', high, high ? null : 'omgekeerd-verband'), opt('De prijs is hoog.', !high, high ? 'omgekeerd-verband' : null), opt('Het aanbod verandert niets aan de prijs.', false, 'omgekeerd-verband')],
+        explain: (high ? 'Er is veel aanbod. Veel verkopers willen verkopen. Daarom daalt de prijs.' : 'Er is weinig aanbod. Kopers willen het toch hebben. Daarom stijgt de prijs.') + ' Kijk bij Reizen naar de aanbodkaart. Veel aanbod is een goede plaats om te kopen.',
+      };
+    }
+    case 'winst': {
+      const g = rint(0, GOODS.length - 1);
+      const pb = roundTo(GOODS[g].base * (0.75 + rand() * 0.15), 5);
+      const ps = roundTo(pb * (1.15 + rand() * 0.3), 5);
+      const q = pick([5, 10, 20]);
+      const d = ps - pb;
+      const correct = q * d;
+      return {
+        item: 'winst-' + q,
+        text: 'Je koopt ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' aan ' + fmt(pb) + ' per krat. Je verkoopt ze aan ' + fmt(ps) + ' per krat. Hoeveel winst maak je? Reken zonder andere kosten.',
+        options: [opt(fmt(correct), true), opt(fmt(d), false, 'per-stuk'), opt(fmt(q * ps), false, 'omzet-winst'), opt(fmt(q * pb), false, 'omzet-winst')],
+        explain: 'Winst per krat = verkoopprijs − aankoopprijs = ' + fmt(ps) + ' − ' + fmt(pb) + ' = ' + fmt(d) + '. Voor ' + q + ' kratten: ' + q + ' × ' + fmt(d) + ' = ' + fmt(correct) + '.',
+      };
+    }
+    case 'kosten': {
+      if (rand() < 0.5) {
+        return {
+          item: 'kosten-vast',
+          text: 'Welke kost is een vaste kost voor jouw ruimteschip?',
+          options: [opt('Het loon van de bemanning', true), opt('De brandstof', false, 'vast-variabel'), opt('De aankoop van goederen', false, 'vast-variabel'), opt('De invoerheffing', false, 'vast-variabel')],
+          explain: 'Het loon betaal je elke week. Het bedrag blijft gelijk, ook als je een korte reis maakt. Brandstof, goederen en heffingen hangen af van hoeveel je vliegt en koopt. Dat zijn variabele kosten.',
+        };
+      }
+      return {
+        item: 'kosten-variabel',
+        text: 'Welke kost is een variabele kost voor jouw ruimteschip?',
+        options: [opt('De brandstof', true), opt('Het loon van de bemanning', false, 'vast-variabel'), opt('Het loon van je boekhouder', false, 'vast-variabel')],
+        explain: 'Brandstof hangt af van de afstand. Een lange reis kost meer brandstof. Dus is brandstof een variabele kost. Een loon blijft elke week gelijk. Dat is een vaste kost.',
+      };
+    }
+    case 'nettowaarde': {
+      const C = roundTo(2000 + rand() * 8000, 100);
+      const Sv = roundTo(500 + rand() * 4000, 100);
+      const L = roundTo(1000 + rand() * 5000, 100);
+      const correct = C + Sv - L;
+      return {
+        item: 'nettowaarde',
+        text: 'Je hebt ' + fmt(C) + ' geld, ' + fmt(Sv) + ' spaargeld en een lening van ' + fmt(L) + '. Wat is je nettowaarde?',
+        options: [opt(fmt(correct), true), opt(fmt(C + Sv), false, 'schuld-vergeten'), opt(fmt(C + Sv + L), false, 'schuld-vergeten'), opt(fmt(C - L), false, 'rekenfout')],
+        explain: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. ' + fmt(C) + ' + ' + fmt(Sv) + ' − ' + fmt(L) + ' = ' + fmt(correct) + '. In het spel tellen ook je lading, je aandelen en je schip mee.',
+      };
+    }
+    case 'belasting': {
+      const p = rint(0, PLANETS.length - 1);
+      const r = PLANETS[p].tariff;
+      const V = roundTo(1000 + rand() * 6000, 100);
+      const correct = Math.round(V * r / 100);
+      return {
+        item: 'belasting-' + r,
+        text: 'De invoerheffing op ' + PLANETS[p].name + ' is ' + r + '%. Je lading is ' + fmt(V) + ' waard. Hoeveel invoerheffing betaal je?',
+        options: [opt(fmt(correct), true), opt(fmt(V * r / 10), false, 'procent'), opt(fmt(r), false, 'procent'), opt(fmt(V + correct), false, 'procent')],
+        explain: r + '% betekent ' + r + ' euro per 100 euro. ' + fmt(V) + ' : 100 × ' + r + ' = ' + fmt(correct) + '.',
+      };
+    }
+    case 'elasticiteit': {
+      if (rand() < 0.5) {
+        const a = roundTo(30 + rand() * 30, 5); const b = a + roundTo(15 + rand() * 20, 5);
+        return {
+          item: 'elasticiteit-richting',
+          text: 'Je verhoogt de ticketprijs van ' + fmt(a) + ' naar ' + fmt(b) + '. Wat gebeurt er meestal met het aantal passagiers?',
+          options: [opt('Het aantal passagiers daalt.', true), opt('Het aantal passagiers stijgt.', false, 'omgekeerd-verband'), opt('Het aantal passagiers blijft altijd gelijk.', false, 'omgekeerd-verband')],
+          explain: 'Een hogere prijs maakt de vraag kleiner. Minder mensen willen of kunnen zoveel betalen. Test het zelf: verander je ticketprijs bij Reizen en kijk naar het aantal passagiers.',
+        };
+      }
+      for (let tries = 0; tries < 10; tries++) {
+        const a = roundTo(30 + rand() * 20, 5); const na = rint(5, 6);
+        const b = a + roundTo(20 + rand() * 20, 5); const nb = rint(2, 4);
+        const ra = a * na, rb = b * nb;
+        if (ra === rb) continue;
+        return {
+          item: 'elasticiteit-omzet',
+          text: 'Aan ' + fmt(a) + ' per ticket heb je ' + na + ' passagiers. Aan ' + fmt(b) + ' heb je er ' + nb + '. Bij welke prijs krijg je het meeste geld (omzet)?',
+          options: [opt('Bij ' + fmt(a), ra > rb, ra > rb ? null : 'rekenfout'), opt('Bij ' + fmt(b), rb > ra, rb > ra ? null : 'rekenfout'), opt('Bij allebei evenveel', false, 'rekenfout')],
+          explain: 'Omzet = prijs × aantal. ' + fmt(a) + ' × ' + na + ' = ' + fmt(ra) + '. ' + fmt(b) + ' × ' + nb + ' = ' + fmt(rb) + '. De hoogste prijs geeft niet altijd de hoogste omzet.',
+        };
+      }
+      return makeQuestion('aanbod');
+    }
+    case 'rente': {
+      if (rand() < 0.5) {
+        const L = roundTo(1000 + rand() * 4000, 500);
+        const r = pick([5, 10]);
+        const w1 = L * (1 + r / 100);
+        const correct = Math.round(w1 * (1 + r / 100));
+        return {
+          item: 'rente-samengesteld-' + r,
+          text: 'Je leent ' + fmt(L) + '. De rente is ' + r + '% per week. De rente komt elke week bij je schuld. Hoeveel is je schuld na 2 weken?',
+          options: [opt(fmt(correct), true), opt(fmt(L * (1 + 2 * r / 100)), false, 'procent'), opt(fmt(L * r / 100 * 2), false, 'rekenfout'), opt(fmt(L), false, 'rekenfout')],
+          explain: 'Week 1: ' + fmt(L) + ' + ' + r + '% = ' + fmt(w1) + '. Week 2: je betaalt ook rente op de rente. ' + fmt(w1) + ' + ' + r + '% = ' + fmt(correct) + '. Dat heet samengestelde rente.',
+        };
+      }
+      return {
+        item: 'rente-vergelijken',
+        text: 'Je hebt ' + fmt(2000) + ' spaargeld aan 1% per week. Je hebt ook een lening van ' + fmt(2000) + ' aan 5% per week. Wat is het slimst?',
+        options: [opt('Betaal je lening terug met je spaargeld.', true), opt('Zet nog meer geld op je spaarrekening.', false, 'rente-vergelijken'), opt('Het maakt niets uit.', false, 'rente-vergelijken')],
+        explain: 'Je spaargeld brengt 1% op: € 20 per week. Je lening kost 5%: € 100 per week. Betaal je de lening terug, dan bespaar je € 100 en verlies je maar € 20.',
+      };
+    }
+    case 'verzekering': {
+      const k = rint(1, 4);
+      const Sv = roundTo(1000 + rand() * 3000, 500);
+      const correct = Math.round(Sv * k / 10);
+      const prem = roundTo(correct * (rand() < 0.5 ? 0.6 : 1.4), 10);
+      return {
+        item: 'verzekering-verwacht',
+        text: 'Een verzekering voor deze reis kost ' + fmt(prem) + '. De kans op piraten is ' + k + ' op 10. Bij piraten verlies je ' + fmt(Sv) + '. Wat is je verwachte schade zonder verzekering?',
+        options: [opt(fmt(correct), true), opt(fmt(Sv), false, 'risico'), opt(fmt(Sv * k), false, 'risico'), opt(fmt(prem), false, 'risico')],
+        explain: 'Verwachte schade = kans × schade = ' + k + '/10 × ' + fmt(Sv) + ' = ' + fmt(correct) + '. De verzekering kost ' + fmt(prem) + '. ' + (prem < correct ? 'De verzekering is goedkoper dan de verwachte schade. Ze is dus een goede keuze.' : 'De verzekering is duurder dan de verwachte schade. Toch kiezen mensen soms voor zekerheid.'),
+      };
+    }
+    case 'marge': {
+      const a = pick([100, 200, 250, 400, 500]);
+      const pc = pick([10, 20, 25, 40, 50]);
+      const b = a * (1 + pc / 100);
+      const wrong1 = Math.round((b - a) / b * 1000) / 10;
+      return {
+        item: 'marge-' + pc,
+        text: 'Je koopt een krat aan ' + fmt(a) + '. Je verkoopt hem aan ' + fmt(b) + '. Hoeveel procent winst maak je op de aankoopprijs?',
+        options: [opt(pc + '%', true), opt(nf.format(wrong1) + '%', false, 'procent'), opt(nf.format(b - a) + '%', false, 'procent'), opt(pc * 2 + '%', false, 'procent')],
+        explain: 'Winst = ' + fmt(b) + ' − ' + fmt(a) + ' = ' + fmt(b - a) + '. In procent van de aankoopprijs: ' + nf.format(b - a) + ' : ' + nf.format(a) + ' × 100 = ' + pc + '%.',
+      };
+    }
+    case 'beurs': {
+      if (rand() < 0.5) {
+        const X = roundTo(500 + rand() * 4500, 100);
+        return {
+          item: 'beurs-commissie',
+          text: 'Je koopt aandelen voor ' + fmt(X) + '. De makelaar vraagt 1% commissie. Hoeveel betaal je in totaal?',
+          options: [opt(fmt2(X * 1.01), true), opt(fmt2(X), false, 'procent'), opt(fmt2(X * 0.99), false, 'procent'), opt(fmt2(X * 1.1), false, 'procent')],
+          explain: '1% van ' + fmt(X) + ' is ' + fmt2(X / 100) + '. Je betaalt de aandelen plus de commissie: ' + fmt(X) + ' + ' + fmt2(X / 100) + ' = ' + fmt2(X * 1.01) + '.',
+        };
+      }
+      const n = pick([10, 20, 50]);
+      const a = rint(40, 90); const b = a - rint(5, 20);
+      return {
+        item: 'beurs-verlies',
+        text: 'Je hebt ' + n + ' aandelen. De koers daalt van ' + fmt(a) + ' naar ' + fmt(b) + '. Hoeveel ben je verloren? Reken zonder commissie.',
+        options: [opt(fmt(n * (a - b)), true), opt(fmt(a - b), false, 'per-stuk'), opt(fmt(n * b), false, 'rekenfout'), opt(fmt(n * a), false, 'rekenfout')],
+        explain: 'Per aandeel verlies je ' + fmt(a) + ' − ' + fmt(b) + ' = ' + fmt(a - b) + '. Voor ' + n + ' aandelen: ' + n + ' × ' + fmt(a - b) + ' = ' + fmt(n * (a - b)) + '. Je verliest pas echt geld als je verkoopt.',
+      };
+    }
+  }
+  return makeQuestion('aanbod');
+}
+
+function nextQuestion() {
+  const q = S.q;
+  if (q.again.length && q.again[0].turn <= q.asked) {
+    const back = q.again.shift();
+    return { ...back.question, type: back.type, retry: true };
+  }
+  const types = unlockedTypes();
+  const prior = (q.missed || []).find((t) => types.includes(t));
+  let type;
+  if (prior) { type = prior; q.missed = q.missed.filter((t) => t !== prior); }
+  else {
+    const min = Math.min(...types.map((t) => q.count[t] || 0));
+    type = pick(types.filter((t) => (q.count[t] || 0) === min));
+  }
+  const question = makeQuestion(type);
+  // Geen twee antwoorden met dezelfde tekst.
+  const seen = new Set();
+  question.options = question.options.filter((o) => o.correct || !seen.has(o.label)).filter((o) => { if (seen.has(o.label)) return false; seen.add(o.label); return true; });
+  const right = question.options.find((o) => o.correct);
+  question.options = shuffle(question.options.filter((o) => o === right || o.label !== right.label));
+  return { ...question, type };
+}
+
+// ---------- tekeningen ----------
+const ICONS = {
+  fries: '<path d="M6 10h12l-1.6 10.2a1 1 0 0 1-1 .8H8.6a1 1 0 0 1-1-.8z"/><path d="M8.5 10V4.5M11 10V3M13.5 10V4M16 10V5.5"/>',
+  choco: '<rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M6 9h12M6 15h12M12 3v18"/>',
+  tea: '<path d="M6.5 7h11l-1.3 13.1a1 1 0 0 1-1 .9H8.8a1 1 0 0 1-1-.9z"/><path d="M13 7l2.2-5"/><circle cx="10" cy="17" r=".8" fill="currentColor"/><circle cx="12.6" cy="18" r=".8" fill="currentColor"/><circle cx="14" cy="15.8" r=".8" fill="currentColor"/>',
+  bottle: '<path d="M10 2h4v3l2 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8l2-3z"/><path d="M8 12h8M8 16h8"/>',
+  hoodie: '<path d="M8 3c1.3 2.2 6.7 2.2 8 0l5 4-2 4-2-1v11H7V10l-2 1-2-4z"/><path d="M11 6v3.5M13 6v3.5"/>',
+  shoe: '<path d="M2.5 16V8.5l4 1 3-2.5 4 4.5 6.5 1.3a2 2 0 0 1 1.5 2V16z"/><path d="M2.5 16h19v2.5h-19z"/>',
+  cards: '<rect x="3.5" y="5" width="10" height="14" rx="1.5" transform="rotate(-10 8.5 12)"/><rect x="10.5" y="4" width="10" height="14" rx="1.5" transform="rotate(8 15.5 11)"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7"/>',
+  skate: '<path d="M2.5 10.5h19a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5z"/><circle cx="7" cy="16.5" r="1.8"/><circle cx="17" cy="16.5" r="1.8"/>',
+  buds: '<circle cx="8" cy="8" r="3.2"/><path d="M8 11.2V20"/><circle cx="16" cy="8" r="3.2"/><path d="M16 11.2V20"/>',
+  pad: '<path d="M6.5 8h11a4.5 4.5 0 0 1 4.5 4.5v1.8a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 2.1A3 3 0 0 1 2 14.3v-1.8A4.5 4.5 0 0 1 6.5 8z"/><path d="M7 10.5v3.5M5.25 12.25h3.5"/><circle cx="16" cy="11" r=".9" fill="currentColor"/><circle cx="18" cy="13" r=".9" fill="currentColor"/>',
+  scooter: '<circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M5 18h11l2.5-14H21M7 18l1-2h7"/>',
+};
+const icon = (name) => '<svg class="gicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+const TAB_ICONS = {
+  markt: '<path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>',
+  reizen: '<path d="M4 20l16-8L4 4l3 8z"/><path d="M7 12h6"/>',
+  schip: '<path d="M12 2c3 3 4.5 7 4.5 11l2.5 3v3l-4-1.5h-6L5 19v-3l2.5-3C7.5 9 9 5 12 2z"/><circle cx="12" cy="10" r="1.6"/>',
+  bank: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  beurs: '<path d="M3 20h18M5 16l4-5 4 3 6-8"/><path d="M15 6h4v4"/>',
+  nieuws: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12.5h7M7 16h4"/>',
+  stand: '<path d="M8 21V11H4v10M14 21V5h-4v16M20 21v-7h-4v7"/>',
+};
+const TABS = [['markt', 'Markt'], ['reizen', 'Reizen'], ['schip', 'Schip'], ['bank', 'Bank'], ['beurs', 'Beurs'], ['nieuws', 'Nieuws'], ['stand', 'Stand']];
+
+function planetSVG(p, cx, cy, r, idp) {
+  const pl = PLANETS[p];
+  const id = 'pc' + idp + p;
+  let deco = '';
+  switch (pl.style) {
+    case 'spots': deco = `<circle cx="${cx - r * .35}" cy="${cy - r * .3}" r="${r * .22}" fill="${pl.accent}"/><circle cx="${cx + r * .3}" cy="${cy + r * .25}" r="${r * .3}" fill="${pl.accent}"/><circle cx="${cx + r * .45}" cy="${cy - r * .45}" r="${r * .12}" fill="${pl.accent}"/><circle cx="${cx - r * .5}" cy="${cy + r * .45}" r="${r * .14}" fill="${pl.accent}"/>`; break;
+    case 'rings': deco = `<path d="M${cx - r} ${cy - r * .35}h${r * 2}M${cx - r} ${cy + r * .1}h${r * 2}" stroke="${pl.accent}" stroke-width="${r * .14}"/>`; break;
+    case 'smallring': deco = `<circle cx="${cx - r * .3}" cy="${cy + r * .2}" r="${r * .35}" fill="${pl.accent}"/><circle cx="${cx + r * .4}" cy="${cy - r * .35}" r="${r * .18}" fill="${pl.accent}"/>`; break;
+    case 'grid': for (let k = -2; k <= 2; k++) deco += `<path d="M${cx - r} ${cy + k * r * .38}h${r * 2}" stroke="${pl.accent}" stroke-width="${r * .08}"/><path d="M${cx + k * r * .38} ${cy - r}v${r * 2}" stroke="${pl.accent}" stroke-width="${r * .05}" opacity=".6"/>`; break;
+    case 'waves': for (let k = -1; k <= 2; k++) deco += `<path d="M${cx - r} ${cy + k * r * .4} q${r * .5} ${-r * .25} ${r} 0 t${r} 0" stroke="${pl.accent}" stroke-width="${r * .12}" fill="none"/>`; break;
+    case 'craters': deco = `<circle cx="${cx - r * .3}" cy="${cy - r * .2}" r="${r * .25}" fill="none" stroke="${pl.accent}" stroke-width="${r * .1}"/><circle cx="${cx + r * .35}" cy="${cy + r * .35}" r="${r * .18}" fill="none" stroke="${pl.accent}" stroke-width="${r * .1}"/><circle cx="${cx + r * .25}" cy="${cy - r * .45}" r="${r * .1}" fill="${pl.accent}"/>`; break;
+    case 'ice': deco = `<path d="M${cx - r * .7} ${cy - r * .1}l${r * .5} ${r * .2} ${r * .3} ${-r * .4} ${r * .5} ${r * .5}M${cx - r * .2} ${cy + r * .5}l${r * .3} ${-r * .3} ${r * .4} ${r * .2}" stroke="${pl.accent}" stroke-width="${r * .09}" fill="none"/>`; break;
+  }
+  const ring = (front) => `<path d="M${cx - r * 1.75} ${cy} a${r * 1.75} ${r * .45} 0 0 ${front ? 0 : 1} ${r * 3.5} 0" transform="rotate(-12 ${cx} ${cy})" fill="none" stroke="#1c1a2e" stroke-width="${r * .3}" stroke-linecap="round"/><path d="M${cx - r * 1.75} ${cy} a${r * 1.75} ${r * .45} 0 0 ${front ? 0 : 1} ${r * 3.5} 0" transform="rotate(-12 ${cx} ${cy})" fill="none" stroke="${pl.accent}" stroke-width="${r * .16}" stroke-linecap="round"/>`;
+  const ringBack = pl.style === 'rings' ? ring(false) : '';
+  const ringFront = pl.style === 'rings' ? ring(true)
+    : pl.style === 'smallring' ? `<ellipse cx="${cx}" cy="${cy}" rx="${r * 1.45}" ry="${r * .32}" transform="rotate(18 ${cx} ${cy})" fill="none" stroke="#f6f2e6" stroke-width="${r * .1}" stroke-dasharray="${r * .9} ${r * .35}"/>` : '';
+  return `${ringBack}<clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="${pl.color}"/>
+    <g clip-path="url(#${id})">${deco}<circle cx="${cx + r * .45}" cy="${cy + r * .45}" r="${r * 1.05}" fill="#1c1a2e" opacity=".22"/></g>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1c1a2e" stroke-width="${r * .09}"/>${ringFront}`;
+}
+
+function starsSVG(w, h, n) {
+  let s = '';
+  let seed = 7;
+  const r = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let i = 0; i < n; i++) s += `<circle cx="${(r() * w).toFixed(1)}" cy="${(r() * h).toFixed(1)}" r="${(r() * .28 + .08).toFixed(2)}" fill="#efe9ff" opacity="${(r() * .6 + .2).toFixed(2)}"/>`;
+  return s;
+}
+const STARS = starsSVG(100, 64, 70);
+
+function shipShape(x, y, color, rot = 0, scale = 1) {
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${scale})"><path d="M-1.4 -.5L-2.6 0L-1.4 .5Z" fill="#ff6a48"/><path d="M2.2 0L-1.6 -1.4L-0.9 0L-1.6 1.4Z" fill="${color}" stroke="#1c1a2e" stroke-width=".35" stroke-linejoin="round"/></g>`;
+}
+
+function renderMap() {
+  const cur = S.planet;
+  let lines = '';
+  const target = ui.dest;
+  if (target !== null && target !== cur) {
+    const a = PLANETS[cur], b = PLANETS[target];
+    lines = `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="#ffc642" stroke-width=".45" stroke-dasharray="1.2 1" fill="none"/>
+      <text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 1.2}" fill="#ffc642" font-size="2.2" font-weight="700" text-anchor="middle">${dist(cur, target) * 10} mln km</text>`;
+  }
+  let planets = '';
+  PLANETS.forEach((pl, i) => {
+    const warn = S.events.some((e) => isWeather(e) && e.p === i);
+    planets += `<g class="planet" tabindex="0" role="button" data-planet="${i}" aria-label="${pl.name}${i === cur ? ', hier ben je' : ', reis hierheen'}">
+      <circle class="halo" cx="${pl.x}" cy="${pl.y}" r="${pl.r + 1.6}" fill="${i === cur ? 'rgba(255,198,66,.16)' : 'transparent'}" stroke="${i === cur || i === target ? '#ffc642' : 'transparent'}" stroke-width=".4" stroke-dasharray="${i === cur ? '0' : '1 .7'}"/>
+      ${planetSVG(i, pl.x, pl.y, pl.r, 'm')}
+      <text x="${pl.x}" y="${pl.y + pl.r + 3.6}" fill="#f4efe4" font-size="2.6" font-weight="700" text-anchor="middle">${pl.name}</text>
+      ${warn ? `<g transform="translate(${pl.x + pl.r * .85} ${pl.y - pl.r * .9})"><circle r="1.5" fill="#ff6a48" stroke="#1c1a2e" stroke-width=".3"/><text y=".75" font-size="2" font-weight="900" fill="#1c1a2e" text-anchor="middle">!</text></g>` : ''}
+    </g>`;
+  });
+  let ais = '';
+  const counts = {};
+  S.ais.forEach((ai) => {
+    const pl = PLANETS[ai.planet];
+    const k = counts[ai.planet] = (counts[ai.planet] || 0) + 1;
+    const ang = (k * 50 + 210) * Math.PI / 180;
+    ais += `<circle cx="${(pl.x + Math.cos(ang) * (pl.r + 2.4)).toFixed(2)}" cy="${(pl.y + Math.sin(ang) * (pl.r + 2.4)).toFixed(2)}" r=".95" fill="${COMPANIES[ai.i].color}" stroke="#1c1a2e" stroke-width=".3"><title>${COMPANIES[ai.i].name}</title></circle>`;
+  });
+  const me = PLANETS[cur];
+  $('#map').innerHTML = `<svg viewBox="0 0 100 64" preserveAspectRatio="xMidYMid meet">
+    <rect width="100" height="64" fill="#1d1b32"/>${STARS}
+    <circle cx="50" cy="33" r="27" fill="none" stroke="#3b3760" stroke-width=".25" stroke-dasharray=".6 1.2"/>
+    <circle cx="50" cy="33" r="42" fill="none" stroke="#3b3760" stroke-width=".25" stroke-dasharray=".6 1.2"/>
+    ${lines}${planets}${ais}
+    <g id="myship">${shipShape(me.x - me.r - 2.8, me.y - me.r * .2, '#fbf8f1', -20, 1.25)}</g>
+  </svg>
+  <div class="map-legend"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span>Klik op een planeet om te reizen</span></div>`;
+}
+
+function animateTrip(from, to, done) {
+  const reduce = (sw && sw.context && sw.context.preferences && sw.context.preferences.reducedMotion) || matchMedia('(prefers-reduced-motion: reduce)').matches || SELFTEST;
+  const g = $('#myship');
+  if (reduce || from === to || !g) return done();
+  const a = PLANETS[from], b = PLANETS[to];
+  const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / 900);
+    const e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    g.innerHTML = shipShape(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, '#fbf8f1', ang, 1.4);
+    if (k < 1) requestAnimationFrame(step); else { renderMap(); done(); }
+  };
+  requestAnimationFrame(step);
+}
+
+function logoMark() {
+  return `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="12" fill="#ffc642" stroke="#1c1a2e" stroke-width="2.5"/><path d="M3 25c8-3 26-11 34-14" stroke="#1c1a2e" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M23.5 15.5a5.5 5.5 0 1 0 0 9" stroke="#1c1a2e" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M14 19h7M14 22h6" stroke="#1c1a2e" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+}
+
+function renderHUD() {
+  const warnLoan = S.loan > creditLimit() * 0.8;
+  $('#hud').innerHTML = `
+    <div class="brand">${logoMark()}<span>Kosmokoers</span></div>
+    <div class="chip accent"><span>Week</span><b>${Math.min(S.week, S.weeks)} / ${S.weeks}</b></div>
+    <div class="chip"><span>Planeet</span><b>${PLANETS[S.planet].name}</b></div>
+    <div class="chip"><span>Geld</span><b class="${S.cash < 0 ? 'bad' : ''}">${fmt(S.cash)}</b></div>
+    <div class="chip"><span>Nettowaarde</span><b>${fmt(netWorth())}</b></div>
+    ${S.loan > 0 ? `<div class="chip ${warnLoan ? 'warn' : ''}"><span>Lening</span><b>${fmt(S.loan)}</b></div>` : ''}
+    <div class="chip"><span>Laadruim</span><b>${cargoUsed()} / ${ship().cargo}</b></div>
+    <div class="chip ${S.fuel < 40 * ship().fuelRate ? 'warn' : ''}"><span>Brandstof</span><b>${S.fuel} l</b></div>`;
+}
+
+function renderTabs() {
+  const alerts = { reizen: S.wageDue > 0 };
+  $('#tabs').innerHTML = TABS.map(([id, label], i) => `<button class="tab" role="tab" id="tab-${id}" aria-selected="${ui.tab === id}" aria-controls="view" tabindex="${ui.tab === id ? 0 : -1}" data-tab="${id}" title="${label} (toets ${i + 1})">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_ICONS[id]}</svg>${label}${alerts[id] ? '<span class="dot" title="Loon nog niet betaald"></span>' : ''}</button>`).join('');
+}
+
+function tip(text) { return S.week <= 3 ? `<div class="tip"><b>Tip</b>${text}</div>` : ''; }
+
+function supplyColor(s) {
+  // weinig aanbod = koraal (duur), veel aanbod = mint (goedkoop)
+  const a = [255, 186, 168], b = [149, 226, 196];
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * s)).join(',')})`;
+}
+
+function viewMarket() {
+  const p = S.planet;
+  const free = ship().cargo - cargoUsed();
+  const rows = GOODS.map((g, i) => {
+    const pr = price(p, i);
+    const [lo, hi] = range(i);
+    const own = S.cargo[i];
+    const k = clamp((pr - lo) / (hi - lo), 0, 1);
+    return `<tr class="${ui.sel === i ? 'sel' : ''}">
+      <td><button class="rowbtn" data-sel="${i}" aria-pressed="${ui.sel === i}">${icon(g.icon)}<span>${g.name}</span></button></td>
+      <td class="num"><b>${fmt(pr)}</b><span class="meter" style="background:${supplyColor(1 - k)}" title="${k < .35 ? 'goedkoop' : k > .65 ? 'duur' : 'gemiddeld'}"></span></td>
+      <td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>
+      <td class="num">${S.avail[p][i]}</td>
+      <td class="num">${own ? own.qty + ' <span class="muted small">à ' + fmt(own.avg) + '</span>' : '<span class="muted">–</span>'}</td>
+    </tr>`;
+  }).join('');
+  let trade = `<div class="trade"><p class="muted small" style="margin:0">Kies een goed in de lijst. Dan kun je kopen of verkopen. Vrije plaats: ${free} kratten.</p></div>`;
+  if (ui.sel !== null) {
+    const g = ui.sel;
+    const own = S.cargo[g] ? S.cargo[g].qty : 0;
+    const maxBuy = maxBuyable(p, g);
+    const q = Math.max(1, ui.qty);
+    const bq = quote(p, g, q, 1);
+    const sellN = Math.min(q, own);
+    const sq = own ? sellQuote(g, sellN) : null;
+    const gain = sq ? sq.total - S.cargo[g].avg * sellN : 0;
+    trade = `<div class="trade" aria-label="Kopen en verkopen">
+      <div class="head"><b>${icon(GOODS[g].icon)} ${GOODS[g].name} · ${fmt(price(p, g))} per krat</b><span class="muted small">Vrije plaats: ${free} · In je ruim: ${own}</span></div>
+      <div class="row">
+        <label for="qty" class="small">Kratten</label>
+        <button class="btn small plain" data-qty="-10" aria-label="10 kratten minder">−10</button>
+        <button class="btn small plain" data-qty="-1" aria-label="1 krat minder">−1</button>
+        <input id="qty" type="number" min="1" max="999" value="${q}" inputmode="numeric">
+        <button class="btn small plain" data-qty="1" aria-label="1 krat meer">+1</button>
+        <button class="btn small plain" data-qty="10" aria-label="10 kratten meer">+10</button>
+        <button class="btn small plain" data-qtyset="${Math.max(1, maxBuy)}" ${maxBuy ? '' : 'disabled'}>Max kopen (${maxBuy})</button>
+        ${own ? `<button class="btn small plain" data-qtyset="${own}">Alles (${own})</button>` : ''}
+      </div>
+      <div class="row">
+        <button class="btn mint" data-buy="${g}" ${q <= maxBuy ? '' : 'disabled'}>Koop ${q} voor ${fmt(bq.total)}</button>
+        <button class="btn tomato" data-sell="${g}" ${own ? '' : 'disabled'}>Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}</button>
+        ${sq ? `<span class="small ${gain >= 0 ? 'good' : 'bad'}">${sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))}</span>` : ''}
+      </div>
+      <p class="muted small hint" style="margin:0">Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.</p>
+    </div>`;
+  }
+  return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje).')}
+    <div>
+    <h2>Markt van ${PLANETS[S.planet].name}</h2>
+    <table class="market">
+      <thead><tr><th>Goed</th><th class="num">Prijs per krat</th><th class="num rng">Laagste – hoogste</th><th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${trade}`;
+}
+
+function viewTravel() {
+  const cur = S.planet;
+  const pr = premium();
+  const order = PLANETS.map((_, i) => i).filter((i) => i !== cur);
+  if (ui.dest !== null) order.sort((a, b) => (b === ui.dest) - (a === ui.dest));
+  const dests = order.map((i) => {
+    const pl = PLANETS[i];
+    const d = dist(cur, i);
+    const need = fuelNeed(cur, i);
+    const labels = { piraten: 'Piraten', meteoren: 'Meteoren', zonnestorm: 'Zonnestorm', staking: 'Staking', belasting: 'Hoge heffing' };
+    const flags = S.events.filter((e) => e.p === i && labels[e.type]).map((e) => `<span class="flag ${e.type === 'zonnestorm' ? 'blue' : ''}">${labels[e.type]}</span>`).join('');
+    const rivals = S.ais.filter((a) => a.dest === i).length;
+    const ok = S.fuel >= need;
+    return `<div class="dest ${ui.dest === i ? 'sel' : ''}">
+      <svg class="pl" viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(i, 0, 0, 4.6, 'd')}</svg>
+      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
+      <button class="btn ${ok ? '' : 'plain'}" data-go="${i}" ${ok ? '' : 'disabled'} aria-label="Vlieg naar ${pl.name}">${ok ? 'Vlieg' : 'Te weinig brandstof'}</button>
+    </div>`;
+  }).join('');
+  const maxP = Math.round(p0(80) * 1.8);
+  const adsSeg = (kind, current) => [0, 1, 2, 4].map((m) => {
+    const a = m * adsBase();
+    return `<button data-ads="${kind}" data-amount="${a}" aria-pressed="${current === a}">${a ? fmt(a) : 'Geen'}</button>`;
+  }).join('');
+  const warn = [];
+  if (S.wageDue) warn.push('Je loon is nog niet betaald. Zonder loon kan je bemanning staken.');
+  if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd.');
+  return `${tip('Betaal het loon, tank bij en kies een planeet. Elke reis duurt één week.')}
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
+    <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg' : 'Toon'} aanbodkaart</button></div>
+  ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Kijk hieronder bij "Voor je vertrekt".</p>` : ''}
+  ${ui.showSupply ? supplyChart() : ''}
+  <div style="display:grid;gap:.4rem">${dests}</div>
+  <div class="split">
+    <div class="box">
+      <h3>Voor je vertrekt</h3>
+      <div class="check"><div class="tick ${S.wageDue ? 'no' : 'ok'}" aria-hidden="true">${S.wageDue ? '!' : '✓'}</div><div>Loon bemanning<div class="small muted">${S.wageDue ? 'Nog te betalen: ' + fmt(S.wageDue) + '. Zonder loon kan de bemanning staken.' : 'Betaald voor deze week.'}</div></div>
+        <button class="btn small" data-act="pay" ${S.wageDue ? '' : 'disabled'}>Betaal</button></div>
+      <div class="check"><div class="tick ${S.fuel >= ship().tank * .5 ? 'ok' : 'no'}" aria-hidden="true">${S.fuel >= ship().tank * .5 ? '✓' : '!'}</div><div>Brandstof: ${S.fuel} / ${ship().tank} l<div class="small muted">${fmt2(fuelPrice())} per liter op ${PLANETS[cur].name}</div></div>
+        <button class="btn small" data-act="fill" ${S.fuel < ship().tank ? '' : 'disabled'}>Tank vol${S.fuel < ship().tank ? ' (' + fmt((ship().tank - S.fuel) * fuelPrice()) + ')' : ''}</button></div>
+      <div class="check"><div class="tick ${S.insured ? 'ok' : 'no'}" aria-hidden="true">${S.insured ? '✓' : '–'}</div><div>Verzekering voor 1 reis<div class="small muted">${S.insured ? 'Je lading (' + fmt(S.insuredValue) + ') en je schip zijn verzekerd.' : 'Premie: ' + fmt(pr) + '. Koop ze na het laden.'}</div></div>
+        <button class="btn small" data-act="insure" ${S.insured ? 'disabled' : ''}>Verzeker</button></div>
+    </div>
+    <div class="box">
+      <h3>Passagiers en reclame</h3>
+      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen · belasting ${PLANETS[cur].paxTax}%</label>
+      <input id="ticket" type="range" min="10" max="${maxP}" step="5" value="${S.ticket}">
+      <p class="small muted">Een hoge prijs geeft minder passagiers. Kijk bij elke planeet hoeveel passagiers je verwacht.</p>
+      <div class="small">Reclame voor passagiers (deze reis)</div>
+      <div class="seg" role="group" aria-label="Reclame voor passagiers">${adsSeg('pax', S.adsPax)}</div>
+      <div class="small" style="margin-top:.4rem">Reclame voor goederen (meer te koop op je volgende planeet)</div>
+      <div class="seg" role="group" aria-label="Reclame voor goederen">${adsSeg('goods', S.adsGoods)}</div>
+      ${PLANETS[cur].special === 'reclame' ? '<p class="small good" style="margin:.3rem 0 0">Velora heeft het beste reclamebureau. Je reclame werkt hier 50% beter.</p>' : ''}
+    </div>
+  </div>`;
+}
+
+function supplyChart() {
+  const head = PLANETS.map((p) => `<th title="${p.name}">${p.name.slice(0, 4)}</th>`).join('');
+  const rows = GOODS.map((g, gi) => `<tr><th class="g">${g.name}</th>${PLANETS.map((_, p) => {
+    const s = S.supply[p][gi];
+    return `<td style="background:${supplyColor(s)}" title="${PLANETS[p].name}: aanbod ${Math.round(s * 100)}%">${Math.round(s * 100)}</td>`;
+  }).join('')}</tr>`).join('');
+  return `<div class="box"><h3>Aanbodkaart (aanbod in %)</h3><p class="small muted">Groen: veel aanbod, lage prijs. Koraal: weinig aanbod, hoge prijs.</p>
+    <table class="supply"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function viewShip() {
+  const sh = ship();
+  const cur = PLANETS[S.planet];
+  let special;
+  if (cur.special === 'werf') {
+    special = `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">Je oude schip gaat in ruil voor ${fmt(shipValue())}. Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
+      <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => i <= S.ship ? '' : `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
+        <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden · tank ${s.tank} l · ${s.fuelRate} l per 10 mln km</div></div>
+        <button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button></div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
+  } else if (cur.special === 'motor') {
+    special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten.</p>
+      ${S.engine < 3 ? `<button class="btn" data-act="engine">Snellere motor (${fmt(2500 * (S.engine + 1))})</button>` : '<p class="small muted">Je motor is al op zijn snelst.</p>'}</div>`;
+  } else {
+    special = `<div class="box small muted">Een groter schip koop je op <b>Grindel</b>. Een snellere motor koop je op <b>Pixelon</b>.</div>`;
+  }
+  return `${tip('Je bemanning wil elke week loon. Een groter schip vervoert meer goederen en passagiers.')}
+  <div class="split">
+    <div class="box">
+      <h2>${sh.name}</h2>
+      <svg viewBox="-12 -5 24 10" style="width:100%;max-height:5.5rem;border-radius:8px;display:block;margin-bottom:.5rem" aria-hidden="true"><rect x="-12" y="-5" width="24" height="10" fill="#1d1b32"/>${starsSVG(24, 10, 18).replace(/cx="([\d.]+)" cy="([\d.]+)"/g, (m, x, y) => `cx="${(x - 12).toFixed(1)}" cy="${(y - 5).toFixed(1)}"`)}${shipShape(0, 0, '#ffc642', -8, 2.6 + S.ship * .4)}</svg>
+      <dl class="kv">
+        <dt>Laadruim</dt><dd>${cargoUsed()} / ${sh.cargo} kratten</dd>
+        <dt>Passagiers</dt><dd>${sh.seats} plaatsen</dd>
+        <dt>Bemanning</dt><dd>${sh.crew} × ${fmt(WAGE)} = ${fmt(wage())} per week</dd>
+        <dt>Brandstoftank</dt><dd>${S.fuel} / ${sh.tank} l</dd>
+        <dt>Verbruik</dt><dd>${nf.format(sh.fuelRate)} l per 10 mln km</dd>
+        <dt>Snelheid</dt><dd>${speed()}${S.engine ? ' (motor +' + S.engine + ')' : ''}</dd>
+        <dt>Waarde (inruil)</dt><dd>${fmt(shipValue())}</dd>
+      </dl>
+    </div>
+    <div style="display:grid;gap:.7rem">
+      <div class="box"><h3>Brandstof</h3><p class="small">Prijs op ${cur.name}: <b>${fmt2(fuelPrice())}</b> per liter.${cur.special === 'brandstof' ? ' Op Nordra is brandstof het goedkoopst.' : ''}</p>
+        <div class="row"><button class="btn small" data-fuel="10" ${S.fuel < sh.tank ? '' : 'disabled'}>+10 l</button><button class="btn small" data-fuel="50" ${S.fuel < sh.tank ? '' : 'disabled'}>+50 l</button><button class="btn small" data-fuel="9999" ${S.fuel < sh.tank ? '' : 'disabled'}>Tank vol</button></div></div>
+      <div class="box"><h3>Bemanning</h3><p class="small">${S.wageDue ? 'Je moet nog ' + fmt(S.wageDue) + ' loon betalen.' : 'Het loon voor deze week is betaald.'}</p>
+        <button class="btn small" data-act="pay" ${S.wageDue ? '' : 'disabled'}>Betaal loon</button></div>
+      ${special}
+    </div>
+  </div>`;
+}
+
+function viewBank() {
+  const lim = creditLimit();
+  const room = Math.max(0, lim - S.loan);
+  const share = lim ? clamp(S.loan / lim, 0, 1) : 0;
+  return `${tip('Geld op de spaarrekening brengt rente op. Een lening kost rente. De rente komt elke week bij je schuld.')}
+  <div class="split">
+    <div class="box">
+      <h2>Spaarrekening</h2>
+      <dl class="kv"><dt>Spaargeld</dt><dd>${fmt(S.savings)}</dd><dt>Spaarrente</dt><dd>${pct(SAVE_RATE)} per week</dd><dt>Rente volgende week</dt><dd>${fmt(S.savings * SAVE_RATE)}</dd></dl>
+    </div>
+    <div class="box">
+      <h2>Lening</h2>
+      <dl class="kv"><dt>Je lening</dt><dd>${fmt(S.loan)}</dd><dt>Leenrente</dt><dd>${pct(loanRate())} per week</dd><dt>Rente volgende week</dt><dd>${fmt(S.loan * loanRate())}</dd><dt>Kredietlimiet</dt><dd>${fmt(lim)}</dd></dl>
+      <div class="limit ${share > .8 ? 'warn' : ''}" style="margin-top:.4rem" role="img" aria-label="Je lening is ${Math.round(share * 100)}% van je kredietlimiet"><div style="width:${share * 100}%"></div></div>
+      <p class="small muted" style="margin:.3rem 0 0">Je kredietlimiet is 80% van je nettowaarde (minimaal ${fmt(CREDIT_BASE)}). Is je lening hoger dan je limiet? Dan ga je failliet en is het spel voorbij. Verdubbel je je nettowaarde, dan krijg je een lagere rente.</p>
+    </div>
+  </div>
+  <div class="box">
+    <label for="bankamt" class="small">Bedrag in euro</label>
+    <div class="row"><input id="bankamt" type="number" min="0" step="100" value="${ui.bankAmount}" style="width:8rem">
+      ${[500, 1000, 5000].map((v) => `<button class="btn small plain" data-bankset="${v}">${fmt(v)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:.5rem">
+      <button class="btn mint" data-bank="stort" ${S.cash > 0 ? '' : 'disabled'}>Zet op spaarrekening</button>
+      <button class="btn plain" data-bank="haal" ${S.savings > 0 ? '' : 'disabled'}>Haal van spaarrekening</button>
+      <button class="btn sky" data-bank="leen" ${room > 0 ? '' : 'disabled'}>Leen (max ${fmt(room)})</button>
+      <button class="btn tomato" data-bank="betaal" ${S.loan > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal lening terug</button>
+    </div>
+  </div>`;
+}
+
+function sparkline(hist, color) {
+  const h = hist.length > 1 ? hist : [hist[0], hist[0]];
+  const max = Math.max(...h), min = Math.min(...h);
+  const pts = h.map((v, i) => `${(i / (h.length - 1) * 100).toFixed(1)},${(27 - (max === min ? 13 : (v - min) / (max - min) * 26)).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function viewStocks() {
+  const i = S.planet;
+  const st = S.stocks[i];
+  const rows = S.stocks.map((s, k) => {
+    const prev = s.hist.length > 1 ? s.hist[s.hist.length - 2] : s.price;
+    const ch = prev ? (s.price - prev) / prev * 100 : 0;
+    const val = S.shares[k] * s.price;
+    return `<tr class="${k === i ? 'sel' : ''}"><td><b>${PLANETS[k].name}</b></td><td class="num">${fmt2(s.price)}</td>
+      <td class="num ${ch >= 0 ? 'good' : 'bad'}">${s.crashed ? 'krach' : (ch >= 0 ? '▲ ' : '▼ ') + nf.format(Math.round(Math.abs(ch) * 10) / 10) + '%'}</td>
+      <td>${sparkline(s.hist, ch >= 0 ? '#137a54' : '#c13a22')}</td>
+      <td class="num">${S.shares[k] || '–'}</td><td class="num">${val ? fmt(val) : '–'}</td></tr>`;
+  }).join('');
+  const maxAff = st.price > 0 ? Math.max(0, Math.floor(S.cash * 0.5 / (st.price * (1 + COMMISSION)))) : 0;
+  const n = Math.max(1, ui.buyShares);
+  const bought = S.stockWeek === S.week;
+  const sellN = Math.min(n, S.shares[i]);
+  return `${tip('Koop aandelen als de koers stijgt. Verkoop ze voor de koers daalt. Zakt een koers naar nul, dan verlies je alles.')}
+  <div><h2>Beurzen</h2>
+  <table class="market"><thead><tr><th>Beurs</th><th class="num">Koers</th><th class="num">Sinds vorige week</th><th>Verloop</th><th class="num">Jouw aandelen</th><th class="num">Waarde</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="box">
+    <h3>Beurs van ${PLANETS[i].name}</h3>
+    <p class="small">Je handelt alleen op de beurs van de planeet waar je bent. Je koopt maximaal één keer per week, voor maximaal de helft van je geld. De makelaar vraagt 1% commissie.</p>
+    <div class="row"><label for="shares" class="small">Aantal aandelen</label><input id="shares" type="number" min="1" value="${n}">
+      <button class="btn small plain" data-shareset="${maxAff}" ${maxAff && !bought ? '' : 'disabled'}>Max (${maxAff})</button>
+      ${S.shares[i] ? `<button class="btn small plain" data-shareset="${S.shares[i]}">Alles (${S.shares[i]})</button>` : ''}</div>
+    <div class="row" style="margin-top:.45rem">
+      <button class="btn mint" data-shares="buy" ${!bought && st.price > 0 && n <= maxAff ? '' : 'disabled'}>Koop voor ${fmt(n * st.price * (1 + COMMISSION))}</button>
+      <button class="btn tomato" data-shares="sell" ${S.shares[i] ? '' : 'disabled'}>Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellN * st.price * (1 - COMMISSION)) : ''}</button>
+      ${bought ? '<span class="small muted">Je kocht deze week al aandelen.</span>' : ''}
+    </div>
+  </div>`;
+}
+
+function viewNews() {
+  const news = S.events.filter((e) => !isWeather(e));
+  const weather = S.events.filter(isWeather);
+  const cur = PLANETS[S.planet];
+  const li = (e) => `<li class="note"><b>${eventText(e)[0]}</b> ${eventText(e)[1]}</li>`;
+  let special = '';
+  if (cur.special === 'tip') {
+    // De frituuruitbater geeft een echte tip: het grootste prijsverschil van dit moment.
+    let best = null;
+    for (let g = 0; g < GOODS.length; g++) for (let d = 0; d < PLANETS.length; d++) {
+      if (d === S.planet) continue;
+      const r = (price(d, g) - price(S.planet, g)) / price(S.planet, g);
+      if (!best || r > best.r) best = { g, d, r };
+    }
+    special = `<div class="box"><h3>De frituuruitbater van Frituria</h3><p>"Ik hoor veel aan mijn toog. Hier kost een krat ${GOODS[best.g].name.toLowerCase()} ${fmt(price(S.planet, best.g))}. Op ${PLANETS[best.d].name} betalen ze nu ${fmt(price(best.d, best.g))}."</p></div>`;
+  } else if (cur.special === 'trend') {
+    special = `<div class="box"><h3>Trendwatcher van Mellow</h3>${S.trendPaid === S.week
+      ? '<p class="small">Dit nieuws komt volgende week:</p><ul class="lines">' + S.next.map(li).join('') + '</ul>'
+      : `<p class="small">De trendwatcher vertelt je het nieuws van volgende week. Informatie heeft een prijs.</p><button class="btn" data-act="trend">Koop de voorspelling (${fmt(150)})</button>`}</div>`;
+  } else {
+    const txt = {
+      verzekering: ['Verzekeraars van Kaskado', 'Op Kaskado is een verzekering 30% goedkoper dan gemiddeld.'],
+      brandstof: ['Brandstofdepot van Nordra', 'Nordra heeft de goedkoopste brandstof. Tank hier vol.'],
+      reclame: ['Reclamebureau van Velora', 'Reclame die je op Velora koopt, werkt 50% beter.'],
+      werf: ['Scheepswerf van Grindel', 'Hier koop je een groter schip. Kijk bij Schip.'],
+      motor: ['Motorwerkplaats van Pixelon', 'Hier koop je een snellere motor. Kijk bij Schip.'],
+    }[cur.special];
+    special = `<div class="box"><h3>${txt[0]}</h3><p class="small">${txt[1]}</p></div>`;
+  }
+  return `${tip('Lees het nieuws voor je vertrekt. Het vertelt waar prijzen stijgen en waar het gevaarlijk is.')}
+  <div class="split">
+    <div class="box"><h2>Nieuws van week ${Math.min(S.week, S.weeks)}</h2>${news.length ? '<ul class="lines">' + news.map(li).join('') + '</ul>' : '<p class="small muted">Geen groot nieuws deze week.</p>'}</div>
+    <div class="box"><h2>Ruimteweer</h2>${weather.length ? '<ul class="lines">' + weather.map(li).join('') + '</ul>' : '<p class="small muted">Rustig ruimteweer. Geen gevaar op de routes.</p>'}
+      <p class="small muted" style="margin:.4rem 0 0">Een verzekering betaalt je schade terug als er iets misgaat.</p></div>
+  </div>
+  <div class="box"><h2>${cur.name}</h2><p class="small" style="margin:0">${cur.about}</p></div>
+  ${special}`;
+}
+
+function viewStanding() {
+  const list = [{ name: 'Jouw bedrijf', color: '#1c1a2e', nw: netWorth(), ship: S.ship, me: true }]
+    .concat(S.ais.map((a) => ({ name: COMPANIES[a.i].name, color: COMPANIES[a.i].color, nw: aiNetWorth(a), ship: a.ship })))
+    .sort((a, b) => b.nw - a.nw);
+  const max = Math.max(...list.map((l) => l.nw), 1);
+  const rows = list.map((l, i) => `<tr ${l.me ? 'class="sel"' : ''}><td class="num">${i + 1}</td><td><b>${l.name}</b></td><td class="num">${fmt(l.nw)}</td>
+    <td style="width:32%"><div class="bar" style="width:${clamp(l.nw / max, 0.02, 1) * 100}%;background:${l.color}"></div></td><td class="small muted">${SHIPS[l.ship].name}</td></tr>`).join('');
+  const done = Math.min(S.week, S.weeks + 1) - 1;
+  return `${tip('Nettowaarde = geld + spaargeld + aandelen + lading + schip − lening − loon dat je nog moet betalen.')}
+  <div><h2>${done ? 'Stand na ' + done + ' ' + (done === 1 ? 'week' : 'weken') : 'Stand bij de start'}</h2>
+  <table class="market"><thead><tr><th class="num">#</th><th>Bedrijf</th><th class="num">Nettowaarde</th><th></th><th>Schip</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="box"><h3>Verloop van de nettowaarde</h3>${historyChart()}</div>`;
+}
+
+function historyChart() {
+  const H = S.hist;
+  if (H.length < 2) return '<p class="small muted" style="margin:0">Na je eerste reis zie je hier een grafiek.</p>';
+  const all = H.flatMap((h) => [h.me, ...h.ai]);
+  const max = Math.max(...all), min = Math.min(0, ...all);
+  const W = 300, Ht = 120;
+  const x = (i) => 8 + i / (H.length - 1) * (W - 16);
+  const y = (v) => Ht - 10 - (v - min) / (max - min || 1) * (Ht - 22);
+  const line = (vals, color, w) => `<polyline points="${vals.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  let out = `<svg class="chart" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Grafiek van de nettowaarde per week"><line x1="8" x2="${W - 8}" y1="${y(0)}" y2="${y(0)}" stroke="#d8cfbb"/>`;
+  S.ais.forEach((a, k) => { out += line(H.map((h) => h.ai[k]), COMPANIES[k].color, 1.6); });
+  out += line(H.map((h) => h.me), '#1c1a2e', 3.2);
+  out += `<text x="8" y="9" font-size="8" fill="#5a566f">${fmt(max)}</text></svg>`;
+  return out + `<p class="small muted" style="margin:0">Dikke donkere lijn: jouw bedrijf.</p>`;
+}
+
+const VIEWS = { markt: viewMarket, reizen: viewTravel, schip: viewShip, bank: viewBank, beurs: viewStocks, nieuws: viewNews, stand: viewStanding };
+
+function render() {
+  if (!S) return;
+  renderHUD();
+  renderTabs();
+  renderMap();
+  const view = $('#view');
+  const active = document.activeElement;
+  const focusKey = active && active.closest && active.closest('#view') ? keyOf(active) : null;
+  const scroll = view.scrollTop;
+  view.innerHTML = VIEWS[ui.tab]();
+  view.setAttribute('aria-labelledby', 'tab-' + ui.tab);
+  view.scrollTop = scroll;
+  if (focusKey) { const el = view.querySelector(focusKey); if (el && !el.disabled) el.focus(); }
+}
+function keyOf(el) {
+  if (el.id) return '#' + el.id;
+  for (const a of ['data-sel', 'data-buy', 'data-sell', 'data-qty', 'data-qtyset', 'data-act', 'data-go', 'data-bank', 'data-fuel', 'data-shares', 'data-ship', 'data-bankset', 'data-shareset']) {
+    if (el.hasAttribute(a)) return `[${a}="${el.getAttribute(a)}"]`;
+  }
+  if (el.hasAttribute('data-ads')) return `[data-ads="${el.dataset.ads}"][data-amount="${el.dataset.amount}"]`;
+  return null;
+}
+
+// ---------- invoer ----------
+document.addEventListener('click', (ev) => {
+  if (!$('#overlay').hidden) return;
+  const t = ev.target.closest('button, [data-planet]');
+  if (!t || !S) return;
+  const d = t.dataset;
+  if (d.tab) { ui.tab = d.tab; render(); $('#tab-' + d.tab).focus(); return; }
+  if (d.planet !== undefined) { selectPlanet(+d.planet); return; }
+  if (d.sel !== undefined) {
+    ui.sel = +d.sel; render();
+    const tr = $('.trade');
+    if (tr && getComputedStyle(tr).position !== 'sticky') tr.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (d.qty) { ui.qty = clamp(ui.qty + +d.qty, 1, 999); render(); return; }
+  if (d.qtyset) { ui.qty = clamp(+d.qtyset, 1, 999); render(); return; }
+  if (d.buy !== undefined) { buy(+d.buy, ui.qty); return; }
+  if (d.sell !== undefined) { sell(+d.sell, Math.min(ui.qty, S.cargo[+d.sell] ? S.cargo[+d.sell].qty : 0)); return; }
+  if (d.go !== undefined) { depart(+d.go); return; }
+  if (d.ads) { setAds(d.ads, +d.amount); return; }
+  if (d.fuel) { buyFuel(+d.fuel); return; }
+  if (d.bank) { bank(d.bank, ui.bankAmount); return; }
+  if (d.bankset) { ui.bankAmount = +d.bankset; render(); return; }
+  if (d.shares) { if (d.shares === 'buy') buyShares(ui.buyShares); else sellShares(ui.buyShares); return; }
+  if (d.shareset) { ui.buyShares = Math.max(1, +d.shareset); render(); return; }
+  if (d.ship) { buyShip(+d.ship); return; }
+  if (d.act === 'pay') return payCrew();
+  if (d.act === 'fill') return buyFuel(9999);
+  if (d.act === 'insure') return buyInsurance();
+  if (d.act === 'engine') return buyEngine();
+  if (d.act === 'trend') return buyTrend();
+  if (d.act === 'supply') { ui.showSupply = !ui.showSupply; render(); }
+});
+
+function selectPlanet(i) {
+  if (i === S.planet) { ui.tab = 'markt'; render(); return; }
+  ui.dest = i; ui.tab = 'reizen'; render();
+  const b = document.querySelector(`[data-go="${i}"]`);
+  if (b) { b.scrollIntoView({ block: 'nearest' }); }
+}
+
+document.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (!S || t.id !== 'ticket') return;
+  // Tijdens het schuiven alleen de getallen bijwerken, zodat de schuifknop niet verspringt.
+  S.ticket = +t.value;
+  $('#ticket-lbl').textContent = fmt(S.ticket);
+  document.querySelectorAll('[data-pax]').forEach((el) => { el.textContent = expectedPax(dist(S.planet, +el.dataset.pax)); });
+});
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (!S) return;
+  if (t.id === 'ticket') { save(); }
+  if (t.id === 'qty') { ui.qty = clamp(Math.floor(+t.value || 1), 1, 999); render(); }
+  if (t.id === 'bankamt') { ui.bankAmount = Math.max(0, Math.floor(+t.value || 0)); render(); }
+  if (t.id === 'shares') { ui.buyShares = Math.max(1, Math.floor(+t.value || 1)); render(); }
+});
+document.addEventListener('keydown', (ev) => {
+  const inField = ev.target.matches('input, select, textarea');
+  if (!$('#overlay').hidden) {
+    const n = +ev.key;
+    if (!inField && n >= 1 && n <= 4) {
+      const b = $('#overlay').querySelectorAll('.opt')[n - 1];
+      if (b && !b.disabled) { b.click(); ev.preventDefault(); }
+    }
+    return;
+  }
+  if (!S) return;
+  if (ev.target.matches('[data-planet]') && (ev.key === 'Enter' || ev.key === ' ')) { selectPlanet(+ev.target.dataset.planet); ev.preventDefault(); return; }
+  if (ev.target.getAttribute('role') === 'tab' && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
+    const i = TABS.findIndex(([id]) => id === ui.tab);
+    ui.tab = TABS[(i + (ev.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0];
+    render(); $('#tab-' + ui.tab).focus(); ev.preventDefault(); return;
+  }
+  if (!inField && !ev.ctrlKey && !ev.metaKey && !ev.altKey && /^[1-7]$/.test(ev.key)) {
+    ui.tab = TABS[+ev.key - 1][0]; render(); $('#tab-' + ui.tab).focus();
+  }
+});
+
+// ---------- meldingen en dialogen ----------
+let toastTimer = 0;
+function toast(text, ms = false) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.className = 'toast' + (ms ? ' ms' : '');
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms ? 4200 : 2600);
+}
+
+let audioCtx = null;
+function beep(freq) {
+  if (SELFTEST) return;
+  if (sw && sw.context && sw.context.preferences && sw.context.preferences.sound === false) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.18);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.2);
+  } catch (e) { /* geen geluid */ }
+}
+
+function openDialog(html, wide = false) {
+  const ov = $('#overlay');
+  ov.onclick = null;
+  ov.innerHTML = `<div class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dlg-title" tabindex="-1">${html}</div>`;
+  ov.hidden = false;
+  // Bij een vraag staat de focus op het venster zelf, zodat geen antwoord gekozen lijkt.
+  const first = ov.querySelector('[data-autofocus]') || ov.querySelector('.dialog');
+  if (first) first.focus();
+}
+function closeDialog() { const ov = $('#overlay'); ov.hidden = true; ov.innerHTML = ''; ov.onclick = null; }
+
+function titleArt() {
+  let pl = '';
+  const pos = [[18, 30, 9, 0], [44, 13, 5, 1], [68, 33, 11, 2], [37, 43, 5.5, 3], [91, 17, 5.5, 5], [7, 9, 3.6, 6]];
+  for (const [x, y, r, i] of pos) pl += planetSVG(i, x, y, r, 't');
+  return `<svg class="title-art" viewBox="0 0 100 52" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="52" fill="#1d1b32"/>${STARS}
+    <path d="M18 30 Q 42 4 68 33" stroke="#ffc642" stroke-width=".5" stroke-dasharray="1.4 1" fill="none"/>${pl}${shipShape(44, 17.5, '#fbf8f1', 22, 2.2)}</svg>`;
+}
+
+function showIntro(saved) {
+  const free = !sw || !sw.context.assignment;
+  const st = (sw && sw.context.settings) || {};
+  const weeks = [10, 20, 30].includes(+st.weeks) ? +st.weeks : 20;
+  const level = LEVELS[st.level] ? st.level : 'normaal';
+  const choice = { weeks, level };
+  openDialog(`${titleArt()}
+    <h1 class="logo" id="dlg-title">Kosmo<span>koers</span></h1>
+    <p style="margin:0">Je start een handelsbedrijf met één klein ruimteschip. Koop goederen op een planeet waar ze goedkoop zijn. Verkoop ze op een planeet waar ze duur zijn. Zes andere bedrijven doen hetzelfde.</p>
+    <p style="margin:0">Elke week stelt de econoom je één vraag. Welk bedrijf heeft na <b id="wk-lbl">${weeks}</b> weken de hoogste nettowaarde?</p>
+    ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === weeks}">${w}</button>`).join('')}</div>
+      <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(LEVELS).map((l) => `<button data-level="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div></div>` : ''}
+    <div class="actions">
+      ${saved ? `<button class="btn plain" data-start="new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)})</button>`
+        : `<button class="btn big mint" data-start="new" data-autofocus>Start je bedrijf</button>`}
+    </div>`, true);
+  $('#overlay').onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    const press = () => b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    if (b.dataset.weeks) { choice.weeks = +b.dataset.weeks; press(); $('#wk-lbl').textContent = choice.weeks; }
+    if (b.dataset.level) { choice.level = b.dataset.level; press(); }
+    if (b.dataset.start === 'continue') {
+      S = saved; ui.tab = 'markt'; ui.sel = null; ui.dest = null;
+      closeDialog(); render();
+      if (S.over) showEnd(); else if (S.pendingQuestion) showQuestion();
+    }
+    if (b.dataset.start === 'new') {
+      newGame(choice.weeks, choice.level);
+      S.q.missed = missedFromStore.slice();
+      closeDialog(); render(); save();
+      if (sw) { try { sw.progress(0, S.weeks); } catch (e) { console.warn(e); } }
+      showQuestion();
+    }
+  };
+}
+
+function showArrival(r) {
+  const lines = r.lines.map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'} ${fmt(Math.abs(v))}</span></li>`).join('');
+  const inc = r.incident ? `<div class="feedback no"><b>Onderweg:</b> ${r.incident.text} ${r.incident.insured ? (r.incident.paid ? 'Je verzekering betaalt ' + fmt(r.incident.paid) + ' terug.' : '') : (r.incident.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : '')}</div>` : '';
+  const rivals = r.rivals.length ? `<p class="small" style="margin:0"><b>Concurrentie:</b> ${r.rivals.slice(0, 3).join(' ')}</p>` : '';
+  openDialog(`<div class="kicker">Week ${r.week} is voorbij</div>
+    <h2 id="dlg-title">${r.stayed ? 'Je bleef op ' + PLANETS[r.from].name : 'Aangekomen op ' + PLANETS[r.to].name}</h2>
+    ${inc}
+    <ul class="lines">${lines}</ul>
+    ${rivals}
+    <div class="actions"><button class="btn big" data-autofocus id="arr-next">${S.over ? 'Bekijk het resultaat' : 'Naar de vraag van de week'}</button></div>`);
+  $('#arr-next').onclick = () => { closeDialog(); if (S.over) showEnd(); else showQuestion(); };
+}
+
+function showQuestion() {
+  const q = S.pendingQuestion || nextQuestion();
+  S.pendingQuestion = q;
+  save();
+  const first = !S.q.seen[q.type];
+  const shownAt = Date.now();
+  openDialog(`<div class="kicker">Vraag van week ${Math.min(S.week, S.weeks)} · ${SKILL_LABEL[q.type]}${q.retry ? ' · nog een kans' : ''}</div>
+    ${first && EXAMPLES[q.type] ? `<div class="example"><b>Zo werkt het</b>${EXAMPLES[q.type]}</div>` : ''}
+    <p class="question" id="dlg-title">${q.text}</p>
+    <div class="opts">${q.options.map((o, i) => `<button class="opt" data-opt="${i}"><kbd>${i + 1}</kbd><span>${o.label}</span></button>`).join('')}</div>
+    <div id="fb" role="status"></div>
+    <div class="actions"><button class="btn big" id="q-next" hidden>Verder spelen</button></div>`);
+  const ov = $('#overlay');
+  ov.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => {
+    if (b.disabled) return;
+    const o = q.options[+b.dataset.opt];
+    ov.querySelectorAll('.opt').forEach((x, i) => { x.disabled = true; if (q.options[i].correct) x.classList.add('right'); });
+    if (!o.correct) b.classList.add('wrong');
+    S.q.asked++;
+    S.q.seen[q.type] = true;
+    S.q.count[q.type] = (S.q.count[q.type] || 0) + 1;
+    if (o.correct) S.q.right++;
+    else {
+      S.q.again.push({ turn: S.q.asked + 3, type: q.type, question: { item: q.item, text: q.text, options: q.options, explain: q.explain } });
+      rememberMissed(q.type);
+    }
+    const right = q.options.find((x) => x.correct);
+    const input = { item: q.item, skills: [q.type], correct: o.correct, response: o.label.slice(0, 200), expected: right.label.slice(0, 200), ms: Date.now() - shownAt };
+    if (!o.correct && o.errorType) input.errorType = o.errorType;
+    send(sw && sw.evidence.answer(input));
+    $('#fb').innerHTML = `<div class="feedback ${o.correct ? '' : 'no'}"><b>${o.correct ? 'Juist!' : 'Niet juist.'}</b> ${q.explain}${o.correct ? '' : ' Deze vraag komt later nog eens terug.'}</div>`;
+    S.pendingQuestion = null;
+    save();
+    const nx = $('#q-next');
+    nx.hidden = false; nx.focus();
+    nx.onclick = () => { closeDialog(); render(); };
+  }));
+}
+
+async function showEnd() {
+  const list = [{ name: 'Jouw bedrijf', nw: netWorth(), me: true }].concat(S.ais.map((a) => ({ name: COMPANIES[a.i].name, nw: aiNetWorth(a) }))).sort((a, b) => b.nw - a.nw);
+  const rank = list.findIndex((l) => l.me) + 1;
+  if (S.over === 'einde' && rank <= 3) milestone('top-drie');
+  const bankrupt = S.over === 'failliet';
+  const msList = Object.keys(MILESTONES).filter((k) => S.ms[k]);
+  openDialog(`<div class="kicker">${bankrupt ? 'Het spel is voorbij' : 'Einde van het spel'}</div>
+    <h2 id="dlg-title">${bankrupt ? 'Failliet! Je lening werd hoger dan je kredietlimiet.' : rank === 1 ? 'Je bent het rijkste bedrijf van het stelsel!' : 'Je eindigt op plaats ' + rank + ' van 7.'}</h2>
+    <div class="split">
+      <ul class="lines">${list.map((l, i) => `<li${l.me ? ' style="font-weight:800"' : ''}><span>${i + 1}. ${l.name}</span><span>${fmt(l.nw)}</span></li>`).join('')}</ul>
+      <div>
+        <ul class="lines">
+          <li><span>Nettowaarde bij de start</span><span>${fmt(S.startNW)}</span></li>
+          <li><span>Nettowaarde nu</span><span>${fmt(netWorth())}</span></li>
+          <li><span>Vragen juist</span><span>${S.q.right} van ${S.q.asked}</span></li>
+        </ul>
+        <p class="small" style="margin:.5rem 0 0"><b>Mijlpalen:</b> ${msList.length ? msList.map((k) => MILESTONES[k]).join(' · ') : 'nog geen'}</p>
+        ${bankrupt ? '<p class="small" style="margin:.4rem 0 0">Tip: houd je lening onder je kredietlimiet. De rente komt elke week bij je schuld.</p>' : ''}
+      </div>
+    </div>
+    ${!sw ? '<div class="actions"><button class="btn big mint" id="again">Nieuw spel</button></div>' : ''}`, true);
+  if (!sw) $('#again').onclick = () => { clearSave(); closeDialog(); showIntro(null); };
+  if (!S.completed) {
+    S.completed = true;
+    save();
+    await Promise.all(pending);
+    send(sw && sw.evidence.complete({ score: S.q.right, max: Math.max(1, S.q.asked) }));
+  }
+}
+
+// ---------- bewaren ----------
+const SAVE_KEY = 'kosmokoers-spel';
+const MISSED_KEY = 'kosmokoers-gemist';
+let missedFromStore = [];
+let saveTimer = 0;
+async function storeGet(key) {
+  try {
+    if (sw && sw.storage) return await sw.storage.get(key);
+    const v = localStorage.getItem(key);
+    return v ? JSON.parse(v) : null;
+  } catch (e) { return null; }
+}
+function storeSet(key, value) {
+  try {
+    if (sw && sw.storage) send(sw.storage.set(key, value));
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) { /* geen opslag */ }
+}
+function storeRemove(key) {
+  try { if (sw && sw.storage) send(sw.storage.remove(key)); else localStorage.removeItem(key); } catch (e) { /* geen opslag */ }
+}
+function save() {
+  if (SELFTEST || /[?&]shot=/.test(location.search) || !S) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => storeSet(SAVE_KEY, S), 300);
+}
+function clearSave() { storeRemove(SAVE_KEY); }
+function rememberMissed(type) {
+  if (!missedFromStore.includes(type)) missedFromStore.push(type);
+  storeSet(MISSED_KEY, missedFromStore.slice(-10));
+}
+
+// ---------- start ----------
+async function boot() {
+  if (SELFTEST) return selfTest();
+  // ?shot=<tabblad> of ?shot=vraag: een vast voorbeeldspel voor schermafbeeldingen bij het testen.
+  const shot = (location.search.match(/[?&]shot=(\w+)/) || [])[1];
+  if (shot) {
+    newGame(20, 'normaal', 777);
+    if (VIEWS[shot]) { ui.tab = shot; ui.sel = 4; ui.showSupply = shot === 'reizen'; }
+    render();
+    if (shot === 'vraag') { S.week = 8; showQuestion(); }
+    if (shot === 'aankomst') { buy(0, 20); depart(3); }
+    return;
+  }
+  const saved = await storeGet(SAVE_KEY);
+  missedFromStore = (await storeGet(MISSED_KEY)) || [];
+  // Achter de startkaart toont een voorbeeldspel de kaart en de markt.
+  newGame(20, 'normaal', 12345);
+  render();
+  const valid = saved && saved.v === 1 && !saved.completed && Array.isArray(saved.supply) ? saved : null;
+  showIntro(valid);
+  try { if (sw) sw.ready(); } catch (e) { console.warn(e); }
+}
+
+// ---------- zelftest (?selftest) ----------
+async function selfTest() {
+  const steps = [];
+  newGame(10, 'normaal', 4242);
+  render();
+  let g = 0;
+  for (let i = 0; i < GOODS.length; i++) if (S.supply[0][i] > S.supply[0][g]) g = i;
+  const cash0 = S.cash;
+  ui.sel = g; ui.qty = 10; render();
+  buy(g, 10);
+  const bought = S.cargo[g] && S.cargo[g].qty === 10 && S.cash < cash0;
+  payCrew(); buyInsurance();
+  const from = S.planet;
+  let dest = 1, best = -1;
+  for (let d = 1; d < PLANETS.length; d++) if (price(d, g) > best) { best = price(d, g); dest = d; }
+  depart(dest);
+  await new Promise((r) => setTimeout(r, 50));
+  steps.push({ step: 'move', passed: S.planet !== from && S.week === 2, detail: 'schip vloog van ' + PLANETS[from].name + ' naar ' + PLANETS[S.planet].name + ', nu week ' + S.week });
+  closeDialog();
+  const before = S.cash;
+  const had = S.cargo[g] ? S.cargo[g].qty : 0;
+  sell(g, had);
+  steps.push({ step: 'act', passed: !!bought && had > 0 && S.cash > before, detail: 'kocht 10 kratten ' + GOODS[g].name + ', verkocht ' + had + ' kratten voor ' + fmt(S.cash - before) });
+  showQuestion();
+  const optBtn = $('#overlay .opt');
+  if (optBtn) optBtn.click();
+  const answered = S.q.asked === 1;
+  closeDialog();
+  const hud = $('#hud').textContent;
+  const hudOk = ['Week', 'Geld', 'Nettowaarde', 'Brandstof', 'Laadruim'].every((w) => hud.includes(w)) && !!$('#map svg') && !!$('#view table');
+  steps.push({ step: 'hud', passed: hudOk && answered, detail: 'week, geld, nettowaarde, laadruim, brandstof, kaart en markt staan op het scherm; weekvraag beantwoord: ' + answered });
+  // Een eenvoudige speler speelt de rest van het spel uit, om te zien of alles blijft werken.
+  const errors = [];
+  const log = [];
+  window.addEventListener('error', (e) => errors.push(e.message));
+  try {
+    let guard = 0;
+    while (!S.over && guard++ < 60) {
+      for (const k of Object.keys(S.cargo)) sell(+k, S.cargo[k].qty);
+      if (S.loan && S.cash > S.loan + 2000) bank('betaal', S.loan);
+      payCrew(); buyFuel(9999);
+      let best = null;
+      for (let gg = 0; gg < GOODS.length; gg++) {
+        const n = maxBuyable(S.planet, gg);
+        if (!n) continue;
+        for (let d = 0; d < PLANETS.length; d++) {
+          if (d === S.planet || fuelNeed(S.planet, d) > S.fuel) continue;
+          const v = (price(d, gg) * 0.9 - price(S.planet, gg)) * n;
+          if (!best || v > best.v) best = { g: gg, d, n, v };
+        }
+      }
+      let dest = (S.planet + 1) % PLANETS.length;
+      if (best && best.v > 0) { buy(best.g, Math.floor(best.n * 0.9)); dest = best.d; }
+      log.push(S.week + ':' + PLANETS[S.planet].name.slice(0, 3) + '>' + PLANETS[dest].name.slice(0, 3) + (best ? ' ' + GOODS[best.g].name.slice(0, 5) + ' ' + Math.floor(best.n * 0.9) + ' exp+' + Math.round(best.v) : '') + ' c' + Math.round(S.cash) + ' nw' + netWorth());
+      buyInsurance();
+      if (S.week >= 4 && PLANETS[S.planet].special === 'werf' && S.ship < 1 && S.cash > SHIPS[1].price) buyShip(1);
+      depart(dest);
+      closeDialog();
+    }
+  } catch (e) { errors.push(String(e)); }
+  const ranking = [netWorth(), ...S.ais.map(aiNetWorth)];
+  steps.push({ step: 'playthrough', passed: !!S.over && errors.length === 0, detail: 'einde: ' + S.over + ', week ' + S.week + ', nettowaarde speler ' + fmt(netWorth()) + ', concurrenten ' + S.ais.map((a) => fmt(aiNetWorth(a))).join(' / ') + ', plaats ' + (ranking.filter((v) => v > ranking[0]).length + 1) + ', fouten: ' + (errors.join('; ') || 'geen'), log: /[?&]log/.test(location.search) ? log : undefined });
+  const out = JSON.stringify({ version: 1, steps });
+  const pre = $('#selftest'); pre.textContent = out; pre.hidden = false;
+  document.title = 'SELFTEST ' + out;
+}
+
+boot();
+</script>
+</body>
+</html>

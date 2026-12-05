@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "kosmokoers-economie-s4",
+  "title": "Kosmokoers",
+  "summary": "Leid een handelsbedrijf tussen zeven planeten. Koop goedkoop, verkoop duur en beslis over lenen, sparen, verzekeren en beleggen. Elke week beantwoord je één vraag over wat er net gebeurde.",
+  "cover": "cover.svg",
+  "languages": ["nl"],
+  "grades": ["s4"],
+  "subjects": ["economie"],
+  "duration": "25-75 min",
+  "modes": ["learner", "classroom"],
+  "uses": ["storage"],
+  "skills": {
+    "aanbod": { "label": "Vraag en aanbod: veel aanbod geeft een lage prijs", "goals": [] },
+    "winst": { "label": "Winst berekenen: verkoopprijs min aankoopprijs", "goals": [] },
+    "kosten": { "label": "Vaste en variabele kosten onderscheiden", "goals": [] },
+    "nettowaarde": { "label": "Nettowaarde: bezit min schulden", "goals": [] },
+    "belasting": { "label": "Een heffing in procent berekenen", "goals": [] },
+    "elasticiteit": { "label": "Het verband tussen prijs, vraag en omzet", "goals": [] },
+    "rente": { "label": "Spaarrente, leenrente en samengestelde rente", "goals": [] },
+    "verzekering": { "label": "Risico, verwachte schade en verzekering", "goals": [] },
+    "marge": { "label": "Winst in procent van de aankoopprijs", "goals": [] },
+    "beurs": { "label": "Aandelen, koersen en commissie", "goals": [] }
+  },
+  "errorTypes": {
+    "omgekeerd-verband": "Denkt dat meer aanbod of een hogere prijs het omgekeerde effect heeft",
+    "per-stuk": "Rekent per stuk en vergeet te vermenigvuldigen met het aantal",
+    "omzet-winst": "Verwart omzet of aankoopbedrag met winst",
+    "procent": "Rekent een percentage verkeerd uit",
+    "schuld-vergeten": "Vergeet schulden af te trekken van het bezit",
+    "vast-variabel": "Verwart vaste en variabele kosten",
+    "rekenfout": "Maakt een rekenfout of vergelijkt verkeerd",
+    "rente-vergelijken": "Vergelijkt spaarrente en leenrente niet",
+    "risico": "Verwart kans, schade en verwachte schade"
+  },
+  "milestones": {
+    "eerste-winst": "Eerste verkoop met winst",
+    "lening-afbetaald": "Een lening helemaal terugbetaald",
+    "groter-schip": "Een groter schip gekocht",
+    "vermogen-verdubbeld": "Nettowaarde verdubbeld",
+    "top-drie": "Geëindigd in de top 3"
+  },
+  "settings": {
+    "weeks": {
+      "type": "choice",
+      "label": "Aantal weken",
+      "options": [
+        { "value": 10, "label": "10 weken (± 25 minuten)" },
+        { "value": 20, "label": "20 weken (± 50 minuten)" },
+        { "value": 30, "label": "30 weken (± 75 minuten)" }
+      ],
+      "default": 20
+    },
+    "level": {
+      "type": "choice",
+      "label": "Sterkte van de concurrenten",
+      "options": [
+        { "value": "makkelijk", "label": "Makkelijk" },
+        { "value": "normaal", "label": "Normaal" },
+        { "value": "moeilijk", "label": "Moeilijk" }
+      ],
+      "default": "normaal"
+    }
+  }
+}
