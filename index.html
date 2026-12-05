@@ -52,10 +52,50 @@ p { margin: 0 0 .5rem; }
 
 /* ---------- layout ---------- */
 .app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; padding: .6rem; }
-main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.35fr); min-height: 0; }
+main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 17.5rem) minmax(0, 1fr); min-height: 0; }
 @media (max-width: 800px) {
-  main { grid-template: minmax(0, 1fr) minmax(0, 2.2fr) / minmax(0, 1fr); }
+  main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 }
+
+/* ---------- cockpit (links) ---------- */
+.side { background: var(--paper-2); border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow); overflow-y: auto; min-height: 0; display: flex; flex-direction: column; }
+.dock { display: grid; grid-template-columns: 4.4rem 1fr; gap: .6rem; align-items: center; padding: .65rem .75rem; background: var(--night); color: var(--paper-2); }
+.dock svg { width: 4.4rem; height: 4.4rem; display: block; }
+.dock .kick { font-size: .64rem; text-transform: uppercase; letter-spacing: .09em; color: #b9b4d8; font-weight: 700; }
+.dock h2 { margin: 0; font-size: 1.25rem; color: #fff; }
+.dock p { margin: .1rem 0 0; font-size: .76rem; color: #d9d5ee; line-height: 1.3; }
+.spec { all: unset; cursor: pointer; display: block; padding: .35rem .75rem; background: var(--sun); border-top: 2px solid var(--ink); font-size: .8rem; font-weight: 700; }
+.spec:hover { text-decoration: underline; }
+.spec:focus-visible { outline: 3px solid var(--sky); outline-offset: -3px; }
+.side-sec { padding: .5rem .75rem .6rem; border-top: 2px solid var(--ink); display: grid; gap: .4rem; }
+.side-sec h3 { margin: 0; }
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; align-items: center; }
+.srow .lbl { font-size: .66rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-soft); font-weight: 650; }
+.srow .val { font-weight: 700; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.srow .note { grid-column: 1 / -1; font-size: .74rem; color: var(--ink-soft); }
+.gauge { grid-column: 1 / -1; height: .55rem; border: 1.5px solid var(--ink); border-radius: 5px; background: #fff; overflow: hidden; }
+.gauge > i { display: block; height: 100%; background: var(--mint); }
+.gauge.low > i { background: var(--tomato); }
+.gauge.cargo > i { background: var(--sky); }
+.money { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: .5rem; font-size: .9rem; padding: .1rem 0; }
+.money b { font-variant-numeric: tabular-nums; }
+.money:hover span { text-decoration: underline; }
+.money:focus-visible { outline: 3px solid var(--sky); }
+.side-go { padding: .6rem .75rem .75rem; border-top: 2px solid var(--ink); margin-top: auto; }
+.side-go .btn { width: 100%; }
+@media (max-width: 800px) {
+  .side { max-height: 36vh; }
+  .dock { grid-template-columns: 2.8rem 1fr; padding: .4rem .6rem; }
+  .dock svg { width: 2.8rem; height: 2.8rem; }
+  .dock p { display: none; }
+}
+
+/* ---------- reizen: kaart en overzicht ---------- */
+.travel { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: .7rem; align-items: start; }
+.travel .map { aspect-ratio: 100 / 64; box-shadow: none; }
+.travel .overview, .travel .pick { margin: 0; }
+.pick { border: 2px dashed var(--ink-soft); border-radius: 12px; padding: .6rem .75rem; font-size: .9rem; display: grid; gap: .4rem; }
+@media (max-width: 1050px) { .travel { grid-template-columns: minmax(0, 1fr); } .travel .map { max-height: 17rem; } }
 
 /* ---------- HUD ---------- */
 .hud { display: flex; flex-wrap: wrap; align-items: stretch; gap: .4rem; }
@@ -80,6 +120,8 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(0, 1fr)
 .map .planet { cursor: pointer; }
 .map .planet:focus-visible { outline: none; }
 .map .planet:focus-visible .halo, .map .planet:hover .halo { stroke: var(--sun); stroke-width: .5; }
+.map-key { display: flex; gap: .8rem; flex-wrap: wrap; font-size: .74rem; color: var(--ink-soft); margin-top: .3rem; }
+.map-key i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .25rem; vertical-align: -1px; border: 1px solid #1c1a2e; }
 .map-legend { position: absolute; left: .6rem; bottom: .45rem; color: #d9d5ee; font-size: .72rem; display: flex; gap: .7rem; flex-wrap: wrap; pointer-events: none; }
 .map-legend i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .25rem; vertical-align: -1px; border: 1px solid #1c1a2e; }
 
@@ -224,7 +266,7 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 <div class="app">
   <header class="hud" id="hud" aria-label="Je bedrijf"></header>
   <main>
-    <div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
+    <aside class="side" id="side" aria-label="Je schip en je planeet"></aside>
     <section class="panel" aria-label="Acties">
       <div class="tabs" role="tablist" id="tabs"></div>
       <div class="view" id="view" role="tabpanel"></div>
@@ -1301,6 +1343,7 @@ function shipShape(x, y, color, rot = 0, scale = 1) {
 }
 
 function renderMap() {
+  if (!$('#map')) return;
   const cur = S.planet;
   let lines = '';
   const target = ui.dest;
@@ -1334,8 +1377,7 @@ function renderMap() {
     <circle cx="50" cy="33" r="42" fill="none" stroke="#3b3760" stroke-width=".25" stroke-dasharray=".6 1.2"/>
     ${lines}${planets}${ais}
     <g id="myship">${shipShape(me.x - me.r - 2.8, me.y - me.r * .2, '#fbf8f1', -20, 1.25)}</g>
-  </svg>
-  <div class="map-legend"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span>Klik op een planeet voor een overzicht</span></div>`;
+  </svg>`;
 }
 
 function animateTrip(from, to, done) {
@@ -1363,12 +1405,51 @@ function renderHUD() {
   $('#hud').innerHTML = `
     <div class="brand">${logoMark()}<span>Kosmokoers</span></div>
     <div class="chip accent"><span>Week</span><b>${Math.min(S.week, S.weeks)} / ${S.weeks}</b></div>
-    <div class="chip"><span>Planeet</span><b>${PLANETS[S.planet].name}</b></div>
     <div class="chip"><span>Geld</span><b class="${S.cash < 0 ? 'bad' : ''}">${fmt(S.cash)}</b></div>
     <div class="chip"><span>Nettowaarde</span><b>${fmt(netWorth())}</b></div>
     ${S.loan > 0 ? `<div class="chip ${warnLoan ? 'warn' : ''}"><span>Lening</span><b>${fmt(S.loan)}</b></div>` : ''}
-    <div class="chip"><span>Laadruim</span><b>${cargoUsed()} / ${ship().cargo}</b></div>
-    <div class="chip ${S.fuel < 40 * ship().fuelRate ? 'warn' : ''}"><span>Brandstof</span><b>${S.fuel} l</b></div>`;
+`;
+}
+
+const SPECIAL_SHORT = {
+  tip: 'Frituuruitbater met een prijstip', trend: 'Trendwatcher: nieuws van volgende week', verzekering: 'Verzekering 30% goedkoper',
+  brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt 50% beter', werf: 'Scheepswerf: groter schip', motor: 'Werkplaats: snellere motor',
+};
+
+// Links: waar je bent en wat je moet regelen voor je vertrekt (zoals het hoofdmenu van het origineel).
+function renderSide() {
+  const p = S.planet, pl = PLANETS[p], sh = ship();
+  const fuelK = S.fuel / sh.tank, cargoK = cargoUsed() / sh.cargo;
+  const fillCost = Math.round((sh.tank - S.fuel) * fuelPrice());
+  const debt = S.loan + (S.flits || 0);
+  $('#side').innerHTML = `
+    <div class="dock">
+      <svg viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(p, 0, 0, 5.8, 's')}</svg>
+      <div><div class="kick">Je bent op</div><h2>${pl.name}</h2><p>${pl.about}</p></div>
+    </div>
+    <button class="spec" data-tab="nieuws" title="Meer bij Nieuws">★ ${SPECIAL_SHORT[pl.special] || ''}</button>
+    <div class="side-sec">
+      <h3>Voor je vertrekt</h3>
+      <div class="srow"><div><div class="lbl">Loon bemanning</div><div class="val ${S.wageDue ? 'bad' : 'good'}">${S.wageDue ? fmt(S.wageDue) + ' te betalen' : '✓ Betaald'}</div></div>
+        ${S.wageDue ? '<button class="btn small" data-act="pay">Betaal</button>' : ''}</div>
+      <div class="srow"><div><div class="lbl">Brandstof</div><div class="val">${S.fuel} / ${sh.tank} l <span class="muted small">· ${fmt2(fuelPrice())} per l</span></div></div>
+        ${S.fuel < sh.tank ? `<button class="btn small" data-act="fill" aria-label="Tank vol voor ${fmt(fillCost)}">Tank vol</button>` : ''}
+        <div class="gauge ${fuelK < 0.35 ? 'low' : ''}" aria-hidden="true"><i style="width:${Math.round(fuelK * 100)}%"></i></div>
+        ${S.fuel < sh.tank ? `<div class="note">Tank vol kost ${fmt(fillCost)}.</div>` : ''}</div>
+      <div class="srow"><div><div class="lbl">Verzekering</div><div class="val">${S.insured ? '✓ Verzekerd' : 'Geen · premie ' + fmt(premium())}</div></div>
+        ${S.insured ? '' : '<button class="btn small" data-act="insure">Verzeker</button>'}
+        ${!S.insured && !cargoUsed() ? '<div class="note">Koop eerst je goederen. Dan verzeker je ze mee.</div>' : ''}</div>
+      <div class="srow"><div><div class="lbl">Laadruim</div><div class="val">${cargoUsed()} / ${sh.cargo} kratten</div></div>
+        ${ui.tab !== 'markt' ? '<button class="btn small plain" data-tab="markt">Markt</button>' : ''}
+        <div class="gauge cargo" aria-hidden="true"><i style="width:${Math.round(cargoK * 100)}%"></i></div></div>
+    </div>
+    <div class="side-sec">
+      <h3>Bank en beurs</h3>
+      <button class="money" data-tab="bank"><span>Spaarrekening</span><b>${fmt(S.savings)}</b></button>
+      <button class="money" data-tab="bank"><span>Leningen</span><b class="${debt ? 'bad' : ''}">${fmt(debt)}</b></button>
+      <button class="money" data-tab="beurs"><span>Aandelen</span><b>${fmt(stockValue())}</b></button>
+    </div>
+    ${ui.tab !== 'reizen' ? '<div class="side-go"><button class="btn big" data-tab="reizen">Kies een bestemming</button></div>' : ''}`;
 }
 
 function renderTabs() {
@@ -1469,23 +1550,22 @@ function viewTravel() {
   const warn = [];
   if (S.wageDue) warn.push('Je loon is nog niet betaald. Zonder loon kan je bemanning staken.');
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd.');
+  let bestCargo = null;
+  if (cargoUsed()) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
+  const pick = `<div class="pick"><b>Klik op een planeet op de kaart.</b><span>Dan zie je de afstand, de brandstof voor de reis, de brandstofprijs daar en wat je lading daar opbrengt.</span>
+    ${bestCargo ? `<span>Je lading brengt deze week het meest op op <b>${PLANETS[bestCargo.i].name}</b> (± ${fmt(bestCargo.v)}).</span>` : '<span>Je laadruim is leeg. Koop eerst goederen bij Markt.</span>'}</div>`;
   return `${tip('Betaal het loon, tank bij en kies een planeet. Elke reis duurt één week.')}
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
     <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
-  ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Kijk hieronder bij "Voor je vertrekt".</p>` : ''}
-  ${overview}
+  ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Regel het bij "Voor je vertrekt".</p>` : ''}
+  <div class="travel">
+    <div><div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
+      <div class="map-key"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span><i style="background:#ff6a48;border-radius:3px"></i>Waarschuwing (zie Nieuws)</span></div></div>
+    ${overview || pick}
+  </div>
   ${ui.showSupply ? supplyChart() : ''}
   <div style="display:grid;gap:.4rem">${dests}</div>
   <div class="split">
-    <div class="box">
-      <h3>Voor je vertrekt</h3>
-      <div class="check"><div class="tick ${S.wageDue ? 'no' : 'ok'}" aria-hidden="true">${S.wageDue ? '!' : '✓'}</div><div>Loon bemanning<div class="small muted">${S.wageDue ? 'Nog te betalen: ' + fmt(S.wageDue) + '. Zonder loon kan de bemanning staken.' : 'Betaald voor deze week.'}</div></div>
-        <button class="btn small" data-act="pay" ${S.wageDue ? '' : 'disabled'}>Betaal</button></div>
-      <div class="check"><div class="tick ${S.fuel >= ship().tank * .5 ? 'ok' : 'no'}" aria-hidden="true">${S.fuel >= ship().tank * .5 ? '✓' : '!'}</div><div>Brandstof: ${S.fuel} / ${ship().tank} l<div class="small muted">${fmt2(fuelPrice())} per liter op ${PLANETS[cur].name}</div></div>
-        <button class="btn small" data-act="fill" ${S.fuel < ship().tank ? '' : 'disabled'}>Tank vol${S.fuel < ship().tank ? ' (' + fmt((ship().tank - S.fuel) * fuelPrice()) + ')' : ''}</button></div>
-      <div class="check"><div class="tick ${S.insured ? 'ok' : 'no'}" aria-hidden="true">${S.insured ? '✓' : '–'}</div><div>Verzekering voor 1 reis<div class="small muted">${S.insured ? 'Je lading (' + fmt(S.insuredValue) + ') en je schip zijn verzekerd.' : 'Premie: ' + fmt(pr) + '. Koop de verzekering nadat je je goederen hebt gekocht.'}</div></div>
-        <button class="btn small" data-act="insure" ${S.insured ? 'disabled' : ''}>Verzeker</button></div>
-    </div>
     <div class="box">
       <h3>Passagiers en reclame</h3>
       <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen · belasting ${PAX_TAX}%</label>
@@ -1565,6 +1645,7 @@ function planetOverview(i) {
       ${cargoUsed() ? '<dt>Je lading brengt daar op</dt><dd>± ' + fmt(cargoWorthAt(i)) + '</dd>' : ''}
     </dl>
     <p class="small" style="margin:.5rem 0 0">${fuelTip} De goedkoopste brandstof is nu op ${PLANETS[cheapest].name} (${fmt2(all[cheapest])} per liter).</p>
+    <div class="row" style="margin-top:.5rem"><button class="btn" data-go="${i}" ${S.fuel >= need ? '' : 'disabled'}>${S.fuel >= need ? 'Vlieg naar ' + pl.name : 'Te weinig brandstof'}</button>${S.wageDue ? '<span class="small bad">Betaal eerst het loon.</span>' : ''}</div>
   </div>`;
 }
 
@@ -1787,13 +1868,14 @@ function render() {
   if (!S) return;
   renderHUD();
   renderTabs();
-  renderMap();
+  renderSide();
   const view = $('#view');
   const active = document.activeElement;
   const focusKey = active && active.closest && active.closest('#view') ? keyOf(active) : null;
   const scroll = view.scrollTop;
   view.innerHTML = VIEWS[ui.tab]();
   view.setAttribute('aria-labelledby', 'tab-' + ui.tab);
+  renderMap();
   view.scrollTop = scroll;
   if (focusKey) { const el = view.querySelector(focusKey); if (el && !el.disabled) el.focus(); }
 }
@@ -2259,8 +2341,9 @@ function measureMechanics() {
   }
   // Op het scherm
   fresh(); render();
-  m('planets', document.querySelectorAll('#map [data-planet]').length, 'planeten op de kaart');
   m('goods', document.querySelectorAll('#view table.market tbody tr').length, 'rijen op de markt');
+  ui.tab = 'reizen'; render();
+  m('planets', document.querySelectorAll('#map [data-planet]').length, 'planeten op de kaart bij Reizen');
   m('rival companies', S.ais.length, 'concurrenten in het spel');
   ui.tab = 'schip'; render();
   const crewDd = [...document.querySelectorAll('#view dt')].find((d) => d.textContent === 'Bemanning');
@@ -2305,9 +2388,10 @@ async function selfTest() {
   if (optBtn) optBtn.click();
   const answered = S.q.asked === 1;
   closeDialog();
-  const hud = $('#hud').textContent;
-  const hudOk = ['Week', 'Geld', 'Nettowaarde', 'Brandstof', 'Laadruim'].every((w) => hud.includes(w)) && !!$('#map svg') && !!$('#view table');
-  steps.push({ step: 'hud', passed: hudOk && answered, detail: 'week, geld, nettowaarde, laadruim, brandstof, kaart en markt staan op het scherm; weekvraag beantwoord: ' + answered });
+  const hud = $('#hud').textContent + ' ' + $('#side').textContent;
+  ui.tab = 'reizen'; render(); const mapOk = document.querySelectorAll('#map [data-planet]').length === PLANETS.length; ui.tab = 'markt'; render();
+  const hudOk = ['Week', 'Geld', 'Nettowaarde', 'Brandstof', 'Laadruim', 'Loon', 'Verzekering'].every((w) => hud.includes(w)) && mapOk && !!$('#view table');
+  steps.push({ step: 'hud', passed: hudOk && answered, detail: 'week, geld, nettowaarde, laadruim, brandstof, loon, verzekering en markt staan op het scherm, kaart bij Reizen: ' + mapOk + '; weekvraag beantwoord: ' + answered });
   // Prijzen op andere planeten, voor vertrek.
   ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render();
   const cells = [...document.querySelectorAll('#view table.supply tbody tr:not(.fuelrow)')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
