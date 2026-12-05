@@ -141,6 +141,10 @@ input[type='range'] { accent-color: var(--ink); width: 100%; min-height: 2rem; }
 @media (max-width: 800px) { .map-legend { display: none; } }
 
 /* ---------- destinations ---------- */
+.overview { border-color: var(--ink); background: #fffaf0; }
+.ovgrid { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .9rem; margin: 0; font-size: .92rem; }
+.ovgrid dt { color: var(--muted, #5b5870); } .ovgrid dd { margin: 0; }
+table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid var(--ink); }
 .dest { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem .6rem; align-items: center; border: 2px solid var(--ink); border-radius: 12px; padding: .4rem .6rem; background: #fff; }
 .dest.sel { background: #fff0c4; box-shadow: 2px 2px 0 var(--ink); }
 .dest .pl { width: 2.1rem; height: 2.1rem; }
@@ -383,7 +387,8 @@ const hasEvent = (type, p, g) => S.events.some((e) => e.type === type && (p === 
 const tariff = (p) => IMPORT_TAX + (hasEvent('belasting', p) ? 1 : 0);
 const exportTax = () => Math.round(Object.values(S.bought).reduce((a, b) => a + Math.max(0, b.total), 0) * EXPORT_TAX / 100);
 const fuelNeed = (a, b) => Math.ceil(dist(a, b) * ship().fuelRate * (hasEvent('zonnestorm', b) ? 1.5 : 1));
-const fuelPrice = () => round2(FUEL_BASE * PLANETS[S.planet].fuel * S.fuelNoise);
+const fuelPriceAt = (p) => round2(FUEL_BASE * PLANETS[p].fuel * S.fuelNoise);
+const fuelPrice = () => fuelPriceAt(S.planet);
 const p0 = (d) => 25 + 0.9 * d;
 
 function eventMult(p, g) {
@@ -1305,7 +1310,7 @@ function renderMap() {
   let planets = '';
   PLANETS.forEach((pl, i) => {
     const warn = S.events.some((e) => isWeather(e) && e.p === i);
-    planets += `<g class="planet" tabindex="0" role="button" data-planet="${i}" aria-label="${pl.name}${i === cur ? ', hier ben je' : ', reis hierheen'}">
+    planets += `<g class="planet" tabindex="0" role="button" data-planet="${i}" aria-label="${pl.name}${i === cur ? ', hier ben je' : ', toon overzicht'}">
       <circle class="halo" cx="${pl.x}" cy="${pl.y}" r="${pl.r + 1.6}" fill="${i === cur ? 'rgba(255,198,66,.16)' : 'transparent'}" stroke="${i === cur || i === target ? '#ffc642' : 'transparent'}" stroke-width=".4" stroke-dasharray="${i === cur ? '0' : '1 .7'}"/>
       ${planetSVG(i, pl.x, pl.y, pl.r, 'm')}
       <text x="${pl.x}" y="${pl.y + pl.r + 3.6}" fill="#f4efe4" font-size="2.6" font-weight="700" text-anchor="middle">${pl.name}</text>
@@ -1328,7 +1333,7 @@ function renderMap() {
     ${lines}${planets}${ais}
     <g id="myship">${shipShape(me.x - me.r - 2.8, me.y - me.r * .2, '#fbf8f1', -20, 1.25)}</g>
   </svg>
-  <div class="map-legend"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span>Klik op een planeet om te reizen</span></div>`;
+  <div class="map-legend"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span>Klik op een planeet voor een overzicht</span></div>`;
 }
 
 function animateTrip(from, to, done) {
@@ -1449,10 +1454,11 @@ function viewTravel() {
     const ok = S.fuel >= need;
     return `<div class="dest ${ui.dest === i ? 'sel' : ''}">
       <svg class="pl" viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(i, 0, 0, 4.6, 'd')}</svg>
-      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${cargoUsed() ? ' · je lading brengt daar ± ' + fmt(cargoWorthAt(i)) + ' op' : ''}${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
+      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · brandstof daar ${fmt2(fuelPriceAt(i))} per liter · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${cargoUsed() ? ' · je lading brengt daar ± ' + fmt(cargoWorthAt(i)) + ' op' : ''}${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
       <button class="btn ${ok ? '' : 'plain'}" data-go="${i}" ${ok ? '' : 'disabled'} aria-label="Vlieg naar ${pl.name}">${ok ? 'Vlieg' : 'Te weinig brandstof'}</button>
     </div>`;
   }).join('');
+  const overview = ui.dest !== null && ui.dest !== cur ? planetOverview(ui.dest) : '';
   const maxP = Math.round(p0(80) * 1.8);
   const adsSeg = (kind, current) => [0, 1, 2, 4].map((m) => {
     const a = m * adsBase();
@@ -1465,6 +1471,7 @@ function viewTravel() {
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
     <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
   ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Kijk hieronder bij "Voor je vertrekt".</p>` : ''}
+  ${overview}
   ${ui.showSupply ? supplyChart() : ''}
   <div style="display:grid;gap:.4rem">${dests}</div>
   <div class="split">
@@ -1511,15 +1518,52 @@ function supplyChart() {
       return `<td class="${p === cur ? 'here' : ''}" style="background:${supplyColor(1 - k)}" title="${tip}">${nf.format(pr)}</td>`;
     }).join('');
     return `<tr class="${ui.sel === gi ? 'sel' : ''}"><th class="g">${g.name}${own ? ' <span class="muted">(' + own.qty + ')</span>' : ''}</th>${cells}</tr>`;
-  }).join('');
+  }).join('') + (prices ? fuelRow(cur) : '');
   const toggle = `<div class="seg" role="group" aria-label="Wat toont de tabel?">
       <button data-chart="prijs" aria-pressed="${prices}">Prijzen</button><button data-chart="aanbod" aria-pressed="${!prices}">Aanbod</button></div>`;
   const note = prices
-    ? 'Prijs per krat in euro, deze week. Groen is goedkoop. Rood is duur. De kolom met een rand is je eigen planeet. Het getal tussen haakjes is wat je in je ruim hebt. Let op: de prijzen kunnen veranderen voor je aankomt.'
+    ? 'Prijs per krat in euro, deze week. Groen is goedkoop. Rood is duur. De kolom met een rand is je eigen planeet. Het getal tussen haakjes is wat je in je ruim hebt. De laatste rij is de prijs van 1 liter brandstof. Let op: de prijzen kunnen veranderen voor je aankomt.'
     : 'Hoeveel er te koop is, op een schaal van 0 tot 100. Groen: veel te koop, dus een lage prijs. Rood: weinig te koop, dus een hoge prijs.';
   return `<div class="box"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${prices ? 'Prijzen op alle planeten' : 'Aanbod op alle planeten'}</h3>${toggle}</div>
     <p class="small muted">${note}</p>
     <div class="chart-scroll"><table class="supply"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+// Brandstofprijs per liter op elke planeet (laatste rij van de prijstabel).
+function fuelRow(cur) {
+  const all = PLANETS.map((_, p) => fuelPriceAt(p));
+  const lo = Math.min(...all), hi = Math.max(...all);
+  const cells = all.map((v, p) => {
+    const k = hi > lo ? (v - lo) / (hi - lo) : 0.5;
+    return `<td class="${p === cur ? 'here' : ''}" style="background:${supplyColor(1 - k)}" title="${PLANETS[p].name}: ${fmt2(v)} per liter">${v.toFixed(2).replace('.', ',')}</td>`;
+  }).join('');
+  return `<tr class="fuelrow"><th class="g">Brandstof (per liter)</th>${cells}</tr>`;
+}
+
+// Overzicht van één planeet: wat je ziet als je op de kaart op een planeet klikt.
+function planetOverview(i) {
+  const cur = S.planet, pl = PLANETS[i];
+  const need = fuelNeed(cur, i);
+  const there = fuelPriceAt(i), here = fuelPrice();
+  const all = PLANETS.map((_, p) => fuelPriceAt(p));
+  const cheapest = all.indexOf(Math.min(...all));
+  const left = S.fuel - need;
+  const fuelTip = there < here
+    ? 'Brandstof is daar goedkoper dan hier. Tank hier alleen wat je nodig hebt.'
+    : there > here ? 'Brandstof is daar duurder dan hier. Tank hier vol voor je vertrekt.' : 'Brandstof kost daar evenveel als hier.';
+  return `<div class="box overview" aria-label="Overzicht van ${pl.name}">
+    <div class="row" style="justify-content:space-between"><h3 style="margin:0">Overzicht van ${pl.name}</h3><button class="btn small plain" data-act="closeov">Sluit</button></div>
+    <p class="small muted" style="margin:.2rem 0 .5rem">${pl.about}</p>
+    <dl class="ovgrid">
+      <dt>Afstand</dt><dd>${dist(cur, i) * 10} mln km</dd>
+      <dt>Brandstof voor de reis</dt><dd>${need} l ${S.fuel >= need ? '(daarna nog ' + left + ' l in je tank)' : '<span class="bad">(je hebt maar ' + S.fuel + ' l)</span>'}</dd>
+      <dt>Brandstof hier</dt><dd>${fmt2(here)} per liter</dd>
+      <dt>Brandstof op ${pl.name}</dt><dd><b>${fmt2(there)}</b> per liter</dd>
+      <dt>Invoerheffing</dt><dd>${tariff(i)}%</dd>
+      ${cargoUsed() ? '<dt>Je lading brengt daar op</dt><dd>± ' + fmt(cargoWorthAt(i)) + '</dd>' : ''}
+    </dl>
+    <p class="small" style="margin:.5rem 0 0">${fuelTip} De goedkoopste brandstof is nu op ${PLANETS[cheapest].name} (${fmt2(all[cheapest])} per liter).</p>
+  </div>`;
 }
 
 // Wat je lading opbrengt op een planeet (na invoerheffing), met de prijzen van deze week.
@@ -1559,7 +1603,7 @@ function viewShip() {
       </dl>
     </div>
     <div style="display:grid;gap:.7rem">
-      <div class="box"><h3>Brandstof</h3><p class="small">Prijs op ${cur.name}: <b>${fmt2(fuelPrice())}</b> per liter.${cur.special === 'brandstof' ? ' Op Nordra is brandstof het goedkoopst.' : ''}</p>
+      <div class="box"><h3>Brandstof</h3><p class="small">Prijs op ${cur.name}: <b>${fmt2(fuelPrice())}</b> per liter. Op andere planeten: ${fmt2(Math.min(...PLANETS.map((_, p) => fuelPriceAt(p))))} tot ${fmt2(Math.max(...PLANETS.map((_, p) => fuelPriceAt(p))))}.${cur.special === 'brandstof' ? ' Op Nordra is brandstof het goedkoopst.' : ''}</p>
         <div class="row"><button class="btn small" data-fuel="10" ${S.fuel < sh.tank ? '' : 'disabled'}>+10 l</button><button class="btn small" data-fuel="50" ${S.fuel < sh.tank ? '' : 'disabled'}>+50 l</button><button class="btn small" data-fuel="9999" ${S.fuel < sh.tank ? '' : 'disabled'}>Tank vol</button></div></div>
       <div class="box"><h3>Bemanning</h3><p class="small">${S.wageDue ? 'Je moet nog ' + fmt(S.wageDue) + ' loon betalen.' : 'Het loon voor deze week is betaald.'}</p>
         <button class="btn small" data-act="pay" ${S.wageDue ? '' : 'disabled'}>Betaal loon</button></div>
@@ -1795,6 +1839,7 @@ document.addEventListener('click', (ev) => {
   if (d.act === 'supply') { ui.showSupply = !ui.showSupply; render(); }
   if (d.act === 'compare') { ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render(); $('#tab-reizen').focus(); }
   if (d.chart) { ui.chart = d.chart; render(); }
+  if (d.act === 'closeov') { ui.dest = null; render(); }
 });
 
 function selectPlanet(i) {
@@ -2054,6 +2099,7 @@ async function boot() {
       showQuestion();
     }
     if (shot === 'aankomst') { buy(0, 20); depart(3); }
+    if (shot === 'planeet') { selectPlanet(6); }
     return;
   }
   const saved = await storeGet(SAVE_KEY);
