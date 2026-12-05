@@ -1021,16 +1021,16 @@ function unlockedTypes() {
 }
 
 const EXAMPLES = {
-  aanbod: 'Tien mensen verkopen dezelfde strip op de rommelmarkt. Elke verkoper wil zijn strip kwijt. Dus vragen ze minder geld. Veel aanbod geeft een lage prijs. Weinig aanbod geeft een hoge prijs.',
+  aanbod: 'Op een rommelmarkt verkopen tien mensen dezelfde strip. Elke verkoper wil zijn strip verkopen. Daarom vraagt elke verkoper minder dan de anderen. Zo daalt de prijs. Is er maar één strip te koop? Dan kan de verkoper veel vragen. Kort: veel te koop = lage prijs. Weinig te koop = hoge prijs.',
   winst: 'Je koopt 5 hoodies aan € 20. Je verkoopt ze aan € 30. Per hoodie verdien je € 30 − € 20 = € 10. Voor 5 hoodies is je winst 5 × € 10 = € 50.',
-  kosten: 'Een vaste kost blijft gelijk, ook als je meer werkt. Voorbeeld: de huur van een winkel. Een variabele kost stijgt als je meer werkt. Voorbeeld: de verpakking van elk pakje.',
-  nettowaarde: 'Je hebt € 500 op je rekening en een fiets van € 200. Je bent je broer € 100 schuldig. Je nettowaarde is € 500 + € 200 − € 100 = € 600.',
-  belasting: '6% betekent 6 euro per 100 euro. Op € 300 betaal je dus 3 × € 6 = € 18.',
-  elasticiteit: 'Een cinema verhoogt de prijs van een ticket. Dan komen er minder mensen. Hoe hoger de prijs, hoe kleiner de vraag.',
-  rente: 'Je leent € 100 aan 10% per week. Na 1 week is je schuld € 110. In week 2 betaal je ook rente op de rente: € 110 + € 11 = € 121.',
-  verzekering: 'De kans op schade is 1 op 10. De schade is € 1.000. Gemiddeld verlies je dan € 1.000 : 10 = € 100 per reis. Dat is de verwachte schade.',
-  marge: 'Je koopt een krat aan € 200 en verkoopt hem aan € 250. Je winst is € 50. In procent van de aankoopprijs: 50 : 200 × 100 = 25%.',
-  beurs: 'Je koopt aandelen voor € 500. De makelaar vraagt 1% commissie. 1% van € 500 is € 5. Je betaalt dus € 505.',
+  kosten: 'Een vaste kost betaal je altijd. Het bedrag blijft gelijk, ook als je meer verkoopt. Voorbeeld: de huur van een winkel. Een variabele kost stijgt als je meer verkoopt of verder reist. Voorbeeld: de doos voor elk pakje.',
+  nettowaarde: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. Voorbeeld: je hebt € 500 op je rekening en een fiets van € 200. Je bent je broer € 100 schuldig. Je nettowaarde is € 500 + € 200 − € 100 = € 600.',
+  belasting: 'Een heffing is een belasting in procent. 6% betekent: 6 euro per 100 euro. Op € 300 betaal je dus 3 × € 6 = € 18.',
+  elasticiteit: 'Een cinema maakt een ticket duurder. Dan komen er minder mensen. Hoe hoger de prijs, hoe minder mensen iets kopen. Omzet is al het geld dat je ontvangt: prijs × aantal verkocht.',
+  rente: 'Je leent € 100. De rente is 10% per week. Na 1 week is je schuld € 100 + € 10 = € 110. In week 2 betaal je 10% op € 110. Dat is € 11. Je schuld is dan € 121. Je betaalt dus ook rente op de rente.',
+  verzekering: 'De kans op schade is 1 op 10. De schade is dan € 1.000. Maak je 10 reizen? Dan heb je gemiddeld 1 keer schade: € 1.000. Per reis is dat € 1.000 : 10 = € 100. Dat bedrag heet de verwachte schade. Kost een verzekering minder dan de verwachte schade? Dan is ze voordelig.',
+  marge: 'Je koopt een krat voor € 200. Je verkoopt hem voor € 250. Je winst is € 50. Hoeveel procent van € 200 is € 50? Reken: 50 : 200 × 100 = 25%.',
+  beurs: 'Een aandeel is een klein stukje van een bedrijf. De koers is de prijs van één aandeel. Je koopt aandelen voor € 500. De makelaar vraagt 1% commissie. 1% van € 500 is € 5. Je betaalt dus € 505.',
 };
 const SKILL_LABEL = {
   aanbod: 'Vraag en aanbod', winst: 'Winst berekenen', kosten: 'Vaste en variabele kosten', nettowaarde: 'Nettowaarde',
@@ -1054,9 +1054,9 @@ function makeQuestion(type) {
       const pc = Math.round(c.s * 100);
       return {
         item: 'aanbod-' + (high ? 'veel' : 'weinig'),
-        text: 'Op ' + PLANETS[c.p].name + ' is het aanbod van ' + GOODS[c.g].name.toLowerCase() + ' ' + pc + '%. Wat verwacht je van de prijs daar?',
-        options: [opt('De prijs is laag.', high, high ? null : 'omgekeerd-verband'), opt('De prijs is hoog.', !high, high ? 'omgekeerd-verband' : null), opt('Het aanbod verandert niets aan de prijs.', false, 'omgekeerd-verband')],
-        explain: (high ? 'Er is veel aanbod. Veel verkopers willen verkopen. Daarom daalt de prijs.' : 'Er is weinig aanbod. Kopers willen het toch hebben. Daarom stijgt de prijs.') + ' Kijk bij Reizen naar de aanbodkaart. Veel aanbod is een goede plaats om te kopen.',
+        text: 'Op ' + PLANETS[c.p].name + ' liggen er ' + (high ? 'heel veel' : 'bijna geen') + ' kratten ' + GOODS[c.g].name.toLowerCase() + ' te koop. Hoe is de prijs van ' + GOODS[c.g].name.toLowerCase() + ' op ' + PLANETS[c.p].name + '?',
+        options: [opt('Lager dan normaal', high, high ? null : 'omgekeerd-verband'), opt('Hoger dan normaal', !high, high ? 'omgekeerd-verband' : null), opt('Normaal. Hoeveel er te koop is, speelt geen rol.', false, 'omgekeerd-verband')],
+        explain: (high ? 'Er zijn veel verkopers. Elke verkoper wil zijn goederen kwijt. Daarom daalt de prijs. Dat is een goede plaats om te kopen.' : 'Er zijn weinig verkopers. Kopers willen de goederen toch hebben. Daarom stijgt de prijs. Dat is een goede plaats om te verkopen.') + ' Tip: bij Reizen zie je de prijzen en het aanbod op elke planeet.',
       };
     }
     case 'winst': {
@@ -1068,7 +1068,7 @@ function makeQuestion(type) {
       const correct = q * d;
       return {
         item: 'winst-' + q,
-        text: 'Je koopt ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' aan ' + fmt(pb) + ' per krat. Je verkoopt ze aan ' + fmt(ps) + ' per krat. Hoeveel winst maak je? Reken zonder andere kosten.',
+        text: 'Je koopt ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' voor ' + fmt(pb) + ' per krat. Je verkoopt ze voor ' + fmt(ps) + ' per krat. Hoeveel winst maak je in totaal? Andere kosten tellen niet mee.',
         options: [opt(fmt(correct), true), opt(fmt(d), false, 'per-stuk'), opt(fmt(q * ps), false, 'omzet-winst'), opt(fmt(q * pb), false, 'omzet-winst')],
         explain: 'Winst per krat = verkoopprijs − aankoopprijs = ' + fmt(ps) + ' − ' + fmt(pb) + ' = ' + fmt(d) + '. Voor ' + q + ' kratten: ' + q + ' × ' + fmt(d) + ' = ' + fmt(correct) + '.',
       };
@@ -1079,14 +1079,14 @@ function makeQuestion(type) {
           item: 'kosten-vast',
           text: 'Welke kost is een vaste kost voor jouw ruimteschip?',
           options: [opt('Het loon van de bemanning', true), opt('De brandstof', false, 'vast-variabel'), opt('De aankoop van goederen', false, 'vast-variabel'), opt('De invoerheffing', false, 'vast-variabel')],
-          explain: 'Het loon betaal je elke week. Het bedrag blijft gelijk, ook als je een korte reis maakt. Brandstof, goederen en heffingen hangen af van hoeveel je vliegt en koopt. Dat zijn variabele kosten.',
+          explain: 'Het loon betaal je elke week. Het bedrag blijft gelijk, ook als je weinig vliegt of koopt. Dus is loon een vaste kost. Brandstof, goederen en heffingen stijgen als je meer vliegt of koopt. Dat zijn variabele kosten.',
         };
       }
       return {
         item: 'kosten-variabel',
         text: 'Welke kost is een variabele kost voor jouw ruimteschip?',
-        options: [opt('De brandstof', true), opt('Het loon van de bemanning', false, 'vast-variabel'), opt('Het loon van je boekhouder', false, 'vast-variabel')],
-        explain: 'Brandstof hangt af van de afstand. Een lange reis kost meer brandstof. Dus is brandstof een variabele kost. Een loon blijft elke week gelijk. Dat is een vaste kost.',
+        options: [opt('De brandstof', true), opt('Het loon van de bemanning', false, 'vast-variabel'), opt('De huur van je kantoor', false, 'vast-variabel')],
+        explain: 'Een lange reis kost meer brandstof dan een korte reis. Dus is brandstof een variabele kost. Loon en huur blijven elke week gelijk. Dat zijn vaste kosten.',
       };
     }
     case 'nettowaarde': {
@@ -1096,7 +1096,7 @@ function makeQuestion(type) {
       const correct = C + Sv - L;
       return {
         item: 'nettowaarde',
-        text: 'Je hebt ' + fmt(C) + ' geld, ' + fmt(Sv) + ' spaargeld en een lening van ' + fmt(L) + '. Wat is je nettowaarde?',
+        text: 'Je hebt ' + fmt(C) + ' in je kas en ' + fmt(Sv) + ' op je spaarrekening. Je hebt ook een lening van ' + fmt(L) + '. Wat is je nettowaarde?',
         options: [opt(fmt(correct), true), opt(fmt(C + Sv), false, 'schuld-vergeten'), opt(fmt(C + Sv + L), false, 'schuld-vergeten'), opt(fmt(C - L), false, 'rekenfout')],
         explain: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. ' + fmt(C) + ' + ' + fmt(Sv) + ' − ' + fmt(L) + ' = ' + fmt(correct) + '. In het spel tellen ook je lading, je aandelen en je schip mee.',
       };
@@ -1113,7 +1113,7 @@ function makeQuestion(type) {
         item: 'belasting-' + kind,
         text: 'De ' + kind + ' is ' + r + '%. ' + what.replace('%V', fmt(V)) + ' Hoeveel ' + kind + ' betaal je?',
         options: [opt(fmt(correct), true), opt(fmt(V * r / 10), false, 'procent'), opt(fmt(r), false, 'procent'), opt(fmt(V + correct), false, 'procent')],
-        explain: r + '% betekent ' + r + ' euro per 100 euro. ' + fmt(V) + ' : 100 × ' + r + ' = ' + fmt(correct) + '.',
+        explain: r + '% betekent: ' + r + ' euro per 100 euro. In ' + fmt(V) + ' zit ' + nf.format(V / 100) + ' keer 100 euro. Reken: ' + nf.format(V / 100) + ' × ' + fmt(r) + ' = ' + fmt(correct) + '.',
       };
     }
     case 'elasticiteit': {
@@ -1121,9 +1121,9 @@ function makeQuestion(type) {
         const a = roundTo(30 + rand() * 30, 5); const b = a + roundTo(15 + rand() * 20, 5);
         return {
           item: 'elasticiteit-richting',
-          text: 'Je verhoogt de ticketprijs van ' + fmt(a) + ' naar ' + fmt(b) + '. Wat gebeurt er meestal met het aantal passagiers?',
-          options: [opt('Het aantal passagiers daalt.', true), opt('Het aantal passagiers stijgt.', false, 'omgekeerd-verband'), opt('Het aantal passagiers blijft altijd gelijk.', false, 'omgekeerd-verband')],
-          explain: 'Een hogere prijs maakt de vraag kleiner. Minder mensen willen of kunnen zoveel betalen. Test het zelf: verander je ticketprijs bij Reizen en kijk naar het aantal passagiers.',
+          text: 'Je maakt je ticket duurder: van ' + fmt(a) + ' naar ' + fmt(b) + '. Wat gebeurt er meestal met het aantal passagiers?',
+          options: [opt('Het aantal passagiers daalt.', true), opt('Het aantal passagiers stijgt.', false, 'omgekeerd-verband'), opt('Het aantal passagiers blijft gelijk.', false, 'omgekeerd-verband')],
+          explain: 'Een hogere prijs geeft minder kopers. Minder mensen willen of kunnen zoveel betalen. Probeer het zelf: verander je ticketprijs bij Reizen. Kijk dan hoeveel passagiers je verwacht.',
         };
       }
       for (let tries = 0; tries < 10; tries++) {
@@ -1133,9 +1133,9 @@ function makeQuestion(type) {
         if (ra === rb) continue;
         return {
           item: 'elasticiteit-omzet',
-          text: 'Aan ' + fmt(a) + ' per ticket heb je ' + na + ' passagiers. Aan ' + fmt(b) + ' heb je er ' + nb + '. Bij welke prijs krijg je het meeste geld (omzet)?',
+          text: 'Kost een ticket ' + fmt(a) + '? Dan heb je ' + na + ' passagiers. Kost een ticket ' + fmt(b) + '? Dan heb je ' + nb + ' passagiers. Bij welke prijs ontvang je in totaal het meeste geld?',
           options: [opt('Bij ' + fmt(a), ra > rb, ra > rb ? null : 'rekenfout'), opt('Bij ' + fmt(b), rb > ra, rb > ra ? null : 'rekenfout'), opt('Bij allebei evenveel', false, 'rekenfout')],
-          explain: 'Omzet = prijs × aantal. ' + fmt(a) + ' × ' + na + ' = ' + fmt(ra) + '. ' + fmt(b) + ' × ' + nb + ' = ' + fmt(rb) + '. De hoogste prijs geeft niet altijd de hoogste omzet.',
+          explain: 'Het totaal (de omzet) = prijs × aantal passagiers. ' + fmt(a) + ' × ' + na + ' = ' + fmt(ra) + '. ' + fmt(b) + ' × ' + nb + ' = ' + fmt(rb) + '. Een hogere prijs geeft dus niet altijd meer geld.',
         };
       }
       return makeQuestion('aanbod');
@@ -1148,16 +1148,16 @@ function makeQuestion(type) {
         const correct = Math.round(w1 * (1 + r / 100));
         return {
           item: 'rente-samengesteld-' + r,
-          text: 'Je leent ' + fmt(L) + '. De rente is ' + r + '% per week. De rente komt elke week bij je schuld. Hoeveel is je schuld na 2 weken?',
+          text: 'Je leent ' + fmt(L) + '. De rente is ' + r + '% per week. Je betaalt 2 weken niets terug. De rente komt elke week bij je schuld. Hoe groot is je schuld na 2 weken?',
           options: [opt(fmt(correct), true), opt(fmt(L * (1 + 2 * r / 100)), false, 'procent'), opt(fmt(L * r / 100 * 2), false, 'rekenfout'), opt(fmt(L), false, 'rekenfout')],
-          explain: 'Week 1: ' + fmt(L) + ' + ' + r + '% = ' + fmt(w1) + '. Week 2: je betaalt ook rente op de rente. ' + fmt(w1) + ' + ' + r + '% = ' + fmt(correct) + '. Dat heet samengestelde rente.',
+          explain: 'Na week 1: ' + fmt(L) + ' + ' + r + '% = ' + fmt(w1) + '. In week 2 reken je ' + r + '% op ' + fmt(w1) + ', dus ook op de rente van week 1. ' + fmt(w1) + ' + ' + r + '% = ' + fmt(correct) + '. Dat heet samengestelde rente.',
         };
       }
       return {
         item: 'rente-vergelijken',
-        text: 'Je hebt ' + fmt(2000) + ' spaargeld aan 1% per week. Je hebt ook een lening van ' + fmt(2000) + ' aan 5% per week. Wat is het slimst?',
+        text: 'Je hebt ' + fmt(2000) + ' op je spaarrekening. Dat brengt 1% rente per week op. Je hebt ook een lening van ' + fmt(2000) + '. Die kost 5% rente per week. Wat doe je best?',
         options: [opt('Betaal je lening terug met je spaargeld.', true), opt('Zet nog meer geld op je spaarrekening.', false, 'rente-vergelijken'), opt('Het maakt niets uit.', false, 'rente-vergelijken')],
-        explain: 'Je spaargeld brengt 1% op: € 20 per week. Je lening kost 5%: € 100 per week. Betaal je de lening terug, dan bespaar je € 100 en verlies je maar € 20.',
+        explain: 'Je spaargeld brengt € 20 per week op (1%). Je lening kost € 100 per week (5%). Betaal je de lening terug? Dan betaal je € 100 minder rente. Je krijgt wel € 20 minder spaarrente. Je wint dus € 80 per week.',
       };
     }
     case 'verzekering': {
@@ -1167,9 +1167,9 @@ function makeQuestion(type) {
       const prem = roundTo(correct * (rand() < 0.5 ? 0.6 : 1.4), 10);
       return {
         item: 'verzekering-verwacht',
-        text: 'Een verzekering voor deze reis kost ' + fmt(prem) + '. De kans op piraten is ' + k + ' op 10. Bij piraten verlies je ' + fmt(Sv) + '. Wat is je verwachte schade zonder verzekering?',
-        options: [opt(fmt(correct), true), opt(fmt(Sv), false, 'risico'), opt(fmt(Sv * k), false, 'risico'), opt(fmt(prem), false, 'risico')],
-        explain: 'Verwachte schade = kans × schade = ' + k + '/10 × ' + fmt(Sv) + ' = ' + fmt(correct) + '. De verzekering kost ' + fmt(prem) + '. ' + (prem < correct ? 'De verzekering is goedkoper dan de verwachte schade. Ze is dus een goede keuze.' : 'De verzekering is duurder dan de verwachte schade. Toch kiezen mensen soms voor zekerheid.'),
+        text: 'De kans op piraten is ' + k + ' op 10. Komen de piraten? Dan verlies je ' + fmt(Sv) + '. Hoeveel verlies je gemiddeld per reis als je niet verzekerd bent? (Dat heet de verwachte schade.)',
+        options: [opt(fmt(correct), true), opt(fmt(Sv), false, 'risico'), opt(fmt(Sv - correct), false, 'risico'), opt(fmt(correct * 2), false, 'risico')],
+        explain: 'Verwachte schade = kans × schade. Reken: ' + fmt(Sv) + ' : 10 × ' + k + ' = ' + fmt(correct) + '. Stel dat de verzekering ' + fmt(prem) + ' kost. ' + (prem < correct ? 'Dat is minder dan de verwachte schade. Dan is de verzekering voordelig.' : 'Dat is meer dan de verwachte schade. Toch kiezen veel mensen een verzekering: dan weten ze zeker dat ze geen groot verlies hebben.'),
       };
     }
     case 'marge': {
@@ -1179,9 +1179,9 @@ function makeQuestion(type) {
       const wrong1 = Math.round((b - a) / b * 1000) / 10;
       return {
         item: 'marge-' + pc,
-        text: 'Je koopt een krat aan ' + fmt(a) + '. Je verkoopt hem aan ' + fmt(b) + '. Hoeveel procent winst maak je op de aankoopprijs?',
-        options: [opt(pc + '%', true), opt(nf.format(wrong1) + '%', false, 'procent'), opt(nf.format(b - a) + '%', false, 'procent'), opt(pc * 2 + '%', false, 'procent')],
-        explain: 'Winst = ' + fmt(b) + ' − ' + fmt(a) + ' = ' + fmt(b - a) + '. In procent van de aankoopprijs: ' + nf.format(b - a) + ' : ' + nf.format(a) + ' × 100 = ' + pc + '%.',
+        text: 'Je koopt een krat voor ' + fmt(a) + '. Je verkoopt hem voor ' + fmt(b) + '. Je winst is hoeveel procent van wat je betaalde?',
+        options: [opt(pc + '%', true), opt(nf.format(wrong1) + '%', false, 'procent'), opt(Math.round(b / a * 100) + '%', false, 'procent'), opt(pc * 2 + '%', false, 'procent')],
+        explain: 'Winst = ' + fmt(b) + ' − ' + fmt(a) + ' = ' + fmt(b - a) + '. Deel de winst door wat je betaalde en doe × 100: ' + nf.format(b - a) + ' : ' + nf.format(a) + ' × 100 = ' + pc + '%.',
       };
     }
     case 'beurs': {
@@ -1198,9 +1198,9 @@ function makeQuestion(type) {
       const a = rint(40, 90); const b = a - rint(5, 20);
       return {
         item: 'beurs-verlies',
-        text: 'Je hebt ' + n + ' aandelen. De koers daalt van ' + fmt(a) + ' naar ' + fmt(b) + '. Hoeveel ben je verloren? Reken zonder commissie.',
+        text: 'Je hebt ' + n + ' aandelen. De prijs van één aandeel daalt van ' + fmt(a) + ' naar ' + fmt(b) + '. Hoeveel minder zijn je aandelen samen waard? Commissie telt niet mee.',
         options: [opt(fmt(n * (a - b)), true), opt(fmt(a - b), false, 'per-stuk'), opt(fmt(n * b), false, 'rekenfout'), opt(fmt(n * a), false, 'rekenfout')],
-        explain: 'Per aandeel verlies je ' + fmt(a) + ' − ' + fmt(b) + ' = ' + fmt(a - b) + '. Voor ' + n + ' aandelen: ' + n + ' × ' + fmt(a - b) + ' = ' + fmt(n * (a - b)) + '. Je verliest pas echt geld als je verkoopt.',
+        explain: 'Per aandeel verlies je ' + fmt(a) + ' − ' + fmt(b) + ' = ' + fmt(a - b) + '. Voor ' + n + ' aandelen: ' + n + ' × ' + fmt(a - b) + ' = ' + fmt(n * (a - b)) + '. Dat verlies is pas echt als je de aandelen verkoopt.',
       };
     }
   }
@@ -1391,7 +1391,7 @@ function viewMarket() {
       <td class="num"><b>${fmt(pr)}</b><span class="meter" style="background:${supplyColor(1 - k)}" title="${k < .35 ? 'goedkoop' : k > .65 ? 'duur' : 'gemiddeld'}"></span></td>
       <td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>
       <td class="num">${S.avail[p][i]}</td>
-      <td class="num">${own ? own.qty + ' <span class="muted small">à ' + fmt(own.avg) + '</span>' : '<span class="muted">–</span>'}</td>
+      <td class="num">${own ? own.qty + ' <span class="muted small">(gekocht: ' + fmt(own.avg) + ')' + '</span>' : '<span class="muted">–</span>'}</td>
     </tr>`;
   }).join('');
   let trade = `<div class="trade"><p class="muted small" style="margin:0">Kies een goed in de lijst. Dan kun je kopen of verkopen. Vrije plaats: ${free} kratten.</p></div>`;
@@ -1424,7 +1424,7 @@ function viewMarket() {
       <p class="muted small hint" style="margin:0">Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.</p>
     </div>`;
   }
-  return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje).')}
+  return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt.')}
     <div>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
     <table class="market">
@@ -1474,7 +1474,7 @@ function viewTravel() {
         <button class="btn small" data-act="pay" ${S.wageDue ? '' : 'disabled'}>Betaal</button></div>
       <div class="check"><div class="tick ${S.fuel >= ship().tank * .5 ? 'ok' : 'no'}" aria-hidden="true">${S.fuel >= ship().tank * .5 ? '✓' : '!'}</div><div>Brandstof: ${S.fuel} / ${ship().tank} l<div class="small muted">${fmt2(fuelPrice())} per liter op ${PLANETS[cur].name}</div></div>
         <button class="btn small" data-act="fill" ${S.fuel < ship().tank ? '' : 'disabled'}>Tank vol${S.fuel < ship().tank ? ' (' + fmt((ship().tank - S.fuel) * fuelPrice()) + ')' : ''}</button></div>
-      <div class="check"><div class="tick ${S.insured ? 'ok' : 'no'}" aria-hidden="true">${S.insured ? '✓' : '–'}</div><div>Verzekering voor 1 reis<div class="small muted">${S.insured ? 'Je lading (' + fmt(S.insuredValue) + ') en je schip zijn verzekerd.' : 'Premie: ' + fmt(pr) + '. Koop ze na het laden.'}</div></div>
+      <div class="check"><div class="tick ${S.insured ? 'ok' : 'no'}" aria-hidden="true">${S.insured ? '✓' : '–'}</div><div>Verzekering voor 1 reis<div class="small muted">${S.insured ? 'Je lading (' + fmt(S.insuredValue) + ') en je schip zijn verzekerd.' : 'Premie: ' + fmt(pr) + '. Koop de verzekering nadat je je goederen hebt gekocht.'}</div></div>
         <button class="btn small" data-act="insure" ${S.insured ? 'disabled' : ''}>Verzeker</button></div>
     </div>
     <div class="box">
@@ -1515,8 +1515,8 @@ function supplyChart() {
   const toggle = `<div class="seg" role="group" aria-label="Wat toont de tabel?">
       <button data-chart="prijs" aria-pressed="${prices}">Prijzen</button><button data-chart="aanbod" aria-pressed="${!prices}">Aanbod</button></div>`;
   const note = prices
-    ? 'Prijs per krat in euro, deze week. Groen: goedkoop. Koraal: duur. De omlijnde kolom is je planeet. Tussen haakjes: wat je in je ruim hebt. Let op: tot je aankomt, kunnen de prijzen nog veranderen.'
-    : 'Aanbod in %. Groen: veel aanbod, lage prijs. Koraal: weinig aanbod, hoge prijs.';
+    ? 'Prijs per krat in euro, deze week. Groen is goedkoop. Rood is duur. De kolom met een rand is je eigen planeet. Het getal tussen haakjes is wat je in je ruim hebt. Let op: de prijzen kunnen veranderen voor je aankomt.'
+    : 'Hoeveel er te koop is, op een schaal van 0 tot 100. Groen: veel te koop, dus een lage prijs. Rood: weinig te koop, dus een hoge prijs.';
   return `<div class="box"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${prices ? 'Prijzen op alle planeten' : 'Aanbod op alle planeten'}</h3>${toggle}</div>
     <p class="small muted">${note}</p>
     <div class="chart-scroll"><table class="supply"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
@@ -1687,7 +1687,7 @@ function viewNews() {
       : `<p class="small">De trendwatcher vertelt je het nieuws van volgende week. Informatie heeft een prijs.</p><button class="btn" data-act="trend">Koop de voorspelling (${fmt(150)})</button>`}</div>`;
   } else {
     const txt = {
-      verzekering: ['Verzekeraars van Kaskado', 'Op Kaskado is een verzekering 30% goedkoper dan gemiddeld.'],
+      verzekering: ['Verzekeraars van Kaskado', 'Op Kaskado is een verzekering 30% goedkoper dan op andere planeten.'],
       brandstof: ['Brandstofdepot van Nordra', 'Nordra heeft de goedkoopste brandstof. Tank hier vol.'],
       reclame: ['Reclamebureau van Velora', 'Reclame die je op Velora koopt, werkt 50% beter.'],
       werf: ['Scheepswerf van Grindel', 'Hier koop je een groter schip. Kijk bij Schip.'],
@@ -1895,7 +1895,7 @@ function showIntro(saved) {
   openDialog(`${titleArt()}
     <h1 class="logo" id="dlg-title">Kosmo<span>koers</span></h1>
     <p style="margin:0">Je start een handelsbedrijf met één klein ruimteschip. Koop goederen op een planeet waar ze goedkoop zijn. Verkoop ze op een planeet waar ze duur zijn. Zes andere bedrijven doen hetzelfde.</p>
-    <p style="margin:0">Elke week stelt de econoom je één vraag. Welk bedrijf heeft na <b id="wk-lbl">${weeks}</b> weken de hoogste nettowaarde?</p>
+    <p style="margin:0">Na elke reis krijg je één vraag over economie. Wie wint? Het bedrijf met de hoogste nettowaarde na <b id="wk-lbl">${weeks}</b> weken. Je nettowaarde is alles wat je bezit min je schulden.</p>
     ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === weeks}">${w}</button>`).join('')}</div>
       <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(LEVELS).map((l) => `<button data-level="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div></div>` : ''}
     <div class="actions">
@@ -2046,7 +2046,13 @@ async function boot() {
     newGame(20, 'normaal', 777);
     if (VIEWS[shot]) { ui.tab = shot; ui.sel = 4; ui.showSupply = shot === 'reizen'; }
     render();
-    if (shot === 'vraag') { S.week = 8; showQuestion(); }
+    if (shot === 'vraag') {
+      S.week = 8;
+      // ?shot=vraag&type=rente toont een vraag van dat soort (om teksten na te kijken).
+      const t = new URLSearchParams(location.search).get('type');
+      if (t && SKILL_LABEL[t]) { const q = makeQuestion(t); S.pendingQuestion = { ...q, type: t }; }
+      showQuestion();
+    }
     if (shot === 'aankomst') { buy(0, 20); depart(3); }
     return;
   }
