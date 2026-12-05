@@ -885,7 +885,9 @@ function depart(dest) {
   endWeek(dest, report, d / speed());
 }
 
+let lastReport = null;
 function endWeek(dest, report, myTime) {
+  lastReport = report;
   const from = S.planet;
   S.week++;
   // Rente
@@ -2113,6 +2115,169 @@ async function boot() {
 }
 
 // ---------- zelftest (?selftest) ----------
+// ---------- mechanics meten ----------
+// Speelt kleine situaties echt uit (lenen, vliegen, kopen, verzekeren...) en meet wat het spel doet.
+// desktop.js vergelijkt die metingen met app/mechanics.json (zelftest in het Electron-venster).
+function measureMechanics() {
+  const keep = { render, toast, showArrival, beep };
+  render = () => {}; toast = () => {}; showArrival = () => {}; beep = () => {};
+  const out = [];
+  const m = (name, observed, how, tolerance) => out.push({ name, observed, how, ...(tolerance !== undefined ? { tolerance } : {}) });
+  const r = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
+  const fresh = (seed = 9001) => { newGame(20, 'normaal', seed); S.next = []; S.events = []; };
+  const trip = (dest, pay = true) => {
+    if (pay) payCrew();
+    S.fuel = ship().tank; S.next = []; S.events = []; lastReport = null;
+    depart(dest);
+    return lastReport;
+  };
+  const line = (rep, part) => { const l = rep && rep.lines.find((x) => x[0].includes(part)); return l ? l[1] : null; };
+  const fill = (g, n) => { S.avail[S.planet][g] = 999; S.cash = Math.max(S.cash, 1e6); buy(g, n); S.cash = 5000; };
+  const special = (s) => PLANETS.findIndex((p) => p.special === s);
+  let g0 = 0; for (let i = 0; i < GOODS.length; i++) if (GOODS[i].base > GOODS[g0].base) g0 = i;
+  const cheap = GOODS.reduce((a, g, i) => (g.base < GOODS[a].base ? i : a), 0);
+  try {
+    // Bank
+    fresh(); m('start cash', S.cash, 'geld bij een nieuw spel');
+    fresh(); let c0 = S.cash; const crew = ship().crew; payCrew();
+    const perPerson = (c0 - S.cash) / crew;
+    m('wage', perPerson, 'loon betaald in week 1 / bemanningsleden');
+    fresh(); bank('leen', 1e9); m('base credit limit', S.loan, 'hoeveel de bank leent bij een kleine nettowaarde');
+    fresh(); S.cash = 60000; let nw = netWorth(); bank('leen', 1e9); m('credit limit share of net worth', r(S.loan / nw, 3), 'lening / nettowaarde bij een grote nettowaarde');
+    fresh(); payCrew(); bank('stort', 4000); trip(1, false); m('savings rate', r((S.savings - 4000) / 4000, 4), 'spaarrekening van € 4.000 na 1 reis');
+    fresh(); payCrew(); bank('leen', 10000); let L0 = S.loan; trip(1, false); m('loan rate', r((S.loan - L0) / L0, 4), 'lening van € 10.000 na 1 reis');
+    fresh(); payCrew(); bank('leen', 2000); S.startNW = 1; const before = loanRate(); trip(1, false);
+    m('loan rate cut for good record', r(before - loanRate(), 4), 'leenrente voor en na een verdubbelde nettowaarde');
+    for (let k = 0; k < 3; k++) trip(k % 2 ? 1 : 2);
+    m('lowest loan rate', r(loanRate(), 4), 'leenrente na 4 reizen met een goede naam');
+    fresh(); payCrew(); bank('flitsleen', 1e9); const F0 = S.flits;
+    m('flitskrediet most new borrowing', F0, 'grootste lening bij Flitskrediet');
+    trip(1, false); m('flitskrediet rate', r((S.flits - F0) / F0, 4), 'schuld bij Flitskrediet na 1 reis');
+    let lo = 15000, hi = 22000, safeAfter = 0;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      fresh(); payCrew(); S.flits = mid; trip(1, false);
+      if (S.over === 'failliet') hi = mid; else { lo = mid; safeAfter = S.flits; }
+    }
+    m('flitskrediet limit', Math.round(safeAfter / 10) * 10, 'grootste schuld bij Flitskrediet zonder faillissement (zoeken)');
+
+    // Heffingen
+    fresh(); payCrew(); fill(g0, 30); const boughtTotal = S.bought[g0].total;
+    let rep = trip(3, false);
+    m('export tax', r(-line(rep, 'Uitvoerheffing') / boughtTotal * 100, 1), 'uitvoerheffing / wat je kocht');
+    const impPct = -line(rep, 'Invoerheffing') / cargoValue() * 100;
+    m('import tax', r(impPct, 1), 'invoerheffing / waarde van de lading bij aankomst');
+    const rev = line(rep, 'passagiers betaalden'), ptax = -line(rep, 'Belasting op passagiers');
+    m('passenger tax', r(ptax / rev * 100, 0), 'belasting op passagiers / ticketgeld');
+    fresh(); payCrew(); fill(g0, 30); S.fuel = ship().tank; S.next = [{ type: 'belasting', p: 3, g: 0, weeks: 3 }]; S.events = []; lastReport = null; depart(3);
+    m('tax raise by news', r(-line(lastReport, 'Invoerheffing') / cargoValue() * 100 - impPct, 1), 'invoerheffing met nieuws min zonder nieuws');
+
+    // Bemanning: staking als het loon niet betaald is
+    let strikes = 0, raise = null; const N = 200;
+    for (let i = 0; i < N; i++) {
+      fresh(5000 + i); const owed = S.wageDue; rep = trip(1, false);
+      if (rep && rep.stayed) { strikes++; if (raise === null) raise = (S.wageDue - owed) / ship().crew - perPerson; }
+    }
+    m('strike chance with unpaid wages', r(strikes / N, 3), N + ' reizen zonder loon te betalen', 0.08);
+    if (raise !== null) m('union raise after strike', raise, 'loon per persoon na een staking min ervoor');
+
+    // Verzekering
+    fresh(); S.insBase = 50; S.claims = 0; S.planet = 0; const pr0 = premium(); fill(g0, 30);
+    m('insurance share of cargo value', r((premium() - pr0) / cargoValue(), 3), 'premie met lading min zonder / waarde lading');
+    fresh(); S.insBase = 100; S.planet = 0; const p1 = premium(); S.claims = 1;
+    m('insurance rise per claim', r(premium() / p1 - 1, 3), 'premie na 1 schade / premie ervoor');
+    let bmin = Infinity, bmax = -Infinity, nmax = 0;
+    for (let i = 0; i < 600; i++) {
+      rollNoise(); bmin = Math.min(bmin, S.insBase); bmax = Math.max(bmax, S.insBase);
+      for (const row of S.noise) for (const v of row) nmax = Math.max(nmax, Math.abs(v - 1));
+    }
+    m('insurance base premium lowest', bmin, 'laagste basispremie in 600 weken', 2);
+    m('insurance base premium highest', bmax, 'hoogste basispremie in 600 weken', 2);
+    m('weekly price noise', r(nmax, 3), 'grootste toevallige prijsschommeling in 600 weken', 0.005);
+
+    // Markt
+    fresh(); S.noise[0][g0] = 1; S.supply[0][g0] = 0; const top = price(0, g0) / GOODS[g0].base;
+    S.supply[0][g0] = 1; const bottom = price(0, g0) / GOODS[g0].base;
+    m('price curve top', r(top, 2), 'prijs / basisprijs bij aanbod 0');
+    m('price curve slope', r(top - bottom, 2), 'prijs bij aanbod 0 min prijs bij aanbod 1');
+    fresh(); payCrew();
+    const ratios = [];
+    for (let p = 0; p < PLANETS.length; p++) for (let g = 0; g < GOODS.length; g++) S.supply[p][g] = 0.98;
+    trip(1, false);
+    for (let p = 0; p < PLANETS.length; p++) for (let g = 0; g < GOODS.length; g++) if (0.98 - SUPPLY0[p][g] > 0.2) ratios.push((0.98 - S.supply[p][g]) / (0.98 - SUPPLY0[p][g]));
+    ratios.sort((a, b) => a - b);
+    m('weekly supply drift', r(ratios[Math.floor(ratios.length / 2)], 2), 'mediaan van hoe ver het aanbod in 1 week terugkeert', 0.03);
+    fresh(); c0 = S.cash; S.avail[0][cheap] = 999; buy(cheap, 10); sell(cheap, 10);
+    m('goods bought this visit can be returned at price paid', S.cash === c0, 'kopen en meteen terugbrengen');
+    fresh(); S.cash = 1e6; S.avail[0][cheap] = 9999; let n = 0;
+    for (let i = 0; i < 100; i++) { const q0 = cargoUsed(); buy(cheap, 1); if (cargoUsed() === q0) break; n++; }
+    m('starter ship cargo', n, 'kratten kopen tot het ruim vol is');
+
+    // Schip en brandstof
+    fresh(); S.fuelNoise = 1; S.planet = PLANETS.findIndex((p) => p.fuel === 1); S.fuel = 0; c0 = S.cash; buyFuel(100);
+    m('fuel price', r((c0 - S.cash) / 100, 2), '100 liter tanken op een planeet met gewone prijs');
+    fresh(); S.planet = special('werf'); S.cash = 1e5; c0 = S.cash; buyShip(1);
+    const tradeIn = SHIPS[1].price - (c0 - S.cash);
+    m('ship trade-in share', r(tradeIn / SHIPS[0].price, 3), 'inruilwaarde van het startschip bij de werf / prijs');
+    fresh(); S.planet = special('motor'); S.cash = 1e5; c0 = S.cash; buyEngine();
+    m('engine upgrade price per level', c0 - S.cash, 'eerste motor kopen');
+
+    // Beurs
+    fresh(); S.cash = 1e6; const st = S.stocks[S.planet]; c0 = S.cash; buyShares(100);
+    m('stock commission', r((c0 - S.cash) / (100 * st.price) - 1, 4), '100 aandelen kopen');
+    fresh(); S.cash = 10000; c0 = S.cash;
+    for (let k = 400; k > 0; k--) { buyShares(k); if (S.cash !== c0) break; }
+    m('stock most share of cash per buy', r((c0 - S.cash) / c0, 2), 'grootste aankoop die het spel toelaat / geld', 0.01);
+    let lowestKept = Infinity, crashes = 0;
+    for (let i = 0; i < 200; i++) {
+      fresh(6000 + i); S.stocks.forEach((s, k) => { s.price = round2(3.6 + ((i * 7 + k) % 80) / 100); s.trend = 0; });
+      trip(1);
+      for (const s of S.stocks) { if (s.crashed) crashes++; else lowestKept = Math.min(lowestKept, s.price); }
+    }
+    if (crashes) m('stock crash price', r(lowestKept, 1), 'laagste koers die geen krach gaf (' + crashes + ' krachs in 1.400 koersen)', 0.05);
+
+    // Reizen, gebeurtenissen en faciliteiten
+    let inc = 0; const T = 300;
+    for (let i = 0; i < T; i++) { fresh(7000 + i); rep = trip(1 + (i % 6)); if (rep && rep.incident) inc++; }
+    m('base incident risk per trip', r(inc / T, 3), T + ' reizen zonder waarschuwing', 0.035);
+    let share = null;
+    for (let i = 0; i < 60 && share === null; i++) {
+      fresh(8000 + i); payCrew(); fill(cheap, 40); S.fuel = ship().tank; S.next = []; S.events = [{ type: 'piraten', p: 2, weeks: 1 }]; lastReport = null; depart(2);
+      if (lastReport && lastReport.incident && lastReport.incident.text.startsWith('Piraten')) share = 1 - (S.cargo[cheap] ? S.cargo[cheap].qty : 0) / 40;
+    }
+    if (share !== null) m('pirates take share of cargo', r(share, 2), 'lading voor en na een overval');
+    fresh(); const w0 = S.week; trip(1); m('one trip is one week', S.week === w0 + 1, 'week voor en na 1 reis');
+    fresh(); let last = S.offer; const offerWeeks = []; let ratio = null;
+    for (let k = 0; k < 12; k++) { trip(1 + (k % 2)); if (S.offer && S.offer !== last) { offerWeeks.push(S.week); ratio = S.offer.price / S.offer.fee; } last = S.offer; }
+    const gaps = offerWeeks.slice(1).map((w, i) => w - offerWeeks[i]);
+    if (gaps.length) m('facility offer every', Math.min(...gaps), 'weken tussen nieuwe faciliteiten (' + offerWeeks.join(', ') + ')');
+    if (ratio !== null) m('facility price', ratio, 'prijs van een faciliteit / vergoeding per schip');
+  } catch (e) {
+    m('meetfout', String(e), 'de meting stopte');
+  } finally {
+    render = keep.render; toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep;
+  }
+  // Op het scherm
+  fresh(); render();
+  m('planets', document.querySelectorAll('#map [data-planet]').length, 'planeten op de kaart');
+  m('goods', document.querySelectorAll('#view table.market tbody tr').length, 'rijen op de markt');
+  m('rival companies', S.ais.length, 'concurrenten in het spel');
+  ui.tab = 'schip'; render();
+  const crewDd = [...document.querySelectorAll('#view dt')].find((d) => d.textContent === 'Bemanning');
+  if (crewDd) m('starter ship crew', parseInt(crewDd.nextElementSibling.textContent, 10), 'bemanning op het tabblad Schip');
+  const tradeShare = (out.find((x) => x.name === 'ship trade-in share') || {}).observed;
+  if (tradeShare) m('starter ship price', Math.round((netWorth() - S.cash + S.wageDue) / tradeShare), 'waarde van het schip in je nettowaarde / gemeten inruilaandeel');
+  ui.tab = 'reizen'; render();
+  m('lowest ticket price', +($('#ticket') || {}).min, 'laagste waarde van de ticketschuif');
+  ui.showSupply = true; ui.chart = 'prijs'; render();
+  m('price table of all planets before departure', document.querySelectorAll('#view table.supply tbody tr:not(.fuelrow)').length === GOODS.length, 'prijstabel bij Reizen');
+  ui.showSupply = false; ui.tab = 'markt';
+  const wasSw = sw; showIntro(null); const startBtn = $('#overlay [data-start="new"]'); if (startBtn) startBtn.click();
+  m('game length default', S.weeks, 'weken bij Start je bedrijf zonder instellingen');
+  closeDialog(); void wasSw;
+  return out;
+}
+
 async function selfTest() {
   const steps = [];
   newGame(10, 'normaal', 4242);
@@ -2190,10 +2355,12 @@ async function selfTest() {
   const ranking = [netWorth(), ...S.ais.map(aiNetWorth)];
   steps.push({ step: 'bank', passed: flitsOk, detail: 'flitskrediet geleend en terugbetaald: ' + flitsOk + '; faciliteiten gekocht door speler: ' + facBought + ', door concurrenten: ' + S.facs.filter((f) => f.owner !== -1).length + ', verdiend: ' + fmt(S.facs.filter((f) => f.owner === -1).reduce((a, f) => a + f.earned, 0)) });
   steps.push({ step: 'playthrough', passed: !!S.over && errors.length === 0, detail: 'einde: ' + S.over + ', week ' + S.week + ', nettowaarde speler ' + fmt(netWorth()) + ', concurrenten ' + S.ais.map((a) => fmt(aiNetWorth(a))).join(' / ') + ', plaats ' + (ranking.filter((v) => v > ranking[0]).length + 1) + ', fouten: ' + (errors.join('; ') || 'geen'), log: /[?&]log/.test(location.search) ? log : undefined });
+  let measured = [];
+  try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
   const out = JSON.stringify({ version: 1, steps });
   const pre = $('#selftest'); pre.textContent = out; pre.hidden = false;
   document.title = 'SELFTEST ' + out;
-  window.__selftest = { version: 1, steps };
+  window.__selftest = { version: 1, steps, measured };
 }
 
 boot();

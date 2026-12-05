@@ -43,6 +43,8 @@ Open `index.html` in een browser. Zonder Schoolwijs bewaart het spel de voortgan
 
 Wil je het spel als apart venster? Installeer [Node.js](https://nodejs.org) en typ in deze map `npm install` en daarna `npm start`. Het venster toont hetzelfde `index.html`.
 
+Zelftest: `npx electron . --self-test verslag.json` speelt het spel automatisch en schrijft een verslag. Ligt er een `mechanics.json` naast (een lijst met spelwaarden, zoals `{"version":1,"values":[{"name":"import tax","value":3}]}`), dan meet de zelftest die waarden in het spel en zet ze ernaast.
+
 Voor een automatische test open je `index.html?selftest`. De uitkomst verschijnt als JSON op de pagina.
 
 ## Licentie
