@@ -1025,7 +1025,7 @@ const EXAMPLES = {
   winst: 'Je koopt 5 hoodies aan € 20. Je verkoopt ze aan € 30. Per hoodie verdien je € 30 − € 20 = € 10. Voor 5 hoodies is je winst 5 × € 10 = € 50.',
   kosten: 'Een vaste kost betaal je altijd. Het bedrag blijft gelijk, ook als je meer verkoopt. Voorbeeld: de huur van een winkel. Een variabele kost stijgt als je meer verkoopt of verder reist. Voorbeeld: de doos voor elk pakje.',
   nettowaarde: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. Voorbeeld: je hebt € 500 op je rekening en een fiets van € 200. Je bent je broer € 100 schuldig. Je nettowaarde is € 500 + € 200 − € 100 = € 600.',
-  belasting: 'Een heffing is een belasting in procent. 6% betekent: 6 euro per 100 euro. Op € 300 betaal je dus 3 × € 6 = € 18.',
+  belasting: 'Een heffing is een belasting in procent. 3% betekent: 3 euro per 100 euro. Op € 200 betaal je dus 2 × € 3 = € 6.',
   elasticiteit: 'Een cinema maakt een ticket duurder. Dan komen er minder mensen. Hoe hoger de prijs, hoe minder mensen iets kopen. Omzet is al het geld dat je ontvangt: prijs × aantal verkocht.',
   rente: 'Je leent € 100. De rente is 10% per week. Na 1 week is je schuld € 100 + € 10 = € 110. In week 2 betaal je 10% op € 110. Dat is € 11. Je schuld is dan € 121. Je betaalt dus ook rente op de rente.',
   verzekering: 'De kans op schade is 1 op 10. De schade is dan € 1.000. Maak je 10 reizen? Dan heb je gemiddeld 1 keer schade: € 1.000. Per reis is dat € 1.000 : 10 = € 100. Dat bedrag heet de verwachte schade. Kost een verzekering minder dan de verwachte schade? Dan is ze voordelig.',
@@ -1061,9 +1061,9 @@ function makeQuestion(type) {
     }
     case 'winst': {
       const g = rint(0, GOODS.length - 1);
-      const pb = roundTo(GOODS[g].base * (0.75 + rand() * 0.15), 5);
-      const ps = roundTo(pb * (1.15 + rand() * 0.3), 5);
-      const q = pick([5, 10, 20]);
+      const pb = roundTo(GOODS[g].base * (0.75 + rand() * 0.15), GOODS[g].base > 300 ? 100 : 10);
+      const ps = pb + pick([10, 20, 50, 100]);
+      const q = pick([2, 5, 10]);
       const d = ps - pb;
       const correct = q * d;
       return {
@@ -1090,9 +1090,9 @@ function makeQuestion(type) {
       };
     }
     case 'nettowaarde': {
-      const C = roundTo(2000 + rand() * 8000, 100);
-      const Sv = roundTo(500 + rand() * 4000, 100);
-      const L = roundTo(1000 + rand() * 5000, 100);
+      const C = rint(3, 9) * 1000;
+      const Sv = rint(1, 4) * 500;
+      const L = rint(1, C / 1000 - 1) * 1000;
       const correct = C + Sv - L;
       return {
         item: 'nettowaarde',
@@ -1107,7 +1107,7 @@ function makeQuestion(type) {
         ['uitvoerheffing', EXPORT_TAX, 'Je kocht op deze planeet voor %V goederen.'],
         ['passagiersbelasting', PAX_TAX, 'Je passagiers betaalden samen %V voor hun tickets.'],
       ]);
-      const V = roundTo(1000 + rand() * 6000, 100);
+      const V = rint(1, 6) * 1000;
       const correct = Math.round(V * r / 100);
       return {
         item: 'belasting-' + kind,
@@ -1127,8 +1127,8 @@ function makeQuestion(type) {
         };
       }
       for (let tries = 0; tries < 10; tries++) {
-        const a = roundTo(30 + rand() * 20, 5); const na = rint(5, 6);
-        const b = a + roundTo(20 + rand() * 20, 5); const nb = rint(2, 4);
+        const a = pick([20, 30, 40, 50]); const na = pick([4, 5, 6]);
+        const b = a + pick([10, 20, 30]); const nb = pick([2, 3]);
         const ra = a * na, rb = b * nb;
         if (ra === rb) continue;
         return {
@@ -1142,8 +1142,8 @@ function makeQuestion(type) {
     }
     case 'rente': {
       if (rand() < 0.5) {
-        const L = roundTo(1000 + rand() * 4000, 500);
-        const r = pick([5, 10]);
+        const L = pick([1000, 2000, 3000]);
+        const r = 10;
         const w1 = L * (1 + r / 100);
         const correct = Math.round(w1 * (1 + r / 100));
         return {
@@ -1162,7 +1162,7 @@ function makeQuestion(type) {
     }
     case 'verzekering': {
       const k = rint(1, 4);
-      const Sv = roundTo(1000 + rand() * 3000, 500);
+      const Sv = rint(1, 5) * 1000;
       const correct = Math.round(Sv * k / 10);
       const prem = roundTo(correct * (rand() < 0.5 ? 0.6 : 1.4), 10);
       return {
@@ -1186,16 +1186,16 @@ function makeQuestion(type) {
     }
     case 'beurs': {
       if (rand() < 0.5) {
-        const X = roundTo(500 + rand() * 4500, 100);
+        const X = rint(1, 5) * 1000;
         return {
           item: 'beurs-commissie',
           text: 'Je koopt aandelen voor ' + fmt(X) + '. De makelaar vraagt 1% commissie. Hoeveel betaal je in totaal?',
-          options: [opt(fmt2(X * 1.01), true), opt(fmt2(X), false, 'procent'), opt(fmt2(X * 0.99), false, 'procent'), opt(fmt2(X * 1.1), false, 'procent')],
-          explain: '1% van ' + fmt(X) + ' is ' + fmt2(X / 100) + '. Je betaalt de aandelen plus de commissie: ' + fmt(X) + ' + ' + fmt2(X / 100) + ' = ' + fmt2(X * 1.01) + '.',
+          options: [opt(fmt(X * 1.01), true), opt(fmt(X), false, 'procent'), opt(fmt(X * 0.99), false, 'procent'), opt(fmt(X * 1.1), false, 'procent')],
+          explain: '1% van ' + fmt(X) + ' is ' + fmt(X / 100) + '. Je betaalt de aandelen plus de commissie: ' + fmt(X) + ' + ' + fmt(X / 100) + ' = ' + fmt(X * 1.01) + '.',
         };
       }
-      const n = pick([10, 20, 50]);
-      const a = rint(40, 90); const b = a - rint(5, 20);
+      const n = pick([10, 20, 100]);
+      const a = pick([40, 50, 60, 80, 100]); const b = a - pick([5, 10, 20]);
       return {
         item: 'beurs-verlies',
         text: 'Je hebt ' + n + ' aandelen. De prijs van één aandeel daalt van ' + fmt(a) + ' naar ' + fmt(b) + '. Hoeveel minder zijn je aandelen samen waard? Commissie telt niet mee.',
