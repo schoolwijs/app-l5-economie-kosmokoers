@@ -435,6 +435,7 @@ const stockValue = () => S.shares.reduce((a, n, i) => a + n * S.stocks[i].price,
 const netWorth = () => Math.round(S.cash + S.savings + stockValue() + cargoValue() + shipValue() - S.loan - (S.flits || 0) - S.wageDue);
 const creditLimit = () => Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8));
 const loanRate = () => S.loanRate ?? LOAN_RATE;
+const safeLoanRoom = () => Math.max(0, Math.floor(creditLimit() / (1 + loanRate()) / 100) * 100 - S.loan);
 const hasEvent = (type, p, g) => S.events.some((e) => e.type === type && (p === undefined || e.p === p) && (g === undefined || e.g === g));
 // Eén invoerheffing voor alle planeten. Nieuws kan ze op één planeet 1 punt hoger maken (origineel 45:333a).
 const tariff = (p) => IMPORT_TAX + (hasEvent('belasting', p) ? 1 : 0);
@@ -785,7 +786,12 @@ function bank(action, amount) {
     amount = Math.min(amount, room);
     if (amount <= 0) return toast('Je kredietlimiet is bereikt.');
     S.loan += amount; S.cash += amount;
-    toast('Je leende ' + fmt(amount) + '. Je betaalt ' + pct(loanRate()) + ' rente per week.');
+    const nextDebt = S.loan + Math.round(S.loan * loanRate());
+    if (nextDebt > creditLimit()) {
+      toast('Je leende ' + fmt(amount) + '. Let op: met ' + pct(loanRate()) + ' rente ga je volgende week boven je kredietlimiet!');
+    } else {
+      toast('Je leende ' + fmt(amount) + '. Je betaalt ' + pct(loanRate()) + ' rente per week.');
+    }
   } else if (action === 'flitsleen') {
     amount = Math.min(amount, flitsRoom());
     if (amount <= 0) return toast('Flitskrediet leent je nu niets meer.');
@@ -1609,6 +1615,8 @@ function viewTravel() {
   if (S.wageDue) warn.push('Je loon is nog niet betaald. Zonder loon kan je bemanning staken.');
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd.');
   else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd.');
+  if (S.loan > 0 && S.loan + Math.round(S.loan * loanRate()) > creditLimit()) warn.push('Met de rente van volgende week gaat je lening boven je kredietlimiet. Betaal eerst iets terug bij Bank!');
+  if ((S.flits || 0) > 0 && S.flits + Math.round(S.flits * FLITS_RATE) > FLITS_LIMIT) warn.push('Met de rente van volgende week gaat je Flitskrediet boven ' + fmt(FLITS_LIMIT) + '. Betaal eerst iets terug bij Bank!');
   let bestCargo = null;
   if (cargoUsed()) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
   const pick = `<div class="pick"><b>Klik op een planeet op de kaart.</b><span>Dan zie je de afstand, de brandstof voor de reis, de brandstofprijs daar en wat je lading daar opbrengt.</span>
@@ -1757,6 +1765,10 @@ function viewShip() {
 function viewBank() {
   const lim = creditLimit();
   const room = Math.max(0, lim - S.loan);
+  const safeRoom = safeLoanRoom();
+  const nextLoan = S.loan + Math.round(S.loan * loanRate());
+  const loanDanger = S.loan > 0 && nextLoan > lim;
+  const minRepay = loanDanger ? Math.max(1, S.loan - Math.floor(lim / (1 + loanRate()))) : 0;
   const share = lim ? clamp(S.loan / lim, 0, 1) : 0;
   return `${tip('Geld op de spaarrekening brengt rente op. Een lening kost rente. De rente komt elke week bij je schuld.')}
   <div class="split">
@@ -1768,7 +1780,8 @@ function viewBank() {
       <h2>Lening</h2>
       <dl class="kv"><dt>Je lening</dt><dd>${fmt(S.loan)}</dd><dt>Leenrente</dt><dd>${pct(loanRate())} per week</dd><dt>Rente volgende week</dt><dd>${fmt(S.loan * loanRate())}</dd><dt>Kredietlimiet</dt><dd>${fmt(lim)}</dd></dl>
       <div class="limit ${share > .8 ? 'warn' : ''}" style="margin-top:.4rem" role="img" aria-label="Je lening is ${Math.round(share * 100)}% van je kredietlimiet"><div style="width:${share * 100}%"></div></div>
-      <p class="small muted" style="margin:.3rem 0 0">Je kredietlimiet is 80% van je nettowaarde (minimaal ${fmt(CREDIT_BASE)}). Is je lening hoger dan je limiet? Dan ga je failliet en is het spel voorbij. Verdubbel je je nettowaarde, dan krijg je een lagere rente.</p>
+      ${loanDanger ? `<p class="small bad" style="margin:.35rem 0 0"><b>Gevaar:</b> met de rente van volgende week wordt je lening ${fmt(nextLoan)}. Dat is hoger dan je limiet (${fmt(lim)}). Betaal nu minstens ${fmt(minRepay)} terug om niet failliet te gaan.</p>` : ''}
+      <p class="small muted" style="margin:.3rem 0 0">Je kredietlimiet is 80% van je nettowaarde (minimaal ${fmt(CREDIT_BASE)}). Is je lening na de rente hoger dan je limiet? Dan ga je failliet. Veilig bijlenen kan tot ${fmt(safeRoom)}. Verdubbel je je nettowaarde, dan krijg je een lagere rente.</p>
     </div>
   </div>
   <div class="box">
@@ -1786,7 +1799,7 @@ function viewBank() {
     <div class="box">
       <h2>Flitskrediet</h2>
       <dl class="kv"><dt>Je schuld</dt><dd>${fmt(S.flits || 0)}</dd><dt>Rente</dt><dd>${pct(FLITS_RATE)} per week</dd><dt>Limiet</dt><dd>${fmt(FLITS_LIMIT)}</dd></dl>
-      <p class="small muted" style="margin:.3rem 0 .4rem">Flitskrediet vraagt geen uitleg en leent meteen. Maar de rente is hoog. Is je schuld hoger dan ${fmt(FLITS_LIMIT)}? Dan neemt Flitskrediet je schip af en ben je failliet. Het bedrag kies je hierboven.</p>
+      <p class="small muted" style="margin:.3rem 0 .4rem">Flitskrediet vraagt geen uitleg en leent meteen, maar de rente is hoog (${pct(FLITS_RATE)}). Je kunt maximaal ${fmt(flitsRoom())} bijlenen zodat je schuld na 1 week rente onder ${fmt(FLITS_LIMIT)} blijft. Gaat je schuld toch boven ${fmt(FLITS_LIMIT)}? Dan neemt Flitskrediet je schip af en ben je failliet. Het bedrag kies je hierboven.</p>
       <div class="row">
         <button class="btn sky" data-bank="flitsleen" ${flitsRoom() > 0 ? '' : 'disabled'}>Leen (max ${fmt(flitsRoom())})</button>
         <button class="btn tomato" data-bank="flitsbetaal" ${S.flits > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal terug</button>
