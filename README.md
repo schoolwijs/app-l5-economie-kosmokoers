@@ -11,7 +11,7 @@ Elke week stelt de econoom één vraag over wat er net gebeurde: vraag en aanbod
 Bij de start kies je een versie.
 
 - **Kapitein** is het volledige spel, zoals hierboven.
-- **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen: elke planeet maakt er één. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. De weekvragen gaan niet over procenten. Kies je Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kun je nog veranderen.
+- **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen. Zes planeten maken er elk één, op Nordra is brandstof goedkoop. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. Er zijn geen weekvragen over heffingen, winst in procent of aandelen, en geen vragen over samengestelde rente. Kiest een leerling zelf Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kan de leerling nog veranderen.
 
 Het spel is gemaakt voor [Schoolwijs](https://www.schoolwijs.be). De taal is Nederlands op B1-niveau. Alle bedragen staan in euro.
 
@@ -41,7 +41,7 @@ Kosmokoers is geïnspireerd op **Gazillionaire Deluxe** (LavaMind, 1996). Het ne
 
 - **Aantal weken**: 10, 20 (standaard) of 30. Reken op ongeveer 2,5 minuut per week.
 - **Sterkte van de concurrenten**: makkelijk, normaal (standaard) of moeilijk.
-- **Versie**: Kadet (eenvoudig), Kapitein (volledig) of Leerling kiest (standaard). Kies je Kadet of Kapitein, dan ziet de leerling geen keuze.
+- **Versie**: Kadet (eenvoudig), Kapitein (volledig) of Leerling kiest (standaard). Kies je Kadet of Kapitein, dan ziet de leerling geen keuze. Kies je Kadet, kies dan best ook 10 weken en makkelijke concurrenten: de leerling kan die bij een opdracht niet zelf aanpassen.
 
 Oefent een leerling vrij, dan kiest de leerling deze instellingen zelf.
 
