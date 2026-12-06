@@ -1872,29 +1872,41 @@ function viewStocks() {
   const rows = S.stocks.map((s, k) => {
     const prev = s.hist.length > 1 ? s.hist[s.hist.length - 2] : s.price;
     const ch = prev ? (s.price - prev) / prev * 100 : 0;
-    const val = S.shares[k] * s.price;
+    const flat = Math.abs(ch) < 0.05;
+    const chClass = s.crashed ? 'bad' : flat ? 'muted' : ch > 0 ? 'good' : 'bad';
+    const chLabel = s.crashed ? 'krach' : flat ? '— 0%' : (ch > 0 ? '▲ ' : '▼ ') + nf.format(Math.round(Math.abs(ch) * 10) / 10) + '%';
+    const sparkColor = flat ? '#5a566f' : ch > 0 ? '#137a54' : '#c13a22';
+    const qty = S.shares[k];
+    const val = qty * s.price;
+    const avg = qty ? S.shareCost[k] / qty : 0;
+    const pnl = qty ? Math.round(val * (1 - COMMISSION) - S.shareCost[k]) : 0;
     return `<tr class="${k === i ? 'sel' : ''}"><td><b>${PLANETS[k].name}</b></td><td class="num">${fmt2(s.price)}</td>
-      <td class="num ${ch >= 0 ? 'good' : 'bad'}">${s.crashed ? 'krach' : (ch >= 0 ? '▲ ' : '▼ ') + nf.format(Math.round(Math.abs(ch) * 10) / 10) + '%'}</td>
-      <td>${sparkline(s.hist, ch >= 0 ? '#137a54' : '#c13a22')}</td>
-      <td class="num">${S.shares[k] || '–'}</td><td class="num">${val ? fmt(val) : '–'}</td></tr>`;
+      <td class="num ${chClass}">${chLabel}</td>
+      <td>${sparkline(s.hist, sparkColor)}</td>
+      <td class="num">${qty ? qty + ' <span class="muted small">(gem. ' + fmt2(avg) + ')</span>' : '<span class="muted">–</span>'}</td>
+      <td class="num">${qty ? fmt(val) + ' <span class="small ' + (pnl >= 0 ? 'good' : 'bad') + '">(' + (pnl >= 0 ? '+' : '−') + fmt(Math.abs(pnl)) + ')</span>' : '<span class="muted">–</span>'}</td></tr>`;
   }).join('');
   const maxAff = st.price > 0 ? Math.max(0, Math.floor(S.cash * 0.5 / (st.price * (1 + COMMISSION)))) : 0;
   const n = Math.max(1, ui.buyShares);
   const bought = S.stockWeek === S.week;
   const sellN = Math.min(n, S.shares[i]);
+  const sellNet = Math.round(sellN * st.price * (1 - COMMISSION));
+  const sellCost = S.shares[i] ? S.shareCost[i] * sellN / S.shares[i] : 0;
+  const sellGain = S.shares[i] ? Math.round(sellNet - sellCost) : 0;
   return `${tip('Koop aandelen als de koers stijgt. Verkoop ze voor de koers daalt. Zakt een koers naar nul, dan verlies je alles.')}
   <div><h2>Beurzen</h2>
-  <table class="market"><thead><tr><th>Beurs</th><th class="num">Koers</th><th class="num">Sinds vorige week</th><th>Verloop</th><th class="num">Jouw aandelen</th><th class="num">Waarde</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <table class="market"><thead><tr><th>Beurs</th><th class="num">Koers</th><th class="num">Sinds vorige week</th><th>Verloop</th><th class="num">Jouw aandelen</th><th class="num">Waarde (winst/verlies)</th></tr></thead><tbody>${rows}</tbody></table></div>
   <div class="box">
     <h3>Beurs van ${PLANETS[i].name}</h3>
-    <p class="small">Je handelt alleen op de beurs van de planeet waar je bent. Je koopt maximaal één keer per week, voor maximaal de helft van je geld. De makelaar vraagt 1% commissie.</p>
+    <p class="small">Je handelt alleen op de beurs van de planeet waar je bent. <b>Let op:</b> je mag maar <b>één aankoop per week</b> doen (voor maximaal de helft van je geld), dus kies meteen het juiste aantal. De makelaar vraagt 1% commissie bij kopen én verkopen.</p>
     <div class="row"><label for="shares" class="small">Aantal aandelen</label><input id="shares" type="number" min="1" value="${n}">
       <button class="btn small plain" data-shareset="${maxAff}" ${maxAff && !bought ? '' : 'disabled'}>Max (${maxAff})</button>
       ${S.shares[i] ? `<button class="btn small plain" data-shareset="${S.shares[i]}">Alles (${S.shares[i]})</button>` : ''}</div>
     <div class="row" style="margin-top:.45rem">
       <button class="btn mint" data-shares="buy" ${!bought && st.price > 0 && n <= maxAff ? '' : 'disabled'}>Koop voor ${fmt(n * st.price * (1 + COMMISSION))}</button>
-      <button class="btn tomato" data-shares="sell" ${S.shares[i] ? '' : 'disabled'}>Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellN * st.price * (1 - COMMISSION)) : ''}</button>
-      ${bought ? '<span class="small muted">Je kocht deze week al aandelen.</span>' : ''}
+      <button class="btn tomato" data-shares="sell" ${S.shares[i] ? '' : 'disabled'}>Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellNet) : ''}</button>
+      <span id="share-gain" class="small ${S.shares[i] ? (sellGain >= 0 ? 'good' : 'bad') : ''}">${S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na commissie)' : ''}</span>
+      ${bought ? '<span class="small muted">Je kocht deze week al aandelen (max. 1 aankoop per week).</span>' : ''}
     </div>
   </div>`;
 }
@@ -2067,10 +2079,18 @@ function syncSharesUI() {
   const n = Math.max(1, ui.buyShares);
   const bought = S.stockWeek === S.week;
   const sellN = Math.min(n, S.shares[i]);
+  const sellNet = Math.round(sellN * st.price * (1 - COMMISSION));
+  const sellCost = S.shares[i] ? S.shareCost[i] * sellN / S.shares[i] : 0;
+  const sellGain = S.shares[i] ? Math.round(sellNet - sellCost) : 0;
   const buyBtn = $('[data-shares="buy"]');
   if (buyBtn) { buyBtn.textContent = `Koop voor ${fmt(n * st.price * (1 + COMMISSION))}`; buyBtn.disabled = !(!bought && st.price > 0 && n <= maxAff); }
   const sellBtn = $('[data-shares="sell"]');
-  if (sellBtn) { sellBtn.textContent = `Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellN * st.price * (1 - COMMISSION)) : ''}`; sellBtn.disabled = !S.shares[i]; }
+  if (sellBtn) { sellBtn.textContent = `Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellNet) : ''}`; sellBtn.disabled = !S.shares[i]; }
+  const gainEl = $('#share-gain');
+  if (gainEl) {
+    gainEl.className = 'small ' + (S.shares[i] ? (sellGain >= 0 ? 'good' : 'bad') : '');
+    gainEl.textContent = S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na commissie)' : '';
+  }
 }
 
 document.addEventListener('input', (ev) => {
