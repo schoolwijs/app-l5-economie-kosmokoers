@@ -611,11 +611,17 @@ function activateEvents() {
 }
 
 // ---------- concurrenten ----------
-function aiTrade(ai, report) {
+function aiTrade(ai, report, prevPlanet) {
   const p = ai.planet;
   const sh = SHIPS[ai.ship];
   const here = report && p === S.planet;
   let soldGood = -1, soldText = null, boughtText = null;
+  if (prevPlanet !== undefined && prevPlanet !== p) {
+    const dd = dist(prevPlanet, p);
+    ai.cash -= dd * sh.fuelRate * FUEL_BASE * PLANETS[prevPlanet].fuel;
+    ai.cash += sh.seats * 0.55 * p0(dd) * 0.9;
+    if (rand() < 0.06) ai.cash -= rint(300, 900) * (ai.ship + 1);
+  }
   if (ai.cargo) {
     const { g, qty } = ai.cargo;
     const q = quote(p, g, qty, -1);
@@ -670,10 +676,6 @@ function aiTrade(ai, report) {
   let d = best ? best.d : (p + 1) % PLANETS.length;
   if (d === p) d = (p + 1) % PLANETS.length;
   ai.dest = d;
-  const dd = dist(p, d);
-  ai.cash -= dd * SHIPS[ai.ship].fuelRate * FUEL_BASE * PLANETS[p].fuel;
-  ai.cash += SHIPS[ai.ship].seats * 0.55 * p0(dd) * 0.9;
-  if (rand() < 0.06) ai.cash -= rint(300, 900) * (ai.ship + 1);
   if (ai.cash < 0) { ai.loan += -ai.cash; ai.cash = 0; }
   if (ai.loan > 0 && ai.cash > ai.loan * 1.5) { ai.cash -= ai.loan; ai.loan = 0; }
 }
@@ -915,7 +917,11 @@ function depart(dest) {
   const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false };
 
   // Concurrenten die na jou aankwamen, handelen nu.
-  for (const k of S.late) aiTrade(S.ais[k], null);
+  for (const item of S.late) {
+    const k = typeof item === 'number' ? item : item.i;
+    const prev = typeof item === 'number' ? undefined : item.prev;
+    aiTrade(S.ais[k], null, prev);
+  }
   S.late = [];
 
   // Geen loon betaald? Dan kan de bemanning staken.
@@ -1042,8 +1048,8 @@ function endWeek(dest, report, myTime) {
     ai.planet = ai.dest;
     const t = dist(prev, ai.planet) / SHIPS[ai.ship].speed;
     ai.loan = Math.round(ai.loan * (1 + LOAN_RATE));
-    if (!report.stayed && ai.planet === dest && t > myTime) S.late.push(ai.i);
-    else aiTrade(ai, report);
+    if (!report.stayed && ai.planet === dest && t > myTime) S.late.push({ i: ai.i, prev });
+    else aiTrade(ai, report, prev);
   }
 
   // Faciliteiten
@@ -1056,7 +1062,7 @@ function endWeek(dest, report, myTime) {
       report.lines.push([fc.name + ' op ' + PLANETS[fc.p].name + ': ' + ships + ' schepen betaalden je', inc]);
     } else {
       S.ais[fc.owner].cash += ships * fc.fee;
-      if (dest === fc.p) { S.cash -= fc.fee; report.lines.push([fc.name + ' van ' + COMPANIES[fc.owner].name + ' op ' + PLANETS[fc.p].name, -fc.fee]); }
+      if (dest === fc.p) { S.cash -= fc.fee; report.lines.push(['Gebruiksvergoeding ' + fc.name.toLowerCase() + ' (' + COMPANIES[fc.owner].name + ' op ' + PLANETS[fc.p].name + ')', -fc.fee]); }
     }
   }
   if (S.offer && S.offer.until < S.week) S.offer = null;
@@ -1757,6 +1763,7 @@ function planetOverview(i) {
       <dt>Brandstof op ${pl.name}</dt><dd><b>${fmt2(there)}</b> per liter</dd>
       <dt>Passagiers (geschat)</dt><dd>± <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> van ${ship().seats} (netto ± <span data-paxrev="${i}">${fmt(Math.round(expectedPax(dist(cur, i)) * S.ticket * (1 - PAX_TAX / 100)))}</span>)</dd>
       <dt>Invoerheffing</dt><dd>${tariff(i)}%</dd>
+      ${(S.facs || []).filter((f) => f.p === i && f.owner !== -1).map((f) => `<dt>${f.name} (${COMPANIES[f.owner].name})</dt><dd class="bad">− ${fmt(f.fee)} gebruiksvergoeding bij aankomst</dd>`).join('')}
       ${exportTax() > 0 ? `<dt>Uitvoerheffing (${EXPORT_TAX}%)</dt><dd>${fmt(exportTax())} bij vertrek</dd>` : ''}
       ${cargoUsed() ? `<dt>Je lading brengt daar op</dt><dd>± ${fmt(cargoWorthAt(i))} <span class="${cargoProfitAt(i) >= 0 ? 'good' : 'bad'}">(${cargoProfitAt(i) >= 0 ? 'winst' : 'verlies'} ± ${fmt(Math.abs(cargoProfitAt(i)))})</span></dd>` : ''}
     </dl>
@@ -1882,11 +1889,11 @@ function facilityBox() {
   let offer = '<p class="small muted">Nu is er geen faciliteit te koop. Elke 3 weken komt er een nieuwe. Kijk ook bij Nieuws.</p>';
   if (o) {
     const perWeek = o.fee * 3;
-    offer = `<p class="small">Te koop tot week ${o.until}: een <b>${o.name.toLowerCase()} op ${PLANETS[o.p].name}</b> voor <b>${fmt(o.price)}</b>. Elk schip dat er landt, betaalt ${fmt(o.fee)}. Met ongeveer 3 schepen per week verdien je ± ${fmt(perWeek)} per week. Dan heb je je geld terug na ± ${Math.ceil(o.price / perWeek)} weken.</p>
+    offer = `<p class="small">Te koop tot week ${o.until}: een <b>${o.name.toLowerCase()} op ${PLANETS[o.p].name}</b> voor <b>${fmt(o.price)}</b>. Elk schip dat op ${PLANETS[o.p].name} landt, betaalt jou automatisch ${fmt(o.fee)} gebruiksvergoeding. Met ongeveer 3 schepen per week verdien je ± ${fmt(perWeek)} per week (terugverdiend na ± ${Math.ceil(o.price / perWeek)} weken).</p>
       ${o.p === S.planet ? `<button class="btn mint" data-act="facility" ${S.cash >= o.price ? '' : 'disabled'}>Koop voor ${fmt(o.price)}</button>` : `<p class="small muted">Je kunt het alleen kopen als je op ${PLANETS[o.p].name} bent.</p>`}`;
   }
   const list = mine.length ? '<ul class="lines">' + mine.map((f) => `<li><span>${f.name} op ${PLANETS[f.p].name}</span><span>${fmt(f.earned)} verdiend</span></li>`).join('') + '</ul>' : '';
-  const theirs = others.length ? '<p class="small muted" style="margin:.3rem 0 0">Van concurrenten: ' + others.map((f) => f.name.toLowerCase() + ' op ' + PLANETS[f.p].name + ' (' + fmt(f.fee) + ')').join(', ') + '. Daar betaal jij als je landt.</p>' : '';
+  const theirs = others.length ? '<p class="small muted" style="margin:.3rem 0 0">Van concurrenten: ' + others.map((f) => f.name.toLowerCase() + ' op ' + PLANETS[f.p].name + ' (' + fmt(f.fee) + ')').join(', ') + '. Land je daar, dan betaal je die gebruiksvergoeding automatisch.</p>' : '';
   return `<div class="box"><h2>Investeren</h2>${offer}${list}${theirs}
     <p class="small muted" style="margin:.3rem 0 0">Een faciliteit telt niet mee in je nettowaarde. Ze brengt wel elke week geld op.</p></div>`;
 }
