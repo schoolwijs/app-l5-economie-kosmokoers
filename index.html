@@ -472,6 +472,12 @@ function quote(p, g, q, dir, start) {
 function premium() {
   return Math.round(((S.insBase ?? 50) + 0.01 * cargoValue()) * (1 + 0.15 * S.claims) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1));
 }
+const uninsuredCargo = () => S.insured ? Math.max(0, Math.round(cargoValue()) - (S.insuredValue || 0)) : Math.round(cargoValue());
+function insuranceTopUp() {
+  const extra = uninsuredCargo();
+  if (!S.insured || extra <= 0) return 0;
+  return Math.max(1, Math.round(0.01 * extra * (1 + 0.15 * S.claims) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
+}
 const adsBase = () => 60 * (S.ship + 1);
 function paxBonus() {
   const k = 0.6 * (1 - Math.exp(-S.adsPax / (ship().seats * 12)));
@@ -736,11 +742,20 @@ function payCrew() {
 }
 
 function buyInsurance() {
-  if (S.insured) return;
+  if (S.insured) {
+    const extra = insuranceTopUp();
+    if (extra <= 0) return;
+    if (extra > S.cash) return toast('Je hebt niet genoeg geld om je nieuwe lading bij te verzekeren.');
+    S.cash -= extra;
+    S.insuredValue = Math.round(cargoValue());
+    toast('Je nieuwe lading is nu ook meeverzekerd (extra premie: ' + fmt(extra) + ').');
+    save(); render();
+    return;
+  }
   const pr = premium();
   if (pr > S.cash) return toast('Je hebt niet genoeg geld voor de verzekering.');
   S.cash -= pr; S.insured = true; S.insuredValue = Math.round(cargoValue());
-  toast('Je bent verzekerd voor de volgende reis.');
+  toast(S.insuredValue > 0 ? 'Je schip en lading zijn verzekerd voor de volgende reis.' : 'Je schip is verzekerd. Koop je nog goederen? Dan kun je die bijverzekeren.');
   save(); render();
 }
 
@@ -1452,9 +1467,10 @@ function renderSide() {
         ${S.fuel < sh.tank ? `<button class="btn small" data-act="fill" aria-label="Tank vol voor ${fmt(fillCost)}">Tank vol</button>` : ''}
         <div class="gauge ${fuelK < 0.35 ? 'low' : ''}" aria-hidden="true"><i style="width:${Math.round(fuelK * 100)}%"></i></div>
         ${S.fuel < sh.tank ? `<div class="note">Tank vol kost ${fmt(fillCost)}.</div>` : ''}</div>
-      <div class="srow"><div><div class="lbl">Verzekering</div><div class="val">${S.insured ? '✓ Verzekerd' : 'Geen · premie ' + fmt(premium())}</div></div>
-        ${S.insured ? '' : '<button class="btn small" data-act="insure">Verzeker</button>'}
-        ${!S.insured && !cargoUsed() ? '<div class="note">Koop eerst je goederen. Dan verzeker je ze mee.</div>' : ''}</div>
+      <div class="srow"><div><div class="lbl">Verzekering</div><div class="val ${S.insured && uninsuredCargo() > 0 ? 'bad' : ''}">${S.insured ? (uninsuredCargo() > 0 ? 'Deels verzekerd' : '✓ Verzekerd') : 'Geen · premie ' + fmt(premium())}</div></div>
+        ${!S.insured ? '<button class="btn small" data-act="insure">Verzeker</button>' : (uninsuredCargo() > 0 ? `<button class="btn small" data-act="insure">Verzeker bij (${fmt(insuranceTopUp())})</button>` : '')}
+        ${!S.insured && !cargoUsed() ? '<div class="note">Koop eerst je goederen. Dan verzeker je ze meteen mee.</div>' : ''}
+        ${S.insured && uninsuredCargo() > 0 ? `<div class="note">Je nieuwe lading (${fmt(uninsuredCargo())}) is nog niet meeverzekerd.</div>` : ''}</div>
       <div class="srow"><div><div class="lbl">Laadruim</div><div class="val">${cargoUsed()} / ${sh.cargo} kratten</div></div>
         ${ui.tab !== 'markt' ? '<button class="btn small plain" data-tab="markt">Markt</button>' : ''}
         <div class="gauge cargo" aria-hidden="true"><i style="width:${Math.round(cargoK * 100)}%"></i></div></div>
@@ -1591,6 +1607,7 @@ function viewTravel() {
   const warn = [];
   if (S.wageDue) warn.push('Je loon is nog niet betaald. Zonder loon kan je bemanning staken.');
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd.');
+  else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd.');
   let bestCargo = null;
   if (cargoUsed()) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
   const pick = `<div class="pick"><b>Klik op een planeet op de kaart.</b><span>Dan zie je de afstand, de brandstof voor de reis, de brandstofprijs daar en wat je lading daar opbrengt.</span>
@@ -2139,7 +2156,7 @@ function showIntro(saved) {
 
 function showArrival(r) {
   const lines = r.lines.map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'} ${fmt(Math.abs(v))}</span></li>`).join('');
-  const inc = r.incident ? `<div class="feedback no"><b>Onderweg:</b> ${r.incident.text} ${r.incident.insured ? (r.incident.paid ? 'Je verzekering betaalt ' + fmt(r.incident.paid) + ' terug.' : '') : (r.incident.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : '')}</div>` : '';
+  const inc = r.incident ? `<div class="feedback no"><b>Onderweg:</b> ${r.incident.text} ${r.incident.insured ? (r.incident.paid ? 'Je verzekering betaalt ' + fmt(r.incident.paid) + ' terug.' : (r.incident.loss ? 'Je lading was niet meeverzekerd.' : '')) : (r.incident.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : '')}</div>` : '';
   const rivals = r.rivals.length ? `<p class="small" style="margin:0"><b>Concurrentie:</b> ${r.rivals.slice(0, 3).join(' ')}</p>` : '';
   openDialog(`<div class="kicker">Week ${r.week} is voorbij</div>
     <h2 id="dlg-title">${r.stayed ? 'Je bleef op ' + PLANETS[r.from].name : 'Aangekomen op ' + PLANETS[r.to].name}</h2>
