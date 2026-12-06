@@ -177,6 +177,7 @@ input[type='range'] { accent-color: var(--ink); width: 100%; min-height: 2rem; }
 .market th.num { text-align: right; }
 .market td { padding: 0 .35rem; border-bottom: 1px solid #e4ddcc; height: 2.2rem; }
 .market tr.sel td { background: #ffe9a8; }
+.market tbody tr[data-sel-row] { cursor: pointer; }
 .market tbody tr:hover td { background: #fff3d1; }
 .rowbtn { all: unset; cursor: pointer; display: flex; align-items: center; gap: .45rem; width: 100%; min-height: 2.15rem; font-weight: 600; }
 .rowbtn:focus-visible { outline: 3px solid var(--sky); }
@@ -1531,7 +1532,7 @@ function viewMarket() {
     const [lo, hi] = range(i);
     const own = S.cargo[i];
     const k = clamp((pr - lo) / (hi - lo), 0, 1);
-    return `<tr class="${ui.sel === i ? 'sel' : ''}">
+    return `<tr class="${ui.sel === i ? 'sel' : ''}" data-sel-row="${i}">
       <td><button class="rowbtn" data-sel="${i}" aria-pressed="${ui.sel === i}">${icon(g.icon)}<span>${g.name}</span></button></td>
       <td class="num"><b>${fmt(pr)}</b><span class="meter" style="background:${supplyColor(1 - k)}" title="${k < .35 ? 'goedkoop' : k > .65 ? 'duur' : 'gemiddeld'}"></span></td>
       <td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>
@@ -1949,13 +1950,13 @@ function keyOf(el) {
 // ---------- invoer ----------
 document.addEventListener('click', (ev) => {
   if (!$('#overlay').hidden) return;
-  const t = ev.target.closest('button, [data-planet]');
+  const t = ev.target.closest('button, [data-planet], [data-sel-row]');
   if (!t || !S) return;
   const d = t.dataset;
   if (d.tab) { ui.tab = d.tab; render(); $('#tab-' + d.tab).focus(); return; }
   if (d.planet !== undefined) { selectPlanet(+d.planet); return; }
-  if (d.sel !== undefined) {
-    ui.sel = +d.sel; render();
+  if (d.sel !== undefined || d.selRow !== undefined) {
+    ui.sel = +(d.sel !== undefined ? d.sel : d.selRow); render();
     const tr = $('.trade');
     if (tr && getComputedStyle(tr).position !== 'sticky') tr.scrollIntoView({ block: 'nearest' });
     return;
