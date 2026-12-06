@@ -141,6 +141,10 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 
 .tab { flex: 1 0 auto; border: 2px solid transparent; background: none; border-radius: 9px; padding: .35rem .5rem; font-weight: 700; cursor: pointer; min-height: 2.6rem; display: flex; align-items: center; justify-content: center; gap: .35rem; }
 .tab svg { width: 1.1rem; height: 1.1rem; }
 @media (max-width: 1250px) { .tab svg { display: none; } .tab { padding: .35rem .4rem; } }
+@media (max-width: 600px) {
+  .tabs { flex-wrap: wrap; overflow-x: visible; gap: .2rem; padding: .3rem; }
+  .tab { flex: 1 1 auto; min-height: 2.2rem; padding: .25rem .45rem; font-size: .86rem; }
+}
 .tab:hover { border-color: var(--ink); }
 .tab[aria-selected='true'] { background: var(--ink); color: var(--paper-2); }
 .tab .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--tomato); border: 1px solid var(--ink); }
