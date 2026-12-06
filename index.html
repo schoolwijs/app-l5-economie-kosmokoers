@@ -1332,12 +1332,19 @@ function makeQuestion(type) {
 
 function nextQuestion() {
   const q = S.q;
-  if (q.again.length && q.again[0].turn <= q.asked) {
+  const types = unlockedTypes();
+  const unseen = types.filter((t) => !(q.count[t] > 0));
+  const remaining = Math.max(1, S.weeks - S.week + 1);
+  const canRetry = q.again.length && q.again[0].turn <= q.asked
+    && !(q.lastRetry && unseen.length > 0)
+    && !(unseen.length >= remaining);
+  if (canRetry) {
     const back = q.again.shift();
+    q.lastRetry = true;
     return { ...back.question, type: back.type, retry: true };
   }
-  const types = unlockedTypes();
-  const prior = (q.missed || []).find((t) => types.includes(t));
+  q.lastRetry = false;
+  const prior = (q.missed || []).find((t) => types.includes(t) && !(q.count[t] > 0));
   let type;
   if (prior) { type = prior; q.missed = q.missed.filter((t) => t !== prior); }
   else {
@@ -2308,14 +2315,14 @@ function showQuestion() {
     S.q.rightBy = S.q.rightBy || {};
     if (o.correct) { S.q.right++; S.q.rightBy[q.type] = (S.q.rightBy[q.type] || 0) + 1; }
     else {
-      S.q.again.push({ turn: S.q.asked + 3, type: q.type, question: { item: q.item, text: q.text, options: q.options, explain: q.explain } });
+      if (!q.retry) S.q.again.push({ turn: S.q.asked + 3, type: q.type, question: { item: q.item, text: q.text, options: q.options, explain: q.explain } });
       rememberMissed(q.type);
     }
     const right = q.options.find((x) => x.correct);
     const input = { item: q.item, skills: [q.type], correct: o.correct, response: o.label.slice(0, 200), expected: right.label.slice(0, 200), ms: Date.now() - shownAt };
     if (!o.correct && o.errorType) input.errorType = o.errorType;
     send(sw && sw.evidence.answer(input));
-    $('#fb').innerHTML = `<div class="feedback ${o.correct ? '' : 'no'}"><b>${o.correct ? 'Juist!' : 'Niet juist.'}</b> ${q.explain}${o.correct ? '' : ' Deze vraag komt later nog eens terug.'}</div>`;
+    $('#fb').innerHTML = `<div class="feedback ${o.correct ? '' : 'no'}"><b>${o.correct ? 'Juist!' : 'Niet juist.'}</b> ${q.explain}${o.correct || q.retry ? '' : ' Deze vraag komt later nog eens terug.'}</div>`;
     S.pendingQuestion = null;
     save();
     const nx = $('#q-next');
