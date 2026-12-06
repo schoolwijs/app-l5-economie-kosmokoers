@@ -1739,7 +1739,7 @@ function viewShip() {
   if (cur.special === 'werf') {
     special = `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">Je oude schip gaat in ruil voor ${fmt(shipValue())}. Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
       <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => i <= S.ship ? '' : `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
-        <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden · tank ${s.tank} l · ${s.fuelRate} l per 10 mln km</div></div>
+        <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden · tank ${s.tank} l · ${nf.format(s.fuelRate)} l per 10 mln km</div></div>
         <button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button></div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
   } else if (cur.special === 'motor') {
     special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten.</p>
