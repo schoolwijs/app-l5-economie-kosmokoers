@@ -1689,10 +1689,20 @@ function viewTravel() {
     return `<button data-ads="${kind}" data-amount="${a}" aria-pressed="${current === a}">${a ? fmt(a) : 'Geen'}</button>`;
   }).join('');
   const warn = [];
+  const minNeed = Math.min(...order.map((i) => fuelNeed(cur, i)));
+  const maxNeed = Math.max(...order.map((i) => fuelNeed(cur, i)));
   if (S.cash < 0) warn.push('Je geld staat onder nul (' + fmt(S.cash) + '). Verkoop eerst goederen of haal/leen geld bij Bank om te kunnen vertrekken.');
-  if (S.wageDue) warn.push('Je loon is nog niet betaald. Zonder loon kan je bemanning staken.');
-  if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd.');
-  else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd.');
+  if (S.fuel < minNeed) {
+    const needCost = Math.ceil((minNeed - S.fuel) * fuelPrice());
+    warn.push(S.cash < needCost
+      ? 'Je hebt te weinig brandstof voor elke planeet en te weinig geld om bij te tanken. Verkoop iets bij Markt of leen bij Bank.'
+      : 'Je hebt te weinig brandstof om te vertrekken. Tank eerst bij onder "Voor je vertrekt".');
+  } else if (S.fuel < maxNeed) {
+    warn.push('Met ' + S.fuel + ' l brandstof kun je niet alle planeten bereiken. Tank bij onder "Voor je vertrekt" voor verre planeten.');
+  }
+  if (S.wageDue) warn.push('Je loon is nog niet betaald (zie "Voor je vertrekt"). Zonder loon kan je bemanning staken.');
+  if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd (zie "Voor je vertrekt").');
+  else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd (zie "Voor je vertrekt").');
   if (S.loan > 0 && S.loan + Math.round(S.loan * loanRate()) > creditLimit()) warn.push('Met de rente van volgende week gaat je lening boven je kredietlimiet. Betaal eerst iets terug bij Bank!');
   if ((S.flits || 0) > 0 && S.flits + Math.round(S.flits * FLITS_RATE) > FLITS_LIMIT) warn.push('Met de rente van volgende week gaat je Flitskrediet boven ' + fmt(FLITS_LIMIT) + '. Betaal eerst iets terug bij Bank!');
   const ex = exportTax();
@@ -1703,7 +1713,7 @@ function viewTravel() {
   return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste reis (${S.week} van ${S.weeks}):</b> Na aankomst stopt het spel meteen. Je kunt op je bestemming niet meer verkopen, maar je verdient nog wel aan passagiers en rente.</div>` : tip('Betaal het loon, tank bij en kies een planeet. Elke reis duurt één week.')}
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
     <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
-  ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Regel het bij "Voor je vertrekt".</p>` : ''}
+  ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')}</p>` : ''}
   ${ex > 0 ? `<p class="small muted" style="margin:0">Uitvoerheffing bij vertrek: <b>${fmt(ex)}</b> (${EXPORT_TAX}% van wat je op ${PLANETS[cur].name} kocht).</p>` : ''}
   <div class="travel">
     <div><div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
