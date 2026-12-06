@@ -1764,8 +1764,10 @@ function viewShip() {
         <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden · tank ${s.tank} l · ${nf.format(s.fuelRate)} l per 10 mln km</div></div>
         <button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button></div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
   } else if (cur.special === 'motor') {
-    special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten.</p>
-      ${S.engine < 3 ? `<button class="btn" data-act="engine">Snellere motor (${fmt(2500 * (S.engine + 1))})</button>` : '<p class="small muted">Je motor is al op zijn snelst.</p>'}</div>`;
+    const cost = 2500 * (S.engine + 1);
+    special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten. Niveau: <b>${S.engine} / 3</b> (snelheid nu: <b>${speed()}</b>).</p>
+      ${S.engine < 3 ? `<button class="btn" data-act="engine">Snellere motor: +1 snelheid (${fmt(cost)})</button>` : '<p class="small muted">Je motor is al op zijn snelst (niveau 3/3).</p>'}
+      <p class="small muted" style="margin:.4rem 0 0">Je motorupgrade gaat mee naar een groter schip, maar telt niet mee in de inruilwaarde of je nettowaarde.</p></div>`;
   } else {
     special = `<div class="box small muted">Een groter schip koop je op <b>Grindel</b>. Een snellere motor koop je op <b>Pixelon</b>.</div>`;
   }
