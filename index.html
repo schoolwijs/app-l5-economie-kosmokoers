@@ -2483,18 +2483,21 @@ function showIntro(saved) {
   const level = LEVELS[st.level] ? st.level : 'normaal';
   // Versie: de leerkracht kiest Kadet of Kapitein, of laat de leerling kiezen (instelling "versie").
   const versie = ['kadet', 'kapitein'].includes(st.versie) ? st.versie : 'kiezen';
-  const choice = { weeks, level, mode: versie === 'kadet' ? 'kadet' : 'kapitein' };
+  // Mag de leerling kiezen? Dan staat de versie van het vorige spel al aangeduid (een Kadet blijft Kadet).
+  const last = (saved && saved.mode) || (S && S.mode) || 'kapitein';
+  const choice = { weeks, level, mode: versie === 'kiezen' ? last : versie };
+  if (versie === 'kiezen' && free && choice.mode === 'kadet') { choice.weeks = 10; choice.level = 'makkelijk'; }
   const cont = () => `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)}${saved.mode === 'kadet' ? ', Kadet' : ''})</button>`;
   openDialog(`${titleArt()}
     <h1 class="logo" id="dlg-title">Kosmo<span>koers</span></h1>
     <p style="margin:0">Je start een handelsbedrijf met één klein ruimteschip. Koop goederen op een planeet waar ze goedkoop zijn. Verkoop ze op een planeet waar ze duur zijn. Zes andere bedrijven doen hetzelfde.</p>
-    <p style="margin:0">Na elke reis krijg je één vraag over economie. Wie wint? Het bedrijf met de hoogste nettowaarde na <b id="wk-lbl">${weeks}</b> weken. Je nettowaarde is alles wat je bezit min je schulden.</p>
+    <p style="margin:0">Na elke reis krijg je één vraag over economie. Wie wint? Het bedrijf met de hoogste nettowaarde na <b id="wk-lbl">${choice.weeks}</b> weken. Je nettowaarde is alles wat je bezit min je schulden.</p>
     ${versie === 'kiezen' ? `<div class="modes" role="group" aria-label="Kies je versie">
-      <button class="mode" data-mode="kadet" aria-pressed="false"><b>Kadet</b><span>Eenvoudig: kopen, vliegen en verkopen.</span></button>
-      <button class="mode" data-mode="kapitein" aria-pressed="true"><b>Kapitein</b><span>Alle opties: beurs, Flitskrediet, investeren, heffingen.</span></button>
+      <button class="mode" data-mode="kadet" aria-pressed="${choice.mode === 'kadet'}"><b>Kadet</b><span>Eenvoudig: kopen, vliegen en verkopen.</span></button>
+      <button class="mode" data-mode="kapitein" aria-pressed="${choice.mode === 'kapitein'}"><b>Kapitein</b><span>Alle opties: beurs, Flitskrediet, investeren, heffingen.</span></button>
     </div>` : ''}
-    ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === weeks}">${w}</button>`).join('')}</div>
-      <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(LEVELS).map((l) => `<button data-level="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div></div>` : ''}
+    ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === choice.weeks}">${w}</button>`).join('')}</div>
+      <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(LEVELS).map((l) => `<button data-level="${l}" aria-pressed="${l === choice.level}">${l}</button>`).join('')}</div></div>` : ''}
     <div class="actions" id="intro-actions">
       ${saved ? cont()
         : `<button class="btn big mint" data-start="new" data-autofocus>Start je bedrijf</button>`}
@@ -2963,6 +2966,20 @@ async function kadetTest(errors) {
     if (cb) cb.click();
     closeDialog();
     c.resume = !!cb && S.mode === 'kadet' && GOODS.length === 6 && document.querySelectorAll('#tabs .tab').length === 4;
+    // Nieuw spel na een Kadet-spel: Kadet staat al aangeduid (met 10 weken), ook via het eindscherm.
+    const pressed = (sel) => ($(sel) || { getAttribute: () => null }).getAttribute('aria-pressed') === 'true';
+    showIntro(JSON.parse(JSON.stringify(S)));
+    const preSaved = pressed('#overlay [data-mode="kadet"]') && pressed('#overlay [data-weeks="10"]') && pressed('#overlay [data-level="makkelijk"]');
+    const askNew = $('#overlay [data-start="ask-new"]');
+    if (askNew) askNew.click();
+    const yes = $('#overlay [data-start="new"]');
+    if (yes) yes.click();
+    closeDialog();
+    const newKadet = S.mode === 'kadet' && S.weeks === 10;
+    showIntro(null);
+    const preEnd = pressed('#overlay [data-mode="kadet"]') && pressed('#overlay [data-weeks="10"]');
+    closeDialog();
+    c.again = preSaved && newKadet && preEnd;
     // Een eenvoudige speler speelt een Kadet-spel uit.
     newGame(10, 'makkelijk', 4345, 'kadet'); render();
     let guard = 0;
