@@ -1548,7 +1548,7 @@ function viewMarket() {
       <div class="row">
         <button class="btn mint" data-buy="${g}" ${q <= maxBuy ? '' : 'disabled'}>Koop ${q} voor ${fmt(bq.total)}</button>
         <button class="btn tomato" data-sell="${g}" ${own ? '' : 'disabled'}>Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}</button>
-        ${sq ? `<span class="small ${gain >= 0 ? 'good' : 'bad'}">${sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))}</span>` : ''}
+        <span id="trade-gain" class="small ${sq ? (gain >= 0 ? 'good' : 'bad') : ''}">${sq ? (sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))) : ''}</span>
       </div>
       <p class="muted small hint" style="margin:0">Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.</p>
     </div>`;
@@ -1975,21 +1975,64 @@ function selectPlanet(i) {
   if (b) { b.scrollIntoView({ block: 'nearest' }); }
 }
 
+function syncQtyUI() {
+  if (ui.sel === null) return;
+  const g = ui.sel, p = S.planet;
+  const own = S.cargo[g] ? S.cargo[g].qty : 0;
+  const maxBuy = maxBuyable(p, g);
+  const q = Math.max(1, ui.qty);
+  const bq = quote(p, g, q, 1);
+  const sellN = Math.min(q, own);
+  const sq = own ? sellQuote(g, sellN) : null;
+  const gain = sq ? sq.total - S.cargo[g].avg * sellN : 0;
+  const buyBtn = $(`[data-buy="${g}"]`);
+  if (buyBtn) { buyBtn.textContent = `Koop ${q} voor ${fmt(bq.total)}`; buyBtn.disabled = !(q <= maxBuy); }
+  const sellBtn = $(`[data-sell="${g}"]`);
+  if (sellBtn) { sellBtn.textContent = `Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}`; sellBtn.disabled = !own; }
+  const gainEl = $('#trade-gain');
+  if (gainEl) {
+    gainEl.className = 'small ' + (sq ? (gain >= 0 ? 'good' : 'bad') : '');
+    gainEl.textContent = sq ? (sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))) : '';
+  }
+}
+
+function syncSharesUI() {
+  const i = S.planet, st = S.stocks[i];
+  const maxAff = st.price > 0 ? Math.max(0, Math.floor(S.cash * 0.5 / (st.price * (1 + COMMISSION)))) : 0;
+  const n = Math.max(1, ui.buyShares);
+  const bought = S.stockWeek === S.week;
+  const sellN = Math.min(n, S.shares[i]);
+  const buyBtn = $('[data-shares="buy"]');
+  if (buyBtn) { buyBtn.textContent = `Koop voor ${fmt(n * st.price * (1 + COMMISSION))}`; buyBtn.disabled = !(!bought && st.price > 0 && n <= maxAff); }
+  const sellBtn = $('[data-shares="sell"]');
+  if (sellBtn) { sellBtn.textContent = `Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellN * st.price * (1 - COMMISSION)) : ''}`; sellBtn.disabled = !S.shares[i]; }
+}
+
 document.addEventListener('input', (ev) => {
   const t = ev.target;
-  if (!S || t.id !== 'ticket') return;
-  // Tijdens het schuiven alleen de getallen bijwerken, zodat de schuifknop niet verspringt.
-  S.ticket = +t.value;
-  $('#ticket-lbl').textContent = fmt(S.ticket);
-  document.querySelectorAll('[data-pax]').forEach((el) => { el.textContent = expectedPax(dist(S.planet, +el.dataset.pax)); });
+  if (!S) return;
+  if (t.id === 'ticket') {
+    // Tijdens het schuiven alleen de getallen bijwerken, zodat de schuifknop niet verspringt.
+    S.ticket = +t.value;
+    $('#ticket-lbl').textContent = fmt(S.ticket);
+    document.querySelectorAll('[data-pax]').forEach((el) => { el.textContent = expectedPax(dist(S.planet, +el.dataset.pax)); });
+  } else if (t.id === 'qty') {
+    ui.qty = clamp(Math.floor(+t.value || 1), 1, 999);
+    syncQtyUI();
+  } else if (t.id === 'bankamt') {
+    ui.bankAmount = Math.max(0, Math.floor(+t.value || 0));
+  } else if (t.id === 'shares') {
+    ui.buyShares = Math.max(1, Math.floor(+t.value || 1));
+    syncSharesUI();
+  }
 });
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (!S) return;
   if (t.id === 'ticket') { save(); }
-  if (t.id === 'qty') { ui.qty = clamp(Math.floor(+t.value || 1), 1, 999); render(); }
-  if (t.id === 'bankamt') { ui.bankAmount = Math.max(0, Math.floor(+t.value || 0)); render(); }
-  if (t.id === 'shares') { ui.buyShares = Math.max(1, Math.floor(+t.value || 1)); render(); }
+  if (t.id === 'qty') { ui.qty = clamp(Math.floor(+t.value || 1), 1, 999); t.value = ui.qty; syncQtyUI(); }
+  if (t.id === 'bankamt') { ui.bankAmount = Math.max(0, Math.floor(+t.value || 0)); t.value = ui.bankAmount; }
+  if (t.id === 'shares') { ui.buyShares = Math.max(1, Math.floor(+t.value || 1)); t.value = ui.buyShares; syncSharesUI(); }
 });
 document.addEventListener('keydown', (ev) => {
   const inField = ev.target.matches('input, select, textarea');
