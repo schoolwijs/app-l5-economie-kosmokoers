@@ -267,7 +267,8 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 .title-art { width: 100%; height: auto; max-height: 11rem; border-radius: 12px; border: 2px solid var(--ink); background: var(--night); display: block; }
 .logo { font-size: 2.3rem; font-weight: 850; letter-spacing: -.04em; line-height: 1; margin: 0; }
 .logo span { color: var(--tomato); }
-.toast { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); background: var(--ink); color: var(--paper-2); padding: .55rem 1rem; border-radius: 12px; font-weight: 600; z-index: 30; box-shadow: 3px 3px 0 var(--sun); max-width: calc(100% - 2rem); }
+.toast-stack { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: .45rem; z-index: 30; max-width: calc(100% - 2rem); pointer-events: none; }
+.toast { background: var(--ink); color: var(--paper-2); padding: .55rem 1rem; border-radius: 12px; font-weight: 600; box-shadow: 3px 3px 0 var(--sun); max-width: 100%; }
 .toast.ms { background: var(--sun); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); border: 2px solid var(--ink); }
 @media (max-height: 640px) {
   .dialog { padding: .7rem .9rem; gap: .45rem; }
@@ -281,7 +282,7 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-sw-reduced-motion='true']) .toast { animation: rise .25s ease-out; }
 }
-@keyframes rise { from { transform: translate(-50%, 1rem); opacity: 0; } }
+@keyframes rise { from { transform: translateY(1rem); opacity: 0; } }
 </style>
 </head>
 <body>
@@ -296,7 +297,10 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
   </main>
 </div>
 <div id="overlay" class="overlay" hidden></div>
-<div id="toast" class="toast" role="status" hidden></div>
+<div class="toast-stack" aria-live="polite">
+  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="toast-ms" class="toast ms" role="status" hidden></div>
+</div>
 <pre id="selftest" hidden></pre>
 
 <script type="module">
@@ -2173,14 +2177,18 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // ---------- meldingen en dialogen ----------
-let toastTimer = 0;
+let toastTimer = 0, msToastTimer = 0;
 function toast(text, ms = false) {
-  const el = $('#toast');
+  const el = ms ? $('#toast-ms') : $('#toast');
   el.textContent = text;
-  el.className = 'toast' + (ms ? ' ms' : '');
   el.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, ms ? 4200 : 2600);
+  if (ms) {
+    clearTimeout(msToastTimer);
+    msToastTimer = setTimeout(() => { el.hidden = true; }, 4400);
+  } else {
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
+  }
 }
 
 let audioCtx = null;
