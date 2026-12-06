@@ -629,7 +629,7 @@ function eventText(e) {
     case 'beursneer': return ['Slecht nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' verkopen minder dan verwacht.'];
     case 'piraten': return ['Piraten bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan is de kans op een overval groot.'];
     case 'meteoren': return ['Meteorenregen bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan kan je schip schade krijgen.'];
-    case 'zonnestorm': return ['Zonnestorm bij ' + P + '.', 'Een reis naar ' + P + ' kost 50% meer brandstof.'];
+    case 'zonnestorm': return ['Zonnestorm bij ' + P + '.', 'Een reis naar ' + P + ' kost ' + (kadet() ? 'meer' : '50% meer') + ' brandstof.'];
   }
   return ['', ''];
 }
@@ -1832,7 +1832,7 @@ function viewTravelKadet() {
     const prof = cargo ? cargoProfitAt(i) : 0;
     return `<div class="dest ${ui.dest === i ? 'sel' : ''}">
       <svg class="pl" viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(i, 0, 0, 4.6, 'd')}</svg>
-      <div><b>${pl.name}</b>${flags}<div class="info">Reis kost ${fmt(tripCost(i))}${cargo ? ' · je lading brengt ± ' + fmt(cargoWorthAt(i)) + ' op (<span class="' + (prof >= 0 ? 'good' : 'bad') + '">' + (prof >= 0 ? 'winst' : 'verlies') + ' ± ' + fmt(Math.abs(prof)) + '</span>)' : ''} · ± <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> passagiers</div></div>
+      <div><b>${pl.name}</b>${flags}<div class="info">Reis kost ${fmt(tripCost(i))}${cargo ? ' · je lading brengt ongeveer ' + fmt(cargoWorthAt(i)) + ' op (<span class="' + (prof >= 0 ? 'good' : 'bad') + '">' + fmt(Math.abs(prof)) + (prof >= 0 ? ' winst' : ' verlies') + '</span>)' : ''} · ongeveer <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> passagiers</div></div>
       <button class="btn" data-go="${i}" aria-label="Vlieg naar ${pl.name}">Vlieg</button>
     </div>`;
   }).join('');
@@ -1846,7 +1846,7 @@ function viewTravelKadet() {
   let bestCargo = null;
   if (cargo) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
   const pick = `<div class="pick"><b>Klik op een planeet op de kaart.</b><span>Dan zie je wat de reis kost en wat je lading daar opbrengt.</span>
-    ${bestCargo ? `<span>Je lading brengt deze week het meest op op <b>${PLANETS[bestCargo.i].name}</b> (± ${fmt(bestCargo.v)}).</span>` : '<span>Je laadruim is leeg. Koop eerst goederen bij Markt.</span>'}</div>`;
+    ${bestCargo ? `<span>Op <b>${PLANETS[bestCargo.i].name}</b> brengt je lading deze week het meest op (ongeveer ${fmt(bestCargo.v)}).</span>` : '<span>Je laadruim is leeg. Koop eerst goederen bij Markt.</span>'}</div>`;
   const news = S.events.map((e) => `<li class="note"><b>${eventText(e)[0]}</b> ${eventText(e)[1]}</li>`).join('');
   return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste reis (${S.week} van ${S.weeks}):</b> Na aankomst is het spel voorbij. Daar kun je niet meer verkopen.</div>` : tip('Kies een planeet. Loon en brandstof betaal je vanzelf als je vertrekt. Elke reis duurt één week.')}
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
@@ -1882,7 +1882,7 @@ function paxBox() {
       <div class="seg" role="group" aria-label="Reclame voor passagiers">${adsSeg('pax', S.adsPax)}</div>
       <div class="small" style="margin-top:.4rem">Reclame voor goederen (meer te koop op je volgende planeet)</div>
       <div class="seg" role="group" aria-label="Reclame voor goederen">${adsSeg('goods', S.adsGoods)}</div>
-      ${PLANETS[cur].special === 'reclame' ? '<p class="small good" style="margin:.3rem 0 0">Velora heeft het beste reclamebureau. Je reclame werkt hier 50% beter.</p>' : ''}
+      ${PLANETS[cur].special === 'reclame' ? `<p class="small good" style="margin:.3rem 0 0">Velora heeft het beste reclamebureau. Je reclame werkt hier ${kadet() ? 'beter' : '50% beter'}.</p>` : ''}
     </div>
   </div>`;
 }
@@ -1971,8 +1971,8 @@ function planetOverviewKadet(i) {
     <p class="small muted" style="margin:.2rem 0 .5rem">${about(i)}${specialShort(i) ? ' <b>★ ' + specialShort(i) + '</b>' : ''}</p>
     <dl class="ovgrid">
       <dt>De reis kost</dt><dd><b>${fmt(tripCost(i))}</b> (loon ${fmt(S.wageDue)} + brandstof ${fmt(fuelCost(i))})</dd>
-      ${cargoUsed() ? `<dt>Je lading brengt daar op</dt><dd>± ${fmt(cargoWorthAt(i))} <span class="${prof >= 0 ? 'good' : 'bad'}">(${prof >= 0 ? 'winst' : 'verlies'} ± ${fmt(Math.abs(prof))})</span></dd>` : ''}
-      <dt>Passagiers (geschat)</dt><dd>± <span data-pax="${i}">${n}</span> van ${ship().seats} (± <span data-paxrev="${i}">${fmt(n * S.ticket)}</span>)</dd>
+      ${cargoUsed() ? `<dt>Je lading brengt daar op</dt><dd>ongeveer ${fmt(cargoWorthAt(i))} <span class="${prof >= 0 ? 'good' : 'bad'}">(${fmt(Math.abs(prof))} ${prof >= 0 ? 'winst' : 'verlies'})</span></dd>` : ''}
+      <dt>Passagiers</dt><dd>ongeveer <span data-pax="${i}">${n}</span> van de ${ship().seats} (samen <span data-paxrev="${i}">${fmt(n * S.ticket)}</span>)</dd>
     </dl>
     <div class="row" style="margin-top:.5rem"><button class="btn" data-go="${i}">Vlieg naar ${pl.name}</button></div>
   </div>`;
@@ -1988,17 +1988,18 @@ const cargoProfitAt = (p) => Math.round(cargoWorthAt(p) - cargoValue());
 function ticketSummaryHTML() {
   const cur = S.planet;
   const net = (n) => Math.round(n * S.ticket * (1 - paxTax() / 100));
-  const netto = paxTax() ? 'netto ' : '';
+  const pm = kadet() ? 'ongeveer ' : '± ';
+  const netto = paxTax() ? 'netto ' : kadet() ? 'samen ' : '';
   const after = paxTax() ? ` na ${paxTax()}% belasting` : '';
   if (ui.dest !== null && ui.dest !== cur) {
     const n = expectedPax(dist(cur, ui.dest));
-    return `Naar <b>${PLANETS[ui.dest].name}</b>: ± <b>${n}</b> van ${ship().seats} passagiers (${netto}± <b>${fmt(net(n))}</b>${after}).`;
+    return `Naar <b>${PLANETS[ui.dest].name}</b>: ${pm}<b>${n}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(n))}</b>${after}).`;
   }
   const counts = PLANETS.map((_, i) => i === cur ? null : expectedPax(dist(cur, i))).filter((v) => v !== null);
   const lo = Math.min(...counts), hi = Math.max(...counts);
   return lo === hi
-    ? `Verwacht: ± <b>${lo}</b> van ${ship().seats} passagiers (${netto}± <b>${fmt(net(lo))}</b>${after}).`
-    : `Verwacht: <b>${lo}–${hi}</b> van ${ship().seats} passagiers (${netto}± <b>${fmt(net(lo))}</b> tot <b>${fmt(net(hi))}</b>), afhankelijk van de afstand.`;
+    ? `Verwacht: ${pm}<b>${lo}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(lo))}</b>${after}).`
+    : `Verwacht: <b>${lo}–${hi}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(lo))}</b> tot <b>${fmt(net(hi))}</b>), afhankelijk van de afstand.`;
 }
 
 function shipyardBox() {
@@ -2914,6 +2915,12 @@ async function kadetTest(errors) {
     c.travel = travel.includes('Nieuws deze week') && travel.includes('Reis kost') && !/heffing|mln km|op weg/i.test(travel) && chartOk && ovOk;
     ui.tab = 'bank'; render();
     c.bank = !textOf('#view').includes('Flitskrediet') && !textOf('#view').includes('Investeren');
+    // Tekst voor Kadet: geen "±", geen procenten bij reclame of zonnestorm, geen "op op".
+    buy(0, 5); S.planet = 1; ui.tab = 'reizen'; ui.dest = null; render();
+    let kt = textOf('#view') + ' ' + eventText({ type: 'zonnestorm', p: 2 }).join(' ');
+    ui.dest = 3; render(); kt += ' ' + textOf('#view');
+    c.copy = kt.includes('ongeveer') && !/±|%| op op /.test(kt);
+    ui.dest = null; S.planet = 0;
     ui.tab = 'markt';
     // Geen heffingen en geen beursnieuws.
     let bad = 0;
