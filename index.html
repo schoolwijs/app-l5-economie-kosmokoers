@@ -739,14 +739,18 @@ function sell(g, q) {
 }
 
 function buyFuel(liters) {
-  liters = Math.min(Math.floor(liters), ship().tank - S.fuel);
-  if (liters <= 0) return;
+  const want = Math.min(Math.floor(liters), ship().tank - S.fuel);
+  if (want <= 0) return;
   const pr = fuelPrice();
-  liters = Math.min(liters, Math.floor(Math.max(0, S.cash) / pr));
-  if (liters <= 0) return toast('Je hebt niet genoeg geld voor brandstof.');
-  const cost = Math.round(liters * pr);
-  S.cash -= cost; S.fuel += liters;
-  toast('Je tankte ' + liters + ' liter voor ' + fmt(cost) + '.');
+  const afford = Math.min(want, Math.floor(Math.max(0, S.cash) / pr));
+  if (afford <= 0) return toast('Je hebt niet genoeg geld voor brandstof.');
+  const cost = Math.round(afford * pr);
+  S.cash -= cost; S.fuel += afford;
+  if (afford < want) {
+    toast('Niet genoeg geld voor een volle tank: je tankte ' + afford + ' van de ' + want + ' liter voor ' + fmt(cost) + '.');
+  } else {
+    toast('Je tankte ' + afford + ' liter voor ' + fmt(cost) + '.');
+  }
   save(); render();
 }
 
@@ -1598,6 +1602,7 @@ function viewMarket() {
     </div>`;
   }
   return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
+    ${S.cash < 0 ? `<p class="small bad" style="margin:0"><b>Je geld staat onder nul (${fmt(S.cash)}).</b> Verkoop eerst goederen of haal/leen geld bij Bank voor je weer kunt kopen of vertrekken.</p>` : ''}
     <div>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
     <table class="market">
@@ -1633,11 +1638,13 @@ function viewTravel() {
     return `<button data-ads="${kind}" data-amount="${a}" aria-pressed="${current === a}">${a ? fmt(a) : 'Geen'}</button>`;
   }).join('');
   const warn = [];
+  if (S.cash < 0) warn.push('Je geld staat onder nul (' + fmt(S.cash) + '). Verkoop eerst goederen of haal/leen geld bij Bank om te kunnen vertrekken.');
   if (S.wageDue) warn.push('Je loon is nog niet betaald. Zonder loon kan je bemanning staken.');
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd.');
   else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd.');
   if (S.loan > 0 && S.loan + Math.round(S.loan * loanRate()) > creditLimit()) warn.push('Met de rente van volgende week gaat je lening boven je kredietlimiet. Betaal eerst iets terug bij Bank!');
   if ((S.flits || 0) > 0 && S.flits + Math.round(S.flits * FLITS_RATE) > FLITS_LIMIT) warn.push('Met de rente van volgende week gaat je Flitskrediet boven ' + fmt(FLITS_LIMIT) + '. Betaal eerst iets terug bij Bank!');
+  const ex = exportTax();
   let bestCargo = null;
   if (cargoUsed()) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
   const pick = `<div class="pick"><b>Klik op een planeet op de kaart.</b><span>Dan zie je de afstand, de brandstof voor de reis, de brandstofprijs daar en wat je lading daar opbrengt.</span>
@@ -1646,6 +1653,7 @@ function viewTravel() {
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
     <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
   ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Regel het bij "Voor je vertrekt".</p>` : ''}
+  ${ex > 0 ? `<p class="small muted" style="margin:0">Uitvoerheffing bij vertrek: <b>${fmt(ex)}</b> (${EXPORT_TAX}% van wat je op ${PLANETS[cur].name} kocht).</p>` : ''}
   <div class="travel">
     <div><div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
       <div class="map-key"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span><i style="background:#ff6a48;border-radius:3px"></i>Waarschuwing (zie Nieuws)</span></div></div>
@@ -1730,6 +1738,7 @@ function planetOverview(i) {
       <dt>Brandstof hier</dt><dd>${fmt2(here)} per liter</dd>
       <dt>Brandstof op ${pl.name}</dt><dd><b>${fmt2(there)}</b> per liter</dd>
       <dt>Invoerheffing</dt><dd>${tariff(i)}%</dd>
+      ${exportTax() > 0 ? `<dt>Uitvoerheffing (${EXPORT_TAX}%)</dt><dd>${fmt(exportTax())} bij vertrek</dd>` : ''}
       ${cargoUsed() ? '<dt>Je lading brengt daar op</dt><dd>± ' + fmt(cargoWorthAt(i)) + '</dd>' : ''}
     </dl>
     <p class="small" style="margin:.5rem 0 0">${fuelTip} De goedkoopste brandstof is nu op ${PLANETS[cheapest].name} (${fmt2(all[cheapest])} per liter).</p>
