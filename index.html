@@ -2291,9 +2291,17 @@ function storeRemove(key) {
 function save() {
   if (SELFTEST || /[?&]shot=/.test(location.search) || !S) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => storeSet(SAVE_KEY, S), 300);
+  saveTimer = setTimeout(() => { saveTimer = 0; storeSet(SAVE_KEY, S); }, 300);
 }
-function clearSave() { storeRemove(SAVE_KEY); }
+function flushSave() {
+  if (!saveTimer || SELFTEST || /[?&]shot=/.test(location.search) || !S) return;
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  storeSet(SAVE_KEY, S);
+}
+window.addEventListener('pagehide', flushSave);
+window.addEventListener('beforeunload', flushSave);
+function clearSave() { clearTimeout(saveTimer); saveTimer = 0; storeRemove(SAVE_KEY); }
 function rememberMissed(type) {
   if (!missedFromStore.includes(type)) missedFromStore.push(type);
   storeSet(MISSED_KEY, missedFromStore.slice(-10));
