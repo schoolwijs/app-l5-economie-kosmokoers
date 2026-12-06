@@ -67,6 +67,8 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 
 .spec { all: unset; cursor: pointer; display: block; padding: .35rem .75rem; background: var(--sun); border-top: 2px solid var(--ink); font-size: .8rem; font-weight: 700; }
 .spec:hover { text-decoration: underline; }
 .spec:focus-visible { outline: 3px solid var(--sky); outline-offset: -3px; }
+.spec.static { cursor: default; }
+.spec.static:hover { text-decoration: none; }
 .side-sec { padding: .5rem .75rem .6rem; border-top: 2px solid var(--ink); display: grid; gap: .4rem; }
 .side-sec h3 { margin: 0; }
 .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; align-items: center; }
@@ -272,6 +274,13 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 .title-art { width: 100%; height: auto; max-height: 11rem; border-radius: 12px; border: 2px solid var(--ink); background: var(--night); display: block; }
 .logo { font-size: 2.3rem; font-weight: 850; letter-spacing: -.04em; line-height: 1; margin: 0; }
 .logo span { color: var(--tomato); }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; }
+.mode { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: .15rem; border: 2px solid var(--ink); border-radius: 12px; padding: .6rem .8rem; background: #fff; }
+.mode b { font-size: 1.2rem; }
+.mode span { font-size: .88rem; color: var(--ink-soft); }
+.mode[aria-pressed='true'] { background: var(--sun); box-shadow: var(--shadow); }
+.mode[aria-pressed='true'] span { color: var(--ink); }
+.mode:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
 .toast-stack { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: .45rem; z-index: 30; max-width: calc(100% - 2rem); pointer-events: none; }
 .toast { background: var(--ink); color: var(--paper-2); padding: .55rem 1rem; border-radius: 12px; font-weight: 600; box-shadow: 3px 3px 0 var(--sun); max-width: 100%; }
 .toast.ms { background: var(--sun); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); border: 2px solid var(--ink); }
@@ -363,7 +372,7 @@ const FAC_PRICE = 15;        // prijs = 15 x de vergoeding       // laagste tick
 const pct = (r) => nf.format(Math.round(r * 1000) / 10) + '%';
 const LEVELS = { makkelijk: 0.35, normaal: 0.6, moeilijk: 0.85 };
 
-const GOODS = [
+const ALL_GOODS = [
   { name: 'Diepvriesfrieten', base: 60, depth: 140, icon: 'fries' },
   { name: 'Chocolade', base: 140, depth: 110, icon: 'choco' },
   { name: 'Bubbelthee', base: 90, depth: 120, icon: 'tea' },
@@ -380,23 +389,23 @@ const GOODS = [
 
 const PLANETS = [
   { name: 'Frituria', x: 21, y: 41, r: 5.2, color: '#ffb23f', accent: '#e06a2c', style: 'spots', fuel: 1.0, special: 'tip',
-    about: 'Een warme planeet. Hier maken ze frieten en chocolade.' },
+    about: 'Een warme planeet. Hier maken ze frieten en chocolade.', kid: 'Een warme planeet. Hier maken ze frieten.' },
   { name: 'Velora', x: 38, y: 15, r: 4.6, color: '#ff7aa8', accent: '#ffe0ea', style: 'rings', fuel: 1.15, special: 'reclame',
-    about: 'De planeet van de mode. Hier maken ze hoodies en sneakers.' },
+    about: 'De planeet van de mode. Hier maken ze hoodies en sneakers.', kid: 'De planeet van de mode. Hier maken ze sneakers.' },
   { name: 'Pixelon', x: 61, y: 31, r: 5.6, color: '#5b8cff', accent: '#c4d6ff', style: 'grid', fuel: 1.1, special: 'motor',
-    about: 'Een planeet vol fabrieken. Hier maken ze oortjes, controllers en steps.' },
+    about: 'Een planeet vol fabrieken. Hier maken ze oortjes, controllers en steps.', kid: 'Een planeet vol fabrieken. Hier maken ze gamecontrollers.' },
   { name: 'Kaskado', x: 41, y: 52, r: 5.0, color: '#2fc0c9', accent: '#d2f6f3', style: 'waves', fuel: 0.95, special: 'verzekering',
-    about: 'Een waterplaneet. Hier maken ze bubbelthee en sportdrank.' },
+    about: 'Een waterplaneet. Hier maken ze bubbelthee en sportdrank.', kid: 'Een waterplaneet. Hier maken ze bubbelthee.' },
   { name: 'Grindel', x: 80, y: 50, r: 5.4, color: '#a3968a', accent: '#6b6058', style: 'craters', fuel: 0.9, special: 'werf',
-    about: 'Een rotsplaneet met mijnen en een grote scheepswerf. Hier maken ze steps en skateboards.' },
+    about: 'Een rotsplaneet met mijnen en een grote scheepswerf. Hier maken ze steps en skateboards.', kid: 'Een rotsplaneet met een grote scheepswerf. Hier maken ze skateboards.' },
   { name: 'Mellow', x: 84, y: 14, r: 4.4, color: '#86d46f', accent: '#dcf6cf', style: 'smallring', fuel: 1.05, special: 'trend',
-    about: 'Een rustige planeet vol tekenaars en spelwinkels. Hier maken ze manga en ruilkaarten.' },
+    about: 'Een rustige planeet vol tekenaars en spelwinkels. Hier maken ze manga en ruilkaarten.', kid: 'Een rustige planeet vol spelwinkels. Hier maken ze ruilkaarten.' },
   { name: 'Nordra', x: 9, y: 11, r: 4.2, color: '#dcedff', accent: '#8fb9e6', style: 'ice', fuel: 0.75, special: 'brandstof',
-    about: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.' },
+    about: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.', kid: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.' },
 ];
 
 // Basisaanbod per planeet (rij) en goed (kolom): 0 = bijna niets te koop, 1 = heel veel te koop.
-const SUPPLY0 = [
+const ALL_SUPPLY0 = [
   [0.92, 0.85, 0.50, 0.62, 0.30, 0.45, 0.50, 0.40, 0.45, 0.15, 0.40, 0.20],
   [0.15, 0.50, 0.20, 0.45, 0.90, 0.85, 0.55, 0.30, 0.50, 0.45, 0.50, 0.40],
   [0.25, 0.15, 0.50, 0.40, 0.50, 0.40, 0.55, 0.50, 0.20, 0.90, 0.85, 0.70],
@@ -405,6 +414,19 @@ const SUPPLY0 = [
   [0.50, 0.55, 0.45, 0.50, 0.15, 0.45, 0.88, 0.90, 0.50, 0.20, 0.50, 0.25],
   [0.20, 0.70, 0.60, 0.50, 0.40, 0.30, 0.45, 0.70, 0.25, 0.35, 0.15, 0.45],
 ];
+
+// Twee versies: Kapitein (alles) en Kadet (eenvoudig, voor het 5e en 6e leerjaar).
+// Kadet heeft 6 goederen: elke planeet maakt er één (Frituria frieten, Velora sneakers, Pixelon gamecontrollers,
+// Kaskado bubbelthee, Grindel skateboards, Mellow ruilkaarten). Op Nordra is brandstof goedkoop.
+const KADET_GOODS = [0, 2, 5, 6, 8, 10];
+const KADET_TABS = ['markt', 'reizen', 'bank', 'stand'];
+let GOODS = ALL_GOODS;
+let SUPPLY0 = ALL_SUPPLY0;
+function applyMode(mode) {
+  const idx = mode === 'kadet' ? KADET_GOODS : ALL_GOODS.map((_, i) => i);
+  GOODS = idx.map((i) => ALL_GOODS[i]);
+  SUPPLY0 = ALL_SUPPLY0.map((row) => idx.map((i) => row[i]));
+}
 
 const SHIPS = [
   { name: 'Kruimel', cargo: 40, seats: 6, tank: 120, speed: 6, fuelRate: 1.0, crew: 2, price: 6000 },
@@ -456,14 +478,21 @@ const netWorth = () => Math.round(S.cash + S.savings + stockValue() + cargoValue
 const creditLimit = () => Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8));
 const loanRate = () => S.loanRate ?? LOAN_RATE;
 const safeLoanRoom = () => Math.max(0, Math.floor(creditLimit() / (1 + loanRate()) / 100) * 100 - S.loan);
+const kadet = () => !!S && S.mode === 'kadet';
+const about = (p) => (kadet() ? PLANETS[p].kid : PLANETS[p].about);
 const hasEvent = (type, p, g) => S.events.some((e) => e.type === type && (p === undefined || e.p === p) && (g === undefined || e.g === g));
 // Eén invoerheffing voor alle planeten. Nieuws kan ze op één planeet 1 punt hoger maken (origineel 45:333a).
-const tariff = (p) => IMPORT_TAX + (hasEvent('belasting', p) ? 1 : 0);
-const exportTax = () => Math.round(Object.values(S.bought).reduce((a, b) => a + Math.max(0, b.total), 0) * EXPORT_TAX / 100);
+// Kadet kent geen heffingen, ook niet voor de concurrenten.
+const tariff = (p) => (kadet() ? 0 : IMPORT_TAX + (hasEvent('belasting', p) ? 1 : 0));
+const paxTax = () => (kadet() ? 0 : PAX_TAX);
+const exportTax = () => kadet() ? 0 : Math.round(Object.values(S.bought).reduce((a, b) => a + Math.max(0, b.total), 0) * EXPORT_TAX / 100);
 const fuelNeed = (a, b) => Math.ceil(dist(a, b) * ship().fuelRate * (hasEvent('zonnestorm', b) ? 1.5 : 1));
 const fuelPriceAt = (p) => round2(FUEL_BASE * PLANETS[p].fuel * S.fuelNoise);
 const fuelPrice = () => fuelPriceAt(S.planet);
 const p0 = (d) => 25 + 0.9 * d;
+// Kadet: wat een reis kost (loon en brandstof gaan vanzelf bij vertrek).
+const fuelCost = (to) => Math.round(fuelNeed(S.planet, to) * fuelPrice());
+const tripCost = (to) => S.wageDue + fuelCost(to);
 
 function eventMult(p, g) {
   let m = 1;
@@ -518,10 +547,11 @@ function aiNetWorth(ai) {
 }
 
 // ---------- nieuw spel ----------
-function newGame(weeks, level, seed) {
+function newGame(weeks, level, seed, mode = 'kapitein') {
+  applyMode(mode);
   S = {
     v: 1, rng: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
-    week: 1, weeks, level,
+    week: 1, weeks, level, mode,
     planet: 0, cash: START_CASH, savings: 0, loan: 0, loanRate: LOAN_RATE, ship: 0, engine: 0,
     fuel: SHIPS[0].tank, cargo: {}, bought: {}, wageDue: 0, insured: false, insuredValue: 0, claims: 0,
     adsPax: 0, adsGoods: 0, ticket: 45,
@@ -569,7 +599,8 @@ function genEvents() {
   const list = [];
   const n = 1 + (rand() < 0.45 ? 1 : 0);
   for (let k = 0; k < n; k++) {
-    const type = pick(['hype', 'staking', 'tekort', 'overschot', 'tekort', 'overschot', 'belasting', 'beursop', 'beursneer']);
+    const type = pick(kadet() ? ['hype', 'staking', 'tekort', 'overschot', 'tekort', 'overschot']
+      : ['hype', 'staking', 'tekort', 'overschot', 'tekort', 'overschot', 'belasting', 'beursop', 'beursneer']);
     const p = rint(0, PLANETS.length - 1);
     const g = rint(0, GOODS.length - 1);
     if (type === 'hype' && (S.events.some((e) => e.type === 'hype') || list.some((e) => e.type === 'hype'))) continue;
@@ -917,7 +948,7 @@ function depart(dest) {
   const from = S.planet;
   if (dest === from || S.over) return;
   const need = fuelNeed(from, dest);
-  if (S.fuel < need) return toast('Je hebt te weinig brandstof. Tank eerst bij.');
+  if (!kadet() && S.fuel < need) return toast('Je hebt te weinig brandstof. Tank eerst bij.');
   if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop iets of neem een lening.');
   const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false };
 
@@ -929,8 +960,8 @@ function depart(dest) {
   }
   S.late = [];
 
-  // Geen loon betaald? Dan kan de bemanning staken.
-  if (S.wageDue > 0 && rand() < 0.4) {
+  // Geen loon betaald? Dan kan de bemanning staken. (In Kadet gaat het loon vanzelf.)
+  if (!kadet() && S.wageDue > 0 && rand() < 0.4) {
     report.stayed = true;
     report.to = from;
     report.lines.push(['Je bemanning kreeg geen loon en staakt. Je blijft deze week op ' + PLANETS[from].name + '.', null]);
@@ -948,13 +979,29 @@ function depart(dest) {
   const d = dist(from, dest);
   const pax = Math.min(ship().seats, Math.round(ship().seats * paxFrac(S.ticket, d) * (0.85 + rand() * 0.3)));
   const rev = pax * S.ticket;
-  const ptax = Math.round(rev * PAX_TAX / 100);
+  const ptax = Math.round(rev * paxTax() / 100);
   S.cash += rev - ptax;
   report.lines.push([pax + ' passagiers betaalden ' + fmt(S.ticket) + ' per ticket', rev]);
   if (ptax) report.lines.push(['Belasting op passagiers (' + PAX_TAX + '%)', -ptax]);
 
-  S.fuel -= need;
-  report.lines.push(['Je verbruikte ' + need + ' liter brandstof.', null]);
+  if (kadet()) {
+    // Kadet: loon en brandstof voor de reis gaan vanzelf. Te weinig geld? Dan komt het tekort op je lening.
+    const wageCost = S.wageDue, fuel = fuelCost(dest);
+    const perPerson = WAGE + (S.wageAdd || 0);
+    if (wageCost) report.lines.push([wageCost === ship().crew * perPerson ? 'Loon bemanning (' + ship().crew + ' × ' + fmt(perPerson) + ')' : 'Loon bemanning', -wageCost]);
+    report.lines.push(['Brandstof (' + need + ' liter)', -fuel]);
+    S.wageDue = 0;
+    const cost = wageCost + fuel;
+    const short = Math.max(0, cost - Math.max(0, S.cash));
+    S.cash -= cost - short;
+    if (short) {
+      S.loan += short;
+      report.lines.push(['Je had te weinig geld. ' + fmt(short) + ' staat nu op je lening.', null]);
+    }
+  } else {
+    S.fuel -= need;
+    report.lines.push(['Je verbruikte ' + need + ' liter brandstof.', null]);
+  }
 
   // Onderweg kan er iets misgaan.
   let risk = 0.06;
@@ -1080,7 +1127,7 @@ function endWeek(dest, report, myTime) {
       S.offer = null;
     }
   }
-  if (!S.offer && S.week % FAC_EVERY === 0 && S.week < S.weeks) {
+  if (!kadet() && !S.offer && S.week % FAC_EVERY === 0 && S.week < S.weeks) {
     const free = [];
     PLANETS.forEach((_, p) => FAC_TYPES.forEach((t) => { if (!S.facs.some((x) => x.p === p && x.type === t.type)) free.push({ p, t }); }));
     if (free.length) {
@@ -1140,11 +1187,18 @@ const SKILL_ORDER = [
   ['nettowaarde', 'belasting', 'elasticiteit'],
   ['rente', 'verzekering', 'marge', 'beurs'],
 ];
+// Kadet: geen procenten (heffingen, winst in procent) en geen beurs.
+const SKILL_ORDER_KADET = [
+  ['aanbod', 'winst', 'kosten'],
+  ['nettowaarde', 'elasticiteit'],
+  ['rente', 'verzekering'],
+];
 function unlockedTypes() {
+  const order = kadet() ? SKILL_ORDER_KADET : SKILL_ORDER;
   const f = (S.week - 1) / S.weeks;
-  const t = SKILL_ORDER[0].slice();
-  if (f >= 0.2) t.push(...SKILL_ORDER[1]);
-  if (f >= 0.45) t.push(...SKILL_ORDER[2]);
+  const t = order[0].slice();
+  if (f >= 0.2) t.push(...order[1]);
+  if (f >= 0.45) t.push(...order[2]);
   return t;
 }
 
@@ -1160,6 +1214,11 @@ const EXAMPLES = {
   marge: 'Je koopt een krat voor € 200. Je verkoopt hem voor € 250. Je winst is € 50. Hoeveel procent van € 200 is € 50? Reken: 50 : 200 × 100 = 25%.',
   beurs: 'Een aandeel is een klein stukje van een bedrijf. De koers is de prijs van één aandeel. Je koopt aandelen voor € 500. De makelaar vraagt 1% commissie. 1% van € 500 is € 5. Je betaalt dus € 505.',
 };
+// Kadet: rente zonder rente op de rente.
+const EXAMPLES_KADET = {
+  rente: 'Zet je geld op een spaarrekening? Dan geeft de bank je elke week een beetje geld erbij. Dat heet rente. Leen je geld? Dan betaal jij rente aan de bank: je moet meer terugbetalen dan je leende.',
+};
+const example = (type) => (kadet() && EXAMPLES_KADET[type]) || EXAMPLES[type];
 const SKILL_LABEL = {
   aanbod: 'Vraag en aanbod', winst: 'Winst berekenen', kosten: 'Vaste en variabele kosten', nettowaarde: 'Nettowaarde',
   belasting: 'Heffingen', elasticiteit: 'Prijs en vraag', rente: 'Rente', verzekering: 'Risico en verzekering',
@@ -1184,7 +1243,7 @@ function makeQuestion(type) {
         item: 'aanbod-' + (high ? 'veel' : 'weinig'),
         text: 'Op ' + PLANETS[c.p].name + ' liggen er ' + (high ? 'heel veel' : 'bijna geen') + ' kratten ' + GOODS[c.g].name.toLowerCase() + ' te koop. Hoe is de prijs van ' + GOODS[c.g].name.toLowerCase() + ' op ' + PLANETS[c.p].name + '?',
         options: [opt('Lager dan normaal', high, high ? null : 'omgekeerd-verband'), opt('Hoger dan normaal', !high, high ? 'omgekeerd-verband' : null), opt('Normaal. Hoeveel er te koop is, speelt geen rol.', false, 'omgekeerd-verband')],
-        explain: (high ? 'Er zijn veel verkopers. Elke verkoper wil zijn goederen kwijt. Daarom daalt de prijs. Dat is een goede plaats om te kopen.' : 'Er zijn weinig verkopers. Kopers willen de goederen toch hebben. Daarom stijgt de prijs. Dat is een goede plaats om te verkopen.') + ' Tip: bij Reizen zie je de prijzen en het aanbod op elke planeet.',
+        explain: (high ? 'Er zijn veel verkopers. Elke verkoper wil zijn goederen kwijt. Daarom daalt de prijs. Dat is een goede plaats om te kopen.' : 'Er zijn weinig verkopers. Kopers willen de goederen toch hebben. Daarom stijgt de prijs. Dat is een goede plaats om te verkopen.') + (kadet() ? ' Tip: bij Reizen zie je de prijzen op elke planeet.' : ' Tip: bij Reizen zie je de prijzen en het aanbod op elke planeet.'),
       };
     }
     case 'winst': {
@@ -1206,8 +1265,8 @@ function makeQuestion(type) {
         return {
           item: 'kosten-vast',
           text: 'Welke kost is een vaste kost voor jouw ruimteschip?',
-          options: [opt('Het loon van de bemanning', true), opt('De brandstof', false, 'vast-variabel'), opt('De aankoop van goederen', false, 'vast-variabel'), opt('De invoerheffing', false, 'vast-variabel')],
-          explain: 'Het loon betaal je elke week. Het bedrag blijft gelijk, ook als je weinig vliegt of koopt. Dus is loon een vaste kost. Brandstof, goederen en heffingen stijgen als je meer vliegt of koopt. Dat zijn variabele kosten.',
+          options: [opt('Het loon van de bemanning', true), opt('De brandstof', false, 'vast-variabel'), opt('De aankoop van goederen', false, 'vast-variabel'), opt(kadet() ? 'De verzekering' : 'De invoerheffing', false, 'vast-variabel')],
+          explain: 'Het loon betaal je elke week. Het bedrag blijft gelijk, ook als je weinig vliegt of koopt. Dus is loon een vaste kost. Brandstof, goederen en ' + (kadet() ? 'de verzekering' : 'heffingen') + ' stijgen als je meer vliegt of koopt. Dat zijn variabele kosten.',
         };
       }
       return {
@@ -1226,7 +1285,7 @@ function makeQuestion(type) {
         item: 'nettowaarde',
         text: 'Je hebt ' + fmt(C) + ' in je kas en ' + fmt(Sv) + ' op je spaarrekening. Je hebt ook een lening van ' + fmt(L) + '. Wat is je nettowaarde?',
         options: [opt(fmt(correct), true), opt(fmt(C + Sv), false, 'schuld-vergeten'), opt(fmt(C + Sv + L), false, 'schuld-vergeten'), opt(fmt(C - L), false, 'rekenfout')],
-        explain: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. ' + fmt(C) + ' + ' + fmt(Sv) + ' − ' + fmt(L) + ' = ' + fmt(correct) + '. In het spel tellen ook je lading, je aandelen en je schip mee.',
+        explain: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. ' + fmt(C) + ' + ' + fmt(Sv) + ' − ' + fmt(L) + ' = ' + fmt(correct) + (kadet() ? '. In het spel tellen ook je lading en je schip mee.' : '. In het spel tellen ook je lading, je aandelen en je schip mee.'),
       };
     }
     case 'belasting': {
@@ -1269,7 +1328,7 @@ function makeQuestion(type) {
       return makeQuestion('aanbod');
     }
     case 'rente': {
-      if (rand() < 0.5) {
+      if (!kadet() && rand() < 0.5) {
         const L = pick([1000, 2000, 3000]);
         const r = 10;
         const w1 = L * (1 + r / 100);
@@ -1391,6 +1450,7 @@ const TAB_ICONS = {
   stand: '<path d="M8 21V11H4v10M14 21V5h-4v16M20 21v-7h-4v7"/>',
 };
 const TABS = [['markt', 'Markt'], ['reizen', 'Reizen'], ['schip', 'Schip'], ['bank', 'Bank'], ['beurs', 'Beurs'], ['nieuws', 'Nieuws'], ['stand', 'Stand']];
+const tabs = () => (kadet() ? TABS.filter(([id]) => KADET_TABS.includes(id)) : TABS);
 
 function planetSVG(p, cx, cy, r, idp) {
   const pl = PLANETS[p];
@@ -1438,20 +1498,20 @@ function renderMap() {
   if (target !== null && target !== cur) {
     const a = PLANETS[cur], b = PLANETS[target];
     lines = `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="#ffc642" stroke-width=".45" stroke-dasharray="1.2 1" fill="none"/>
-      <text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 1.2}" fill="#ffc642" font-size="2.2" font-weight="700" text-anchor="middle">${dist(cur, target) * 10} mln km</text>`;
+      <text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 1.2}" fill="#ffc642" font-size="2.2" font-weight="700" text-anchor="middle">${kadet() ? fmt(tripCost(target)) : dist(cur, target) * 10 + ' mln km'}</text>`;
   }
   let planets = '';
   PLANETS.forEach((pl, i) => {
     const warn = S.events.some((e) => isWeather(e) && e.p === i);
     const forSale = S.offer && S.offer.p === i;
     const myFac = (S.facs || []).find((f) => f.p === i && f.owner === -1);
-    const tag = MAP_TAG[pl.special] || '';
+    const tag = specialShort(i) ? MAP_TAG[pl.special] || '' : '';
     const facBadge = forSale
       ? `<g transform="translate(${pl.x - pl.r * .85} ${pl.y - pl.r * .9})"><title>Te koop: ${S.offer.name} (${fmt(S.offer.price)})</title><circle r="1.5" fill="#2fc79a" stroke="#1c1a2e" stroke-width=".3"/><text y=".7" font-size="1.9" font-weight="900" fill="#1c1a2e" text-anchor="middle">€</text></g>`
       : myFac
         ? `<g transform="translate(${pl.x - pl.r * .85} ${pl.y - pl.r * .9})"><title>Jouw ${myFac.name.toLowerCase()}</title><circle r="1.5" fill="#ffc642" stroke="#1c1a2e" stroke-width=".3"/><text y=".65" font-size="1.8" font-weight="900" fill="#1c1a2e" text-anchor="middle">★</text></g>`
         : '';
-    planets += `<g class="planet" tabindex="0" role="button" data-planet="${i}" aria-label="${pl.name}${i === cur ? ', hier ben je' : ', toon overzicht'}${tag ? ', ' + SPECIAL_SHORT[pl.special] : ''}">
+    planets += `<g class="planet" tabindex="0" role="button" data-planet="${i}" aria-label="${pl.name}${i === cur ? ', hier ben je' : ', toon overzicht'}${tag ? ', ' + specialShort(i) : ''}">
       <circle class="halo" cx="${pl.x}" cy="${pl.y}" r="${pl.r + 1.6}" fill="${i === cur ? 'rgba(255,198,66,.16)' : 'transparent'}" stroke="${i === cur || i === target ? '#ffc642' : 'transparent'}" stroke-width=".4" stroke-dasharray="${i === cur ? '0' : '1 .7'}"/>
       ${planetSVG(i, pl.x, pl.y, pl.r, 'm')}
       <text x="${pl.x}" y="${pl.y + pl.r + 3.4}" fill="#f4efe4" font-size="2.55" font-weight="700" text-anchor="middle">${pl.name}</text>
@@ -1514,6 +1574,12 @@ const SPECIAL_SHORT = {
   tip: 'Frituuruitbater met een prijstip', trend: 'Trendwatcher: nieuws van volgende week', verzekering: 'Verzekering 30% goedkoper',
   brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt 50% beter', werf: 'Scheepswerf: groter schip', motor: 'Werkplaats: snellere motor',
 };
+// Kadet: zonder motor en trendwatcher.
+const SPECIAL_KADET = {
+  tip: 'De frituuruitbater geeft je een prijstip', verzekering: 'Verzekering is hier goedkoper',
+  brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip',
+};
+const specialShort = (p) => (kadet() ? SPECIAL_KADET : SPECIAL_SHORT)[PLANETS[p].special] || '';
 
 // Links: waar je bent en wat je moet regelen voor je vertrekt (zoals het hoofdmenu van het origineel).
 function renderSide() {
@@ -1525,7 +1591,7 @@ function renderSide() {
   $('#side').innerHTML = `
     <div class="dock">
       <svg viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(p, 0, 0, 5.8, 's')}</svg>
-      <div><div class="kick">Je bent op</div><h2>${pl.name}</h2><p>${pl.about}</p></div>
+      <div><div class="kick">Je bent op</div><h2>${pl.name}</h2><p>${about(p)}</p></div>
     </div>
     <div class="journey">${S.over
       ? `<button class="btn big mint" data-act="end">Bekijk eindresultaat</button>`
@@ -1533,15 +1599,16 @@ function renderSide() {
         ? `<button class="btn big ${coach && coach.go ? 'pulse' : ''}" data-tab="reizen">Vertrek: kies een planeet</button>`
         : '<p>Klik op de kaart op een planeet.</p>'}</div>
     ${coach ? `<p class="coach" role="status"><b>${coach.step}</b>${coach.text}</p>` : ''}
-    <button class="spec" data-tab="nieuws" title="Meer bij Nieuws">★ ${SPECIAL_SHORT[pl.special] || ''}</button>
+    ${kadet() ? (specialShort(p) ? `<div class="spec static">★ ${specialShort(p)}</div>` : '')
+      : `<button class="spec" data-tab="nieuws" title="Meer bij Nieuws">★ ${specialShort(p)}</button>`}
     <div class="side-sec">
       <h3>Voor je vertrekt</h3>
-      <div class="srow"><div><div class="lbl">Loon bemanning</div><div class="val ${S.wageDue ? 'bad' : 'good'}">${S.wageDue ? fmt(S.wageDue) + ' te betalen' : '✓ Betaald'}</div></div>
+      ${kadet() ? '' : `<div class="srow"><div><div class="lbl">Loon bemanning</div><div class="val ${S.wageDue ? 'bad' : 'good'}">${S.wageDue ? fmt(S.wageDue) + ' te betalen' : '✓ Betaald'}</div></div>
         ${S.wageDue ? '<button class="btn small" data-act="pay">Betaal</button>' : ''}</div>
       <div class="srow"><div><div class="lbl">Brandstof</div><div class="val">${S.fuel} / ${sh.tank} l <span class="muted small">· ${fmt2(fuelPrice())} per l</span></div></div>
         ${S.fuel < sh.tank ? `<button class="btn small" data-act="fill" aria-label="Tank vol voor ${fmt(fillCost)}">Tank vol</button>` : ''}
         <div class="gauge ${fuelK < 0.35 ? 'low' : ''}" aria-hidden="true"><i style="width:${Math.round(fuelK * 100)}%"></i></div>
-        ${S.fuel < sh.tank ? `<div class="note">Tank vol kost ${fmt(fillCost)}.</div>` : ''}</div>
+        ${S.fuel < sh.tank ? `<div class="note">Tank vol kost ${fmt(fillCost)}.</div>` : ''}</div>`}
       <div class="srow"><div><div class="lbl">Verzekering</div><div class="val ${S.insured && uninsuredCargo() > 0 ? 'bad' : ''}">${S.insured ? (uninsuredCargo() > 0 ? 'Deels verzekerd' : '✓ Verzekerd') : 'Geen · premie ' + fmt(premium())}</div></div>
         ${!S.insured ? '<button class="btn small" data-act="insure">Verzeker</button>' : (uninsuredCargo() > 0 ? `<button class="btn small" data-act="insure">Verzeker bij (${fmt(insuranceTopUp())})</button>` : '')}
         ${!S.insured && !cargoUsed() ? '<div class="note">Koop eerst je goederen. Dan verzeker je ze meteen mee.</div>' : ''}
@@ -1551,10 +1618,10 @@ function renderSide() {
         <div class="gauge cargo" aria-hidden="true"><i style="width:${Math.round(cargoK * 100)}%"></i></div></div>
     </div>
     <div class="side-sec">
-      <h3>Bank en beurs</h3>
+      <h3>${kadet() ? 'Bank' : 'Bank en beurs'}</h3>
       <button class="money" data-tab="bank"><span>Spaarrekening</span><b>${fmt(S.savings)}</b></button>
-      <button class="money" data-tab="bank"><span>Leningen</span><b class="${debt ? 'bad' : ''}">${fmt(debt)}</b></button>
-      <button class="money" data-tab="beurs"><span>Aandelen</span><b>${fmt(stockValue())}</b></button>
+      <button class="money" data-tab="bank"><span>${kadet() ? 'Lening' : 'Leningen'}</span><b class="${debt ? 'bad' : ''}">${fmt(debt)}</b></button>
+      ${kadet() ? '' : `<button class="money" data-tab="beurs"><span>Aandelen</span><b>${fmt(stockValue())}</b></button>`}
     </div>
 `;
 }
@@ -1562,6 +1629,7 @@ function renderSide() {
 // Wat moet een nieuwe speler nu doen? Alleen in de eerste weken.
 function coachStep() {
   if (S.over) return null;
+  if (kadet()) return coachKadet();
   if (S.week === S.weeks) return { step: 'Laatste week!', text: 'Na deze reis eindigt het spel meteen. Verkoop nu je lading met winst — na aankomst kun je niet meer verkopen.', go: !cargoUsed() && !S.wageDue };
   if (S.week > 3) return null;
   const cargo = cargoUsed() > 0;
@@ -1572,7 +1640,32 @@ function coachStep() {
   return { step: 'Zo ga je verder', text: 'Koop weer goedkope goederen, betaal het loon en vertrek. Elke reis is één week.', go: cargo && !S.wageDue };
 }
 
+// Kadet: 3 stappen, loon en brandstof gaan vanzelf.
+function coachKadet() {
+  const cargo = cargoUsed() > 0;
+  if (S.week === S.weeks) return { step: 'Laatste week!', text: 'Na deze reis is het spel voorbij. Verkoop nu je lading.', go: !cargo };
+  if (S.week > 3) return null;
+  if (S.week === 1 && !cargo) return { step: 'Stap 1 van 3', text: 'Koop bij Markt wat hier goedkoop is (groen bolletje).' };
+  if (S.week === 1) return { step: 'Stap 2 van 3', text: 'Klik op Vertrek en kies een planeet. Loon en brandstof betaal je vanzelf.', go: true };
+  if (cargo && Object.keys(S.bought).length === 0) return { step: 'Stap 3 van 3', text: 'Verkoop je goederen bij Markt. Krijg je meer dan je betaalde? Dan maak je winst.' };
+  return { step: 'Zo ga je verder', text: 'Koop weer iets goedkoops en vertrek. Elke reis is één week.', go: cargo };
+}
+
 function showQuickStart(next) {
+  if (kadet()) {
+    openDialog(`<p class="kicker">Hoe speel je?</p>
+    <h2 id="dlg-title">Handelen in 3 stappen</h2>
+    <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken ben jij het rijkste bedrijf. Wat telt, is je nettowaarde: alles wat je hebt min wat je moet terugbetalen.</p>
+    <ol class="steps">
+      <li><b>Kopen.</b> Ga naar <b>Markt</b>. Koop wat hier goedkoop is (groen bolletje).</li>
+      <li><b>Vertrekken.</b> Klik op <b>Vertrek: kies een planeet</b>. Loon en brandstof betaal je vanzelf. Een reis duurt één week.</li>
+      <li><b>Verkopen.</b> Ga op de nieuwe planeet naar <b>Markt</b>. Krijg je meer dan je betaalde? Verkoop dan. Dat is winst.</li>
+    </ol>
+    <p class="small muted" style="margin:0">Na elke reis krijg je één vraag. Deze uitleg vind je terug via "Hoe speel je?" bovenaan.</p>
+    <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>Ik begin</button></div>`);
+    $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
+    return;
+  }
   openDialog(`<p class="kicker">Hoe speel je?</p>
     <h2 id="dlg-title">Handelen in 3 stappen</h2>
     <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven (alles wat je bezit min je schulden).</p>
@@ -1587,8 +1680,8 @@ function showQuickStart(next) {
 }
 
 function renderTabs() {
-  const alerts = { reizen: S.wageDue > 0 };
-  $('#tabs').innerHTML = TABS.map(([id, label], i) => `<button class="tab" role="tab" id="tab-${id}" aria-selected="${ui.tab === id}" aria-controls="view" tabindex="${ui.tab === id ? 0 : -1}" data-tab="${id}" title="${label} (toets ${i + 1})">
+  const alerts = { reizen: !kadet() && S.wageDue > 0 };
+  $('#tabs').innerHTML = tabs().map(([id, label], i) => `<button class="tab" role="tab" id="tab-${id}" aria-selected="${ui.tab === id}" aria-controls="view" tabindex="${ui.tab === id ? 0 : -1}" data-tab="${id}" title="${label} (toets ${i + 1})">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_ICONS[id]}</svg>${label}${alerts[id] ? '<span class="dot" title="Loon nog niet betaald"></span>' : ''}</button>`).join('');
 }
 
@@ -1609,11 +1702,12 @@ function viewMarket() {
     const [lo, hi] = range(i);
     const own = S.cargo[i];
     const k = clamp((pr - lo) / (hi - lo), 0, 1);
-    const tier = k < 0.35 ? ['low', 'laag', 'Goedkoop: goede prijs om te kopen'] : k > 0.65 ? ['high', 'hoog', 'Duur: goede prijs om te verkopen'] : ['mid', 'gem.', 'Gemiddelde prijs'];
+    const kd = kadet();
+    const tier = k < 0.35 ? ['low', kd ? 'goedkoop' : 'laag', 'Goedkoop: goede prijs om te kopen'] : k > 0.65 ? ['high', kd ? 'duur' : 'hoog', 'Duur: goede prijs om te verkopen'] : ['mid', kd ? 'normaal' : 'gem.', 'Gemiddelde prijs'];
     return `<tr class="${ui.sel === i ? 'sel' : ''}" data-sel-row="${i}">
       <td><button class="rowbtn" data-sel="${i}" aria-pressed="${ui.sel === i}">${icon(g.icon)}<span>${g.name}</span></button></td>
       <td class="num"><b>${fmt(pr)}</b><span class="pbadge ${tier[0]}" title="${tier[2]}" aria-label="${tier[2]}"><i class="meter" aria-hidden="true"></i>${tier[1]}</span></td>
-      <td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>
+      ${kd ? '' : `<td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>`}
       <td class="num">${S.avail[p][i]}</td>
       <td class="num">${own ? own.qty + ' <span class="muted small">(gekocht: ' + fmt(own.avg) + ')' + '</span>' : '<span class="muted">–</span>'}</td>
     </tr>`;
@@ -1648,18 +1742,22 @@ function viewMarket() {
       <p class="muted small hint" style="margin:0">Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.</p>
     </div>`;
   }
-  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
+  const kd = kadet();
+  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> ${kd ? 'Na je laatste reis is het spel voorbij. Verkoop nu je lading! Wat je nu nog koopt, kun je niet meer verkopen.' : 'Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).'}</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
     ${S.cash < 0 ? `<p class="small bad" style="margin:0"><b>Je geld staat onder nul (${fmt(S.cash)}).</b> Verkoop eerst goederen of haal/leen geld bij Bank voor je weer kunt kopen of vertrekken.</p>` : ''}
+    ${kd && PLANETS[p].special === 'tip' ? fryTipBox() : ''}
     <div>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
     <table class="market">
-      <thead><tr><th>Goed</th><th class="num">Prijs per krat</th><th class="num rng">Laagste – hoogste</th><th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
+      <thead><tr><th>Goed</th><th class="num">Prijs per krat</th>${kd ? '' : '<th class="num rng">Laagste – hoogste</th>'}<th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
+    ${kd && PLANETS[p].special === 'werf' ? shipyardBox() : ''}
     ${trade}`;
 }
 
 function viewTravel() {
+  if (kadet()) return viewTravelKadet();
   const cur = S.planet;
   const pr = premium();
   const order = PLANETS.map((_, i) => i).filter((i) => i !== cur);
@@ -1683,11 +1781,6 @@ function viewTravel() {
     </div>`;
   }).join('');
   const overview = ui.dest !== null && ui.dest !== cur ? planetOverview(ui.dest) : '';
-  const maxP = Math.round(p0(80) * 1.8);
-  const adsSeg = (kind, current) => [0, 1, 2, 4].map((m) => {
-    const a = m * adsBase();
-    return `<button data-ads="${kind}" data-amount="${a}" aria-pressed="${current === a}">${a ? fmt(a) : 'Geen'}</button>`;
-  }).join('');
   const warn = [];
   const minNeed = Math.min(...order.map((i) => fuelNeed(cur, i)));
   const maxNeed = Math.max(...order.map((i) => fuelNeed(cur, i)));
@@ -1722,10 +1815,65 @@ function viewTravel() {
   </div>
   ${ui.showSupply ? supplyChart() : ''}
   <div style="display:grid;gap:.4rem">${dests}</div>
-  <div class="split">
+  ${paxBox()}`;
+}
+
+// Kadet: per planeet wat de reis kost, wat je lading opbrengt en hoeveel passagiers meegaan.
+function viewTravelKadet() {
+  const cur = S.planet;
+  const order = PLANETS.map((_, i) => i).filter((i) => i !== cur);
+  if (ui.dest !== null) order.sort((a, b) => (b === ui.dest) - (a === ui.dest));
+  const labels = { piraten: 'Piraten', meteoren: 'Meteoren', zonnestorm: 'Zonnestorm', staking: 'Staking' };
+  const cargo = cargoUsed() > 0;
+  const dests = order.map((i) => {
+    const pl = PLANETS[i];
+    const flags = S.events.filter((e) => e.p === i && labels[e.type]).map((e) => `<span class="flag ${e.type === 'zonnestorm' ? 'blue' : ''}">${labels[e.type]}</span>`).join('');
+    const prof = cargo ? cargoProfitAt(i) : 0;
+    return `<div class="dest ${ui.dest === i ? 'sel' : ''}">
+      <svg class="pl" viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(i, 0, 0, 4.6, 'd')}</svg>
+      <div><b>${pl.name}</b>${flags}<div class="info">Reis kost ${fmt(tripCost(i))}${cargo ? ' · je lading brengt ± ' + fmt(cargoWorthAt(i)) + ' op (<span class="' + (prof >= 0 ? 'good' : 'bad') + '">' + (prof >= 0 ? 'winst' : 'verlies') + ' ± ' + fmt(Math.abs(prof)) + '</span>)' : ''} · ± <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> passagiers</div></div>
+      <button class="btn" data-go="${i}" aria-label="Vlieg naar ${pl.name}">Vlieg</button>
+    </div>`;
+  }).join('');
+  const overview = ui.dest !== null && ui.dest !== cur ? planetOverview(ui.dest) : '';
+  const warn = [];
+  if (S.cash < 0) warn.push('Je geld staat onder nul (' + fmt(S.cash) + '). Verkoop eerst goederen of haal geld bij Bank.');
+  else if (S.cash < Math.max(...order.map(tripCost))) warn.push('Je hebt ' + fmt(S.cash) + '. Kost de reis meer? Dan komt het tekort op je lening. Daarop betaal je rente.');
+  if (!S.insured && cargo) warn.push('Je lading is niet verzekerd (zie "Voor je vertrekt").');
+  else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd (zie "Voor je vertrekt").');
+  if (S.loan > 0 && S.loan + Math.round(S.loan * loanRate()) > creditLimit()) warn.push('Met de rente van volgende week gaat je lening boven je kredietlimiet. Betaal eerst iets terug bij Bank!');
+  let bestCargo = null;
+  if (cargo) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
+  const pick = `<div class="pick"><b>Klik op een planeet op de kaart.</b><span>Dan zie je wat de reis kost en wat je lading daar opbrengt.</span>
+    ${bestCargo ? `<span>Je lading brengt deze week het meest op op <b>${PLANETS[bestCargo.i].name}</b> (± ${fmt(bestCargo.v)}).</span>` : '<span>Je laadruim is leeg. Koop eerst goederen bij Markt.</span>'}</div>`;
+  const news = S.events.map((e) => `<li class="note"><b>${eventText(e)[0]}</b> ${eventText(e)[1]}</li>`).join('');
+  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste reis (${S.week} van ${S.weeks}):</b> Na aankomst is het spel voorbij. Daar kun je niet meer verkopen.</div>` : tip('Kies een planeet. Loon en brandstof betaal je vanzelf als je vertrekt. Elke reis duurt één week.')}
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
+    <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
+  ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')}</p>` : ''}
+  <div class="travel">
+    <div><div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
+      <div class="map-key"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span><i style="background:#ff6a48;border-radius:3px"></i>Waarschuwing</span></div></div>
+    ${overview || pick}
+  </div>
+  ${ui.showSupply ? supplyChart() : ''}
+  <div class="box"><h3>Nieuws deze week</h3>${news ? '<ul class="lines">' + news + '</ul>' : '<p class="small muted" style="margin:0">Geen groot nieuws deze week.</p>'}</div>
+  <div style="display:grid;gap:.4rem">${dests}</div>
+  ${paxBox()}`;
+}
+
+// Ticketprijs en reclame (onderaan bij Reizen).
+function paxBox() {
+  const cur = S.planet;
+  const maxP = Math.round(p0(80) * 1.8);
+  const adsSeg = (kind, current) => [0, 1, 2, 4].map((m) => {
+    const a = m * adsBase();
+    return `<button data-ads="${kind}" data-amount="${a}" aria-pressed="${current === a}">${a ? fmt(a) : 'Geen'}</button>`;
+  }).join('');
+  return `<div class="split">
     <div class="box">
       <h3>Passagiers en reclame</h3>
-      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen · belasting ${PAX_TAX}%</label>
+      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen${kadet() ? '' : ' · belasting ' + PAX_TAX + '%'}</label>
       <input id="ticket" type="range" min="${MIN_TICKET}" max="${maxP}" step="5" value="${S.ticket}">
       <p class="small" id="ticket-summary" style="margin:.1rem 0 .45rem">${ticketSummaryHTML()}</p>
       <p class="small muted">Een hogere prijs geeft minder passagiers, maar meer opbrengst per ticket.</p>
@@ -1741,7 +1889,8 @@ function viewTravel() {
 // Prijzen (of aanbod) van elk goed op elke planeet, zodat je voor vertrek kunt vergelijken.
 function supplyChart() {
   const cur = S.planet;
-  const prices = ui.chart !== 'aanbod';
+  const kd = kadet();
+  const prices = kd || ui.chart !== 'aanbod';
   const head = PLANETS.map((p, i) => `<th title="${p.name}" class="${i === cur ? 'here' : ''}">${p.name.slice(0, 4)}</th>`).join('');
   const rows = GOODS.map((g, gi) => {
     const own = S.cargo[gi];
@@ -1758,11 +1907,11 @@ function supplyChart() {
       return `<td class="${p === cur ? 'here' : ''}" style="background:${supplyColor(1 - k)}" title="${tip}">${nf.format(pr)}</td>`;
     }).join('');
     return `<tr class="${ui.sel === gi ? 'sel' : ''}"><th class="g">${g.name}${own ? ' <span class="muted">(' + own.qty + ')</span>' : ''}</th>${cells}</tr>`;
-  }).join('') + (prices ? fuelRow(cur) : '');
-  const toggle = `<div class="seg" role="group" aria-label="Wat toont de tabel?">
+  }).join('') + (prices && !kd ? fuelRow(cur) : '');
+  const toggle = kd ? '' : `<div class="seg" role="group" aria-label="Wat toont de tabel?">
       <button data-chart="prijs" aria-pressed="${prices}">Prijzen</button><button data-chart="aanbod" aria-pressed="${!prices}">Aanbod</button></div>`;
   const note = prices
-    ? 'Prijs per krat in euro, deze week. Groen is goedkoop. Rood is duur. De kolom met een rand is je eigen planeet. Het getal tussen haakjes is wat je in je ruim hebt. De laatste rij is de prijs van 1 liter brandstof. Let op: de prijzen kunnen veranderen voor je aankomt.'
+    ? 'Prijs per krat in euro, deze week. Groen is goedkoop. Rood is duur. De kolom met een rand is je eigen planeet. Het getal tussen haakjes is wat je in je ruim hebt.' + (kd ? '' : ' De laatste rij is de prijs van 1 liter brandstof.') + ' Let op: de prijzen kunnen veranderen voor je aankomt.'
     : 'Hoeveel er te koop is, op een schaal van 0 tot 100. Groen: veel te koop, dus een lage prijs. Rood: weinig te koop, dus een hoge prijs.';
   return `<div class="box"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${prices ? 'Prijzen op alle planeten' : 'Aanbod op alle planeten'}</h3>${toggle}</div>
     <p class="small muted">${note}</p>
@@ -1782,6 +1931,7 @@ function fuelRow(cur) {
 
 // Overzicht van één planeet: wat je ziet als je op de kaart op een planeet klikt.
 function planetOverview(i) {
+  if (kadet()) return planetOverviewKadet(i);
   const cur = S.planet, pl = PLANETS[i];
   const need = fuelNeed(cur, i);
   const there = fuelPriceAt(i), here = fuelPrice();
@@ -1793,7 +1943,7 @@ function planetOverview(i) {
     : there > here ? 'Brandstof is daar duurder dan hier. Tank hier vol voor je vertrekt.' : 'Brandstof kost daar evenveel als hier.';
   return `<div class="box overview" aria-label="Overzicht van ${pl.name}">
     <div class="row" style="justify-content:space-between"><h3 style="margin:0">Overzicht van ${pl.name}</h3><button class="btn small plain" data-act="closeov">Sluit</button></div>
-    <p class="small muted" style="margin:.2rem 0 .5rem">${pl.about} <b>★ ${SPECIAL_SHORT[pl.special] || ''}</b></p>
+    <p class="small muted" style="margin:.2rem 0 .5rem">${pl.about} <b>★ ${specialShort(i)}</b></p>
     <dl class="ovgrid">
       <dt>Afstand</dt><dd>${dist(cur, i) * 10} mln km</dd>
       <dt>Brandstof voor de reis</dt><dd>${need} l ${S.fuel >= need ? '(daarna nog ' + left + ' l in je tank)' : '<span class="bad">(je hebt maar ' + S.fuel + ' l)</span>'}</dd>
@@ -1810,6 +1960,23 @@ function planetOverview(i) {
   </div>`;
 }
 
+// Kadet: alleen de reiskost, wat je lading opbrengt en de passagiers.
+function planetOverviewKadet(i) {
+  const cur = S.planet, pl = PLANETS[i];
+  const n = expectedPax(dist(cur, i));
+  const prof = cargoUsed() ? cargoProfitAt(i) : 0;
+  return `<div class="box overview" aria-label="Overzicht van ${pl.name}">
+    <div class="row" style="justify-content:space-between"><h3 style="margin:0">Overzicht van ${pl.name}</h3><button class="btn small plain" data-act="closeov">Sluit</button></div>
+    <p class="small muted" style="margin:.2rem 0 .5rem">${about(i)}${specialShort(i) ? ' <b>★ ' + specialShort(i) + '</b>' : ''}</p>
+    <dl class="ovgrid">
+      <dt>De reis kost</dt><dd><b>${fmt(tripCost(i))}</b> (loon ${fmt(S.wageDue)} + brandstof ${fmt(fuelCost(i))})</dd>
+      ${cargoUsed() ? `<dt>Je lading brengt daar op</dt><dd>± ${fmt(cargoWorthAt(i))} <span class="${prof >= 0 ? 'good' : 'bad'}">(${prof >= 0 ? 'winst' : 'verlies'} ± ${fmt(Math.abs(prof))})</span></dd>` : ''}
+      <dt>Passagiers (geschat)</dt><dd>± <span data-pax="${i}">${n}</span> van ${ship().seats} (± <span data-paxrev="${i}">${fmt(n * S.ticket)}</span>)</dd>
+    </dl>
+    <div class="row" style="margin-top:.5rem"><button class="btn" data-go="${i}">Vlieg naar ${pl.name}</button></div>
+  </div>`;
+}
+
 // Wat je lading opbrengt op een planeet (na invoerheffing), met de prijzen van deze week.
 function cargoWorthAt(p) {
   const gross = Object.entries(S.cargo).reduce((a, [g, c]) => a + c.qty * price(p, +g), 0);
@@ -1819,16 +1986,25 @@ const cargoProfitAt = (p) => Math.round(cargoWorthAt(p) - cargoValue());
 
 function ticketSummaryHTML() {
   const cur = S.planet;
-  const net = (n) => Math.round(n * S.ticket * (1 - PAX_TAX / 100));
+  const net = (n) => Math.round(n * S.ticket * (1 - paxTax() / 100));
+  const netto = paxTax() ? 'netto ' : '';
+  const after = paxTax() ? ` na ${paxTax()}% belasting` : '';
   if (ui.dest !== null && ui.dest !== cur) {
     const n = expectedPax(dist(cur, ui.dest));
-    return `Naar <b>${PLANETS[ui.dest].name}</b>: ± <b>${n}</b> van ${ship().seats} passagiers (netto ± <b>${fmt(net(n))}</b> na ${PAX_TAX}% belasting).`;
+    return `Naar <b>${PLANETS[ui.dest].name}</b>: ± <b>${n}</b> van ${ship().seats} passagiers (${netto}± <b>${fmt(net(n))}</b>${after}).`;
   }
   const counts = PLANETS.map((_, i) => i === cur ? null : expectedPax(dist(cur, i))).filter((v) => v !== null);
   const lo = Math.min(...counts), hi = Math.max(...counts);
   return lo === hi
-    ? `Verwacht: ± <b>${lo}</b> van ${ship().seats} passagiers (netto ± <b>${fmt(net(lo))}</b> na ${PAX_TAX}% belasting).`
-    : `Verwacht: <b>${lo}–${hi}</b> van ${ship().seats} passagiers (netto ± <b>${fmt(net(lo))}</b> tot <b>${fmt(net(hi))}</b>), afhankelijk van de afstand.`;
+    ? `Verwacht: ± <b>${lo}</b> van ${ship().seats} passagiers (${netto}± <b>${fmt(net(lo))}</b>${after}).`
+    : `Verwacht: <b>${lo}–${hi}</b> van ${ship().seats} passagiers (${netto}± <b>${fmt(net(lo))}</b> tot <b>${fmt(net(hi))}</b>), afhankelijk van de afstand.`;
+}
+
+function shipyardBox() {
+  return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">Je oude schip gaat in ruil voor ${fmt(shipValue())}. Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
+      <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => i <= S.ship ? '' : `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
+        <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden${kadet() ? '' : ' · tank ' + s.tank + ' l · ' + nf.format(s.fuelRate) + ' l per 10 mln km'}</div></div>
+        <button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button></div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
 }
 
 function viewShip() {
@@ -1836,10 +2012,7 @@ function viewShip() {
   const cur = PLANETS[S.planet];
   let special;
   if (cur.special === 'werf') {
-    special = `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">Je oude schip gaat in ruil voor ${fmt(shipValue())}. Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
-      <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => i <= S.ship ? '' : `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
-        <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden · tank ${s.tank} l · ${nf.format(s.fuelRate)} l per 10 mln km</div></div>
-        <button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button></div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
+    special = shipyardBox();
   } else if (cur.special === 'motor') {
     const cost = 2500 * (S.engine + 1);
     special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten. Niveau: <b>${S.engine} / 3</b> (snelheid nu: <b>${speed()}</b>).</p>
@@ -1906,7 +2079,7 @@ function viewBank() {
       <button class="btn tomato" data-bank="betaal" ${S.loan > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal lening terug</button>
     </div>
   </div>
-  <div class="split">
+  ${kadet() ? '' : `<div class="split">
     <div class="box">
       <h2>Flitskrediet</h2>
       <dl class="kv"><dt>Je schuld</dt><dd>${fmt(S.flits || 0)}</dd><dt>Rente</dt><dd>${pct(FLITS_RATE)} per week</dd><dt>Limiet</dt><dd>${fmt(FLITS_LIMIT)}</dd></dl>
@@ -1917,7 +2090,7 @@ function viewBank() {
       </div>
     </div>
     ${facilityBox()}
-  </div>`;
+  </div>`}`;
 }
 
 function facilityBox() {
@@ -1988,6 +2161,17 @@ function viewStocks() {
   </div>`;
 }
 
+// De frituuruitbater geeft een echte tip: het grootste prijsverschil van dit moment.
+function fryTipBox() {
+  let best = null;
+  for (let g = 0; g < GOODS.length; g++) for (let d = 0; d < PLANETS.length; d++) {
+    if (d === S.planet) continue;
+    const r = (price(d, g) - price(S.planet, g)) / price(S.planet, g);
+    if (!best || r > best.r) best = { g, d, r };
+  }
+  return `<div class="box"><h3>De frituuruitbater van Frituria</h3><p>"Ik hoor veel aan mijn toog. Hier kost een krat ${GOODS[best.g].name.toLowerCase()} ${fmt(price(S.planet, best.g))}. Op ${PLANETS[best.d].name} betalen ze nu ${fmt(price(best.d, best.g))}."</p></div>`;
+}
+
 function viewNews() {
   const news = S.events.filter((e) => !isWeather(e));
   const weather = S.events.filter(isWeather);
@@ -1995,14 +2179,7 @@ function viewNews() {
   const li = (e) => `<li class="note"><b>${eventText(e)[0]}</b> ${eventText(e)[1]}</li>`;
   let special = '';
   if (cur.special === 'tip') {
-    // De frituuruitbater geeft een echte tip: het grootste prijsverschil van dit moment.
-    let best = null;
-    for (let g = 0; g < GOODS.length; g++) for (let d = 0; d < PLANETS.length; d++) {
-      if (d === S.planet) continue;
-      const r = (price(d, g) - price(S.planet, g)) / price(S.planet, g);
-      if (!best || r > best.r) best = { g, d, r };
-    }
-    special = `<div class="box"><h3>De frituuruitbater van Frituria</h3><p>"Ik hoor veel aan mijn toog. Hier kost een krat ${GOODS[best.g].name.toLowerCase()} ${fmt(price(S.planet, best.g))}. Op ${PLANETS[best.d].name} betalen ze nu ${fmt(price(best.d, best.g))}."</p></div>`;
+    special = fryTipBox();
   } else if (cur.special === 'trend') {
     special = `<div class="box"><h3>Trendwatcher van Mellow</h3>${S.trendPaid === S.week
       ? '<p class="small">Dit nieuws komt volgende week:</p><ul class="lines">' + S.next.map(li).join('') + '</ul>'
@@ -2035,7 +2212,7 @@ function viewStanding() {
   const rows = list.map((l, i) => `<tr ${l.me ? 'class="sel"' : ''}><td class="num">${i + 1}</td><td><b>${l.name}</b></td><td class="num">${fmt(l.nw)}</td>
     <td style="width:32%"><div class="bar" style="width:${clamp(l.nw / max, 0.02, 1) * 100}%;background:${l.color}"></div></td><td class="small muted">${SHIPS[l.ship].name}</td></tr>`).join('');
   const done = Math.min(S.week, S.weeks + 1) - 1;
-  return `${tip('Nettowaarde = geld + spaargeld + aandelen + lading + schip − lening − loon dat je nog moet betalen.')}
+  return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min wat je moet terugbetalen (lening, loon).' : 'Nettowaarde = geld + spaargeld + aandelen + lading + schip − lening − loon dat je nog moet betalen.')}
   <div><h2>${done ? 'Stand na ' + done + ' ' + (done === 1 ? 'week' : 'weken') : 'Stand bij de start'}</h2>
   <table class="market"><thead><tr><th class="num">#</th><th>Bedrijf</th><th class="num">Nettowaarde</th><th></th><th>Schip</th></tr></thead><tbody>${rows}</tbody></table></div>
   <div class="box"><h3>Verloop van de nettowaarde</h3>${historyChart()}</div>`;
@@ -2080,6 +2257,7 @@ const VIEWS = { markt: viewMarket, reizen: viewTravel, schip: viewShip, bank: vi
 
 function render() {
   if (!S) return;
+  if (!tabs().some(([id]) => id === ui.tab)) ui.tab = 'markt';
   renderHUD();
   renderTabs();
   renderSide();
@@ -2198,7 +2376,7 @@ document.addEventListener('input', (ev) => {
     S.ticket = +t.value;
     $('#ticket-lbl').textContent = fmt(S.ticket);
     document.querySelectorAll('[data-pax]').forEach((el) => { el.textContent = expectedPax(dist(S.planet, +el.dataset.pax)); });
-    document.querySelectorAll('[data-paxrev]').forEach((el) => { el.textContent = fmt(Math.round(expectedPax(dist(S.planet, +el.dataset.paxrev)) * S.ticket * (1 - PAX_TAX / 100))); });
+    document.querySelectorAll('[data-paxrev]').forEach((el) => { el.textContent = fmt(Math.round(expectedPax(dist(S.planet, +el.dataset.paxrev)) * S.ticket * (1 - paxTax() / 100))); });
     const ts = $('#ticket-summary');
     if (ts) ts.innerHTML = ticketSummaryHTML();
   } else if (t.id === 'qty') {
@@ -2239,12 +2417,13 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && ui.tab === 'reizen' && ui.dest !== null) { ui.dest = null; render(); ev.preventDefault(); return; }
   if (ev.target.matches('[data-planet]') && (ev.key === 'Enter' || ev.key === ' ')) { selectPlanet(+ev.target.dataset.planet); ev.preventDefault(); return; }
   if (ev.target.getAttribute('role') === 'tab' && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
-    const i = TABS.findIndex(([id]) => id === ui.tab);
-    ui.tab = TABS[(i + (ev.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0];
+    const list = tabs();
+    const i = list.findIndex(([id]) => id === ui.tab);
+    ui.tab = list[(i + (ev.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length][0];
     render(); $('#tab-' + ui.tab).focus(); ev.preventDefault(); return;
   }
-  if (!inField && !ev.ctrlKey && !ev.metaKey && !ev.altKey && /^[1-7]$/.test(ev.key)) {
-    ui.tab = TABS[+ev.key - 1][0]; render(); $('#tab-' + ui.tab).focus();
+  if (!inField && !ev.ctrlKey && !ev.metaKey && !ev.altKey && /^[1-9]$/.test(ev.key) && +ev.key <= tabs().length) {
+    ui.tab = tabs()[+ev.key - 1][0]; render(); $('#tab-' + ui.tab).focus();
   }
 });
 
@@ -2301,15 +2480,22 @@ function showIntro(saved) {
   const st = (sw && sw.context.settings) || {};
   const weeks = [10, 20, 30].includes(+st.weeks) ? +st.weeks : 20;
   const level = LEVELS[st.level] ? st.level : 'normaal';
-  const choice = { weeks, level };
+  // Versie: de leerkracht kiest Kadet of Kapitein, of laat de leerling kiezen (instelling "versie").
+  const versie = ['kadet', 'kapitein'].includes(st.versie) ? st.versie : 'kiezen';
+  const choice = { weeks, level, mode: versie === 'kadet' ? 'kadet' : 'kapitein' };
+  const cont = () => `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)}${saved.mode === 'kadet' ? ', Kadet' : ''})</button>`;
   openDialog(`${titleArt()}
     <h1 class="logo" id="dlg-title">Kosmo<span>koers</span></h1>
     <p style="margin:0">Je start een handelsbedrijf met één klein ruimteschip. Koop goederen op een planeet waar ze goedkoop zijn. Verkoop ze op een planeet waar ze duur zijn. Zes andere bedrijven doen hetzelfde.</p>
     <p style="margin:0">Na elke reis krijg je één vraag over economie. Wie wint? Het bedrijf met de hoogste nettowaarde na <b id="wk-lbl">${weeks}</b> weken. Je nettowaarde is alles wat je bezit min je schulden.</p>
+    ${versie === 'kiezen' ? `<div class="modes" role="group" aria-label="Kies je versie">
+      <button class="mode" data-mode="kadet" aria-pressed="false"><b>Kadet</b><span>Eenvoudig. Voor het 5e en 6e leerjaar.</span></button>
+      <button class="mode" data-mode="kapitein" aria-pressed="true"><b>Kapitein</b><span>Alle opties: beurs, Flitskrediet, investeren, heffingen.</span></button>
+    </div>` : ''}
     ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === weeks}">${w}</button>`).join('')}</div>
       <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(LEVELS).map((l) => `<button data-level="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div></div>` : ''}
     <div class="actions" id="intro-actions">
-      ${saved ? `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)})</button>`
+      ${saved ? cont()
         : `<button class="btn big mint" data-start="new" data-autofocus>Start je bedrijf</button>`}
     </div>`, true);
   $('#overlay').onclick = (ev) => {
@@ -2318,6 +2504,18 @@ function showIntro(saved) {
     const press = () => b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
     if (b.dataset.weeks) { choice.weeks = +b.dataset.weeks; press(); $('#wk-lbl').textContent = choice.weeks; }
     if (b.dataset.level) { choice.level = b.dataset.level; press(); }
+    if (b.dataset.mode) {
+      choice.mode = b.dataset.mode; press();
+      // Kadet: korter en makkelijker. Je kunt het daarna nog veranderen.
+      if (free) {
+        choice.weeks = choice.mode === 'kadet' ? 10 : weeks;
+        choice.level = choice.mode === 'kadet' ? 'makkelijk' : level;
+        const ov = $('#overlay');
+        ov.querySelectorAll('[data-weeks]').forEach((x) => x.setAttribute('aria-pressed', +x.dataset.weeks === choice.weeks));
+        ov.querySelectorAll('[data-level]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.level === choice.level));
+        $('#wk-lbl').textContent = choice.weeks;
+      }
+    }
     if (b.dataset.start === 'ask-new') {
       const box = $('#intro-actions');
       if (box) {
@@ -2332,17 +2530,17 @@ function showIntro(saved) {
     if (b.dataset.start === 'cancel-new') {
       const box = $('#intro-actions');
       if (box) {
-        box.innerHTML = `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)})</button>`;
+        box.innerHTML = cont();
       }
       return;
     }
     if (b.dataset.start === 'continue') {
-      S = saved; S.facs = S.facs || []; S.flits = S.flits || 0; ui.tab = 'markt'; ui.sel = null; ui.dest = null;
+      S = saved; applyMode(S.mode || 'kapitein'); S.facs = S.facs || []; S.flits = S.flits || 0; ui.tab = 'markt'; ui.sel = null; ui.dest = null;
       closeDialog(); render();
       if (S.over) showEnd(); else if (S.pendingQuestion) showQuestion();
     }
     if (b.dataset.start === 'new') {
-      newGame(choice.weeks, choice.level);
+      newGame(choice.weeks, choice.level, undefined, choice.mode);
       S.q.missed = missedFromStore.slice();
       closeDialog(); render(); save();
       if (sw) { try { sw.progress(0, S.weeks); } catch (e) { console.warn(e); } }
@@ -2371,7 +2569,7 @@ function showQuestion() {
   const first = !S.q.seen[q.type];
   const shownAt = Date.now();
   openDialog(`<div class="kicker">Vraag van week ${Math.min(S.week, S.weeks)} · ${SKILL_LABEL[q.type]}${q.retry ? ' · nog een kans' : ''}</div>
-    ${first && EXAMPLES[q.type] ? `<div class="example"><b>Zo werkt het</b>${EXAMPLES[q.type]}</div>` : ''}
+    ${first && example(q.type) ? `<div class="example"><b>Zo werkt het</b>${example(q.type)}</div>` : ''}
     <p class="question" id="dlg-title">${q.text}</p>
     <div class="opts">${q.options.map((o, i) => `<button class="opt" data-opt="${i}"><kbd>${i + 1}</kbd><span>${o.label}</span></button>`).join('')}</div>
     <div id="fb" role="status"></div>
@@ -2494,7 +2692,9 @@ async function boot() {
   // ?shot=<tabblad> of ?shot=vraag: een vast voorbeeldspel voor schermafbeeldingen bij het testen.
   const shot = (location.search.match(/[?&]shot=(\w+)/) || [])[1];
   if (shot) {
-    newGame(20, 'normaal', 777);
+    // &mode=kadet: hetzelfde voorbeeldspel als Kadet.
+    if (new URLSearchParams(location.search).get('mode') === 'kadet') newGame(10, 'makkelijk', 777, 'kadet');
+    else newGame(20, 'normaal', 777);
     if (VIEWS[shot]) { ui.tab = shot; ui.sel = 4; ui.showSupply = shot === 'reizen'; }
     render();
     if (shot === 'vraag') {
@@ -2540,6 +2740,7 @@ function measureMechanics() {
   const line = (rep, part) => { const l = rep && rep.lines.find((x) => x[0].includes(part)); return l ? l[1] : null; };
   const fill = (g, n) => { S.avail[S.planet][g] = 999; S.cash = Math.max(S.cash, 1e6); buy(g, n); S.cash = 5000; };
   const special = (s) => PLANETS.findIndex((p) => p.special === s);
+  fresh(); // meet altijd het volledige spel (Kapitein), ook na de Kadet-test
   let g0 = 0; for (let i = 0; i < GOODS.length; i++) if (GOODS[i].base > GOODS[g0].base) g0 = i;
   const cheap = GOODS.reduce((a, g, i) => (g.base < GOODS[a].base ? i : a), 0);
   try {
@@ -2685,6 +2886,108 @@ function measureMechanics() {
   return out;
 }
 
+// Kadet: de eenvoudige versie voor het 5e en 6e leerjaar.
+async function kadetTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const textOf = (sel) => ($(sel) || {}).textContent || '';
+  const lineText = () => (lastReport ? lastReport.lines.map((l) => l[0]).join(' | ') : '');
+  try {
+    newGame(10, 'makkelijk', 4343, 'kadet');
+    ui.tab = 'markt'; render();
+    c.mode = S.mode === 'kadet';
+    c.tabs = document.querySelectorAll('#tabs .tab').length === 4 && !$('#tab-beurs') && !$('#tab-nieuws') && !$('#tab-schip');
+    c.goods = GOODS.length === 6 && document.querySelectorAll('#view table.market tbody tr').length === 6 && !textOf('#view').includes('Laagste');
+    c.tip = textOf('#view').includes('frituuruitbater');
+    const side = textOf('#side');
+    c.side = !side.includes('Loon') && !side.includes('Tank vol') && !side.includes('Aandelen') && side.includes('Verzekering') && side.includes('Laadruim');
+    ui.tab = 'reizen'; render();
+    const travel = textOf('#view');
+    ui.showSupply = true; ui.dest = 3; render();
+    const chartOk = document.querySelectorAll('#view table.supply tbody tr').length === 6 && !$('#view [data-chart]') && !$('#view tr.fuelrow');
+    const ovOk = textOf('#view .overview').includes('De reis kost') && !/heffing|liter/i.test(textOf('#view .overview'));
+    ui.showSupply = false; ui.dest = null;
+    c.travel = travel.includes('Nieuws deze week') && travel.includes('Reis kost') && !/heffing|mln km|op weg/i.test(travel) && chartOk && ovOk;
+    ui.tab = 'bank'; render();
+    c.bank = !textOf('#view').includes('Flitskrediet') && !textOf('#view').includes('Investeren');
+    ui.tab = 'markt';
+    // Geen heffingen en geen beursnieuws.
+    let bad = 0;
+    for (let i = 0; i < 300; i++) bad += genEvents().filter((e) => ['belasting', 'beursop', 'beursneer'].includes(e.type)).length;
+    c.news = bad === 0;
+    // Een reis: loon en brandstof gaan vanzelf, zonder heffing.
+    newGame(10, 'makkelijk', 4343, 'kadet'); render();
+    buy(0, 10);
+    const wageDue = S.wageDue, fuelCost = Math.round(fuelNeed(0, 1) * fuelPrice());
+    lastReport = null; depart(1);
+    await new Promise((r) => setTimeout(r, 30)); closeDialog();
+    const t1 = lineText();
+    const paid = lastReport && lastReport.lines.filter((l) => /Loon bemanning|Brandstof/.test(l[0])).reduce((a, l) => a + l[1], 0);
+    c.trip = S.planet === 1 && !lastReport.stayed && /Loon bemanning/.test(t1) && /Brandstof/.test(t1) && !/heffing|Belasting/i.test(t1) && paid === -(wageDue + fuelCost);
+    // Nooit een staking, ook niet na veel reizen.
+    let strikes = 0;
+    for (let i = 0; i < 40; i++) { newGame(10, 'makkelijk', 9100 + i, 'kadet'); render(); lastReport = null; depart(1 + (i % 6)); closeDialog(); if (!lastReport || lastReport.stayed) strikes++; }
+    c.noStrike = strikes === 0;
+    // Te weinig geld: het tekort komt op je lening.
+    newGame(10, 'makkelijk', 4344, 'kadet'); render();
+    S.cash = 0; lastReport = null; depart(2); closeDialog();
+    c.shortfall = S.loan > 0 && /lening/.test(lineText()) && S.cash === 0;
+    // Grindel: de scheepswerf staat bij Markt.
+    S.planet = 4; render();
+    c.werf = textOf('#view').includes('Scheepswerf');
+    // Weekvragen zonder procenten, heffingen of beurs.
+    S.week = S.weeks;
+    const types = unlockedTypes();
+    let qs = '';
+    for (let i = 0; i < 40; i++) for (const t of ['rente', 'kosten', 'nettowaarde', 'aanbod']) { const q = makeQuestion(t); qs += q.item + ' ' + q.options.map((o) => o.label).join(' ') + ' ' + q.explain + ' '; }
+    c.questions = !types.some((t) => ['belasting', 'marge', 'beurs'].includes(t)) && types.includes('rente') && !/samengesteld|heffing|aandelen|aanbod op elke planeet/i.test(qs);
+    // Startscherm: Kadet kiezen geeft 10 weken en makkelijke concurrenten.
+    applyMode('kapitein');
+    showIntro(null);
+    const kb = $('#overlay [data-mode="kadet"]');
+    if (kb) kb.click();
+    const sb = $('#overlay [data-start="new"]');
+    if (sb) sb.click();
+    closeDialog();
+    c.intro = !!kb && S.mode === 'kadet' && S.weeks === 10 && S.level === 'makkelijk' && GOODS.length === 6;
+    // Verder spelen met een bewaard Kadet-spel blijft Kadet.
+    const saved = JSON.parse(JSON.stringify(S));
+    applyMode('kapitein');
+    showIntro(saved);
+    const cb = $('#overlay [data-start="continue"]');
+    if (cb) cb.click();
+    closeDialog();
+    c.resume = !!cb && S.mode === 'kadet' && GOODS.length === 6 && document.querySelectorAll('#tabs .tab').length === 4;
+    // Een eenvoudige speler speelt een Kadet-spel uit.
+    newGame(10, 'makkelijk', 4345, 'kadet'); render();
+    let guard = 0;
+    while (!S.over && guard++ < 30) {
+      for (const k of Object.keys(S.cargo)) sell(+k, S.cargo[k].qty);
+      let best = null;
+      for (let gg = 0; gg < GOODS.length; gg++) {
+        const n = maxBuyable(S.planet, gg);
+        if (!n) continue;
+        for (let d = 0; d < PLANETS.length; d++) {
+          if (d === S.planet) continue;
+          const v = (price(d, gg) * 0.9 - price(S.planet, gg)) * n;
+          if (!best || v > best.v) best = { g: gg, d, n, v };
+        }
+      }
+      let dest = (S.planet + 1) % PLANETS.length;
+      if (best && best.v > 0) { buy(best.g, Math.floor(best.n * 0.8)); dest = best.d; }
+      for (const tab of TABS.map(([id]) => id)) { ui.tab = tab; render(); }
+      ui.tab = 'markt';
+      depart(dest);
+      closeDialog();
+      if (lastReport && /heffing|Belasting/i.test(lineText())) c.playTax = false;
+    }
+    c.play = !!S.over && c.playTax !== false;
+  } catch (e) { errors.push(String(e)); }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'kadet', passed: fails.length === 0 && newErrors.length === 0 && Object.keys(c).length >= 15, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', einde: ' + (S && S.over) + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 async function selfTest() {
   const steps = [];
   newGame(10, 'normaal', 4242);
@@ -2763,6 +3066,7 @@ async function selfTest() {
   const ranking = [netWorth(), ...S.ais.map(aiNetWorth)];
   steps.push({ step: 'bank', passed: flitsOk, detail: 'flitskrediet geleend en terugbetaald: ' + flitsOk + '; faciliteiten gekocht door speler: ' + facBought + ', door concurrenten: ' + S.facs.filter((f) => f.owner !== -1).length + ', verdiend: ' + fmt(S.facs.filter((f) => f.owner === -1).reduce((a, f) => a + f.earned, 0)) });
   steps.push({ step: 'playthrough', passed: !!S.over && errors.length === 0, detail: 'einde: ' + S.over + ', week ' + S.week + ', nettowaarde speler ' + fmt(netWorth()) + ', concurrenten ' + S.ais.map((a) => fmt(aiNetWorth(a))).join(' / ') + ', plaats ' + (ranking.filter((v) => v > ranking[0]).length + 1) + ', fouten: ' + (errors.join('; ') || 'geen'), log: /[?&]log/.test(location.search) ? log : undefined });
+  steps.push(await kadetTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
   const out = JSON.stringify({ version: 1, steps });

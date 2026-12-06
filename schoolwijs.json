@@ -5,7 +5,7 @@
   "summary": "Leid een handelsbedrijf tussen zeven planeten. Koop goedkoop, verkoop duur, leen, spaar en verzeker slim. Elke week beantwoord je één economievraag.",
   "cover": "cover.svg",
   "languages": ["nl"],
-  "grades": ["s4"],
+  "grades": ["5", "6", "s4"],
   "subjects": ["economie"],
   "duration": "25-75 min",
   "modes": ["learner", "classroom"],
@@ -60,6 +60,16 @@
         { "value": "moeilijk", "label": "Moeilijk" }
       ],
       "default": "normaal"
+    },
+    "versie": {
+      "type": "choice",
+      "label": "Versie",
+      "options": [
+        { "value": "kadet", "label": "Kadet: eenvoudig, 5e–6e leerjaar" },
+        { "value": "kapitein", "label": "Kapitein: volledig" },
+        { "value": "kiezen", "label": "Leerling kiest" }
+      ],
+      "default": "kiezen"
     }
   }
 }
