@@ -2284,8 +2284,8 @@ function showIntro(saved) {
     <p style="margin:0">Na elke reis krijg je één vraag over economie. Wie wint? Het bedrijf met de hoogste nettowaarde na <b id="wk-lbl">${weeks}</b> weken. Je nettowaarde is alles wat je bezit min je schulden.</p>
     ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === weeks}">${w}</button>`).join('')}</div>
       <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(LEVELS).map((l) => `<button data-level="${l}" aria-pressed="${l === level}">${l}</button>`).join('')}</div></div>` : ''}
-    <div class="actions">
-      ${saved ? `<button class="btn plain" data-start="new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)})</button>`
+    <div class="actions" id="intro-actions">
+      ${saved ? `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)})</button>`
         : `<button class="btn big mint" data-start="new" data-autofocus>Start je bedrijf</button>`}
     </div>`, true);
   $('#overlay').onclick = (ev) => {
@@ -2294,6 +2294,24 @@ function showIntro(saved) {
     const press = () => b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
     if (b.dataset.weeks) { choice.weeks = +b.dataset.weeks; press(); $('#wk-lbl').textContent = choice.weeks; }
     if (b.dataset.level) { choice.level = b.dataset.level; press(); }
+    if (b.dataset.start === 'ask-new') {
+      const box = $('#intro-actions');
+      if (box) {
+        box.innerHTML = `<span class="small bad" style="margin-right:auto">Je opgeslagen spel van week ${Math.min(saved.week, saved.weeks)} gaat verloren. Zeker?</span>
+          <button class="btn plain" data-start="cancel-new">Annuleer</button>
+          <button class="btn tomato" data-start="new" data-autofocus>Ja, nieuw spel</button>`;
+        const c = box.querySelector('[data-autofocus]');
+        if (c) c.focus();
+      }
+      return;
+    }
+    if (b.dataset.start === 'cancel-new') {
+      const box = $('#intro-actions');
+      if (box) {
+        box.innerHTML = `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)})</button>`;
+      }
+      return;
+    }
     if (b.dataset.start === 'continue') {
       S = saved; S.facs = S.facs || []; S.flits = S.flits || 0; ui.tab = 'markt'; ui.sel = null; ui.dest = null;
       closeDialog(); render();
