@@ -186,7 +186,14 @@ input[type='range'] { accent-color: var(--ink); width: 100%; min-height: 2rem; }
 .rowbtn { all: unset; cursor: pointer; display: flex; align-items: center; gap: .45rem; width: 100%; min-height: 2.15rem; font-weight: 600; }
 .rowbtn:focus-visible { outline: 3px solid var(--sky); }
 .gicon { width: 1.35rem; height: 1.35rem; flex: none; }
-.meter { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-left: .35rem; vertical-align: 0; border: 1.5px solid var(--ink); }
+.meter { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; border: 1.5px solid var(--ink); flex: none; }
+.pbadge { display: inline-flex; align-items: center; gap: .25rem; margin-left: .4rem; padding: .05rem .38rem; border-radius: 999px; border: 1.5px solid var(--ink); font-size: .68rem; font-weight: 750; line-height: 1.25; vertical-align: 1px; }
+.pbadge.low { background: #c5f2df; color: #0c593c; }
+.pbadge.low .meter { background: #1cb87e; }
+.pbadge.mid { background: #f3ecdc; color: #5a566f; }
+.pbadge.mid .meter { background: #efc448; }
+.pbadge.high { background: #ffd4c9; color: #8c2311; }
+.pbadge.high .meter { background: #e84c30; }
 .trade { position: sticky; bottom: -.75rem; margin: auto -.9rem -.75rem; padding: .55rem .9rem .65rem; background: var(--paper-2); border-top: 2px solid var(--ink); display: grid; gap: .45rem; }
 .trade .head { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .trade .head b { display: inline-flex; gap: .35rem; align-items: center; }
@@ -1552,9 +1559,10 @@ function renderTabs() {
 function tip(text) { return S.week <= 3 ? `<div class="tip"><b>Tip</b>${text}</div>` : ''; }
 
 function supplyColor(s) {
-  // weinig aanbod = koraal (duur), veel aanbod = mint (goedkoop)
-  const a = [255, 186, 168], b = [149, 226, 196];
-  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * s)).join(',')})`;
+  // weinig aanbod = koraal (duur), gemiddeld = zachtgeel, veel aanbod = mint (goedkoop)
+  const a = [255, 168, 148], mid = [252, 241, 200], b = [126, 224, 184];
+  const [c1, c2, t] = s < 0.5 ? [a, mid, s * 2] : [mid, b, (s - 0.5) * 2];
+  return `rgb(${c1.map((v, i) => Math.round(v + (c2[i] - v) * t)).join(',')})`;
 }
 
 function viewMarket() {
@@ -1565,9 +1573,10 @@ function viewMarket() {
     const [lo, hi] = range(i);
     const own = S.cargo[i];
     const k = clamp((pr - lo) / (hi - lo), 0, 1);
+    const tier = k < 0.35 ? ['low', 'laag', 'Goedkoop: goede prijs om te kopen'] : k > 0.65 ? ['high', 'hoog', 'Duur: goede prijs om te verkopen'] : ['mid', 'gem.', 'Gemiddelde prijs'];
     return `<tr class="${ui.sel === i ? 'sel' : ''}" data-sel-row="${i}">
       <td><button class="rowbtn" data-sel="${i}" aria-pressed="${ui.sel === i}">${icon(g.icon)}<span>${g.name}</span></button></td>
-      <td class="num"><b>${fmt(pr)}</b><span class="meter" style="background:${supplyColor(1 - k)}" title="${k < .35 ? 'goedkoop' : k > .65 ? 'duur' : 'gemiddeld'}"></span></td>
+      <td class="num"><b>${fmt(pr)}</b><span class="pbadge ${tier[0]}" title="${tier[2]}" aria-label="${tier[2]}"><i class="meter" aria-hidden="true"></i>${tier[1]}</span></td>
       <td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>
       <td class="num">${S.avail[p][i]}</td>
       <td class="num">${own ? own.qty + ' <span class="muted small">(gekocht: ' + fmt(own.avg) + ')' + '</span>' : '<span class="muted">–</span>'}</td>
