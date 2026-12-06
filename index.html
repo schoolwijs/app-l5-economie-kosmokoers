@@ -1525,14 +1525,14 @@ function coachStep() {
 
 function showQuickStart(next) {
   openDialog(`<p class="kicker">Hoe speel je?</p>
-    <h2 id="dlg-title">Handelen in 4 stappen</h2>
+    <h2 id="dlg-title">Handelen in 3 stappen</h2>
+    <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven (alles wat je bezit min je schulden).</p>
     <ol class="steps">
-      <li><b>Je doel.</b> Na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven. Je nettowaarde is alles wat je bezit min je schulden.</li>
       <li><b>Kopen.</b> Ga naar <b>Markt</b>. Koop goederen die hier goedkoop zijn (groen bolletje).</li>
-      <li><b>Vertrekken.</b> Betaal links het loon en tank bij. Klik dan links bovenaan op <b>Vertrek: kies een planeet</b>. Klik op de kaart op een planeet waar je goederen duur zijn. Een reis duurt één week.</li>
+      <li><b>Vertrekken.</b> Betaal links het loon en tank bij. Klik dan links bovenaan op <b>Vertrek: kies een planeet</b> en kies een planeet waar je goederen duur zijn. Een reis duurt één week.</li>
       <li><b>Verkopen.</b> Op de nieuwe planeet ga je naar <b>Markt</b>. Is de prijs hoger dan wat je betaalde? Verkoop dan: je maakt winst.</li>
     </ol>
-    <p class="small muted" style="margin:0">Na elke reis krijg je één vraag over economie. Je kunt deze uitleg altijd terugvinden met de knop "Hoe speel je?" bovenaan.</p>
+    <p class="small muted" style="margin:0">Na elke reis krijg je één vraag over economie. Je vindt deze uitleg altijd terug via "Hoe speel je?" bovenaan.</p>
     <div class="actions"><button class="btn big mint" data-qs="ok" data-autofocus>Ik begin</button></div>`);
   $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
 }
@@ -2184,7 +2184,7 @@ function showIntro(saved) {
       S.q.missed = missedFromStore.slice();
       closeDialog(); render(); save();
       if (sw) { try { sw.progress(0, S.weeks); } catch (e) { console.warn(e); } }
-      showQuickStart(() => showQuestion());
+      showQuickStart();
     }
   };
 }
