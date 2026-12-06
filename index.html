@@ -1518,7 +1518,9 @@ function renderSide() {
 
 // Wat moet een nieuwe speler nu doen? Alleen in de eerste weken.
 function coachStep() {
-  if (S.week > 3 || S.over) return null;
+  if (S.over) return null;
+  if (S.week === S.weeks) return { step: 'Laatste week!', text: 'Na deze reis eindigt het spel meteen. Verkoop nu je lading met winst — na aankomst kun je niet meer verkopen.', go: !cargoUsed() && !S.wageDue };
+  if (S.week > 3) return null;
   const cargo = cargoUsed() > 0;
   if (S.week === 1 && !cargo) return { step: 'Stap 1 van 3', text: 'Koop goederen bij Markt. Kies goederen met een groen bolletje: die zijn hier goedkoop.' };
   if (S.week === 1 && (S.wageDue > 0 || S.fuel < ship().tank * 0.5)) return { step: 'Stap 2 van 3', text: 'Betaal het loon van je bemanning' + (S.fuel < ship().tank * 0.5 ? ' en tank bij' : '') + '. Dat doe je hieronder.' };
@@ -1601,7 +1603,7 @@ function viewMarket() {
       <p class="muted small hint" style="margin:0">Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.</p>
     </div>`;
   }
-  return `${tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
+  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
     ${S.cash < 0 ? `<p class="small bad" style="margin:0"><b>Je geld staat onder nul (${fmt(S.cash)}).</b> Verkoop eerst goederen of haal/leen geld bij Bank voor je weer kunt kopen of vertrekken.</p>` : ''}
     <div>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
@@ -1649,7 +1651,7 @@ function viewTravel() {
   if (cargoUsed()) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
   const pick = `<div class="pick"><b>Klik op een planeet op de kaart.</b><span>Dan zie je de afstand, de brandstof voor de reis, de brandstofprijs daar en wat je lading daar opbrengt.</span>
     ${bestCargo ? `<span>Je lading brengt deze week het meest op op <b>${PLANETS[bestCargo.i].name}</b> (± ${fmt(bestCargo.v)}).</span>` : '<span>Je laadruim is leeg. Koop eerst goederen bij Markt.</span>'}</div>`;
-  return `${tip('Betaal het loon, tank bij en kies een planeet. Elke reis duurt één week.')}
+  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste reis (${S.week} van ${S.weeks}):</b> Na aankomst stopt het spel meteen. Je kunt op je bestemming niet meer verkopen, maar je verdient nog wel aan passagiers en rente.</div>` : tip('Betaal het loon, tank bij en kies een planeet. Elke reis duurt één week.')}
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
     <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
   ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')} Regel het bij "Voor je vertrekt".</p>` : ''}
