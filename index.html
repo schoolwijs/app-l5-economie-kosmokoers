@@ -1265,8 +1265,9 @@ function makeQuestion(type) {
         return {
           item: 'kosten-vast',
           text: 'Welke kost is een vaste kost voor jouw ruimteschip?',
-          options: [opt('Het loon van de bemanning', true), opt('De brandstof', false, 'vast-variabel'), opt('De aankoop van goederen', false, 'vast-variabel'), opt(kadet() ? 'De verzekering' : 'De invoerheffing', false, 'vast-variabel')],
-          explain: 'Het loon betaal je elke week. Het bedrag blijft gelijk, ook als je weinig vliegt of koopt. Dus is loon een vaste kost. Brandstof, goederen en ' + (kadet() ? 'de verzekering' : 'heffingen') + ' stijgen als je meer vliegt of koopt. Dat zijn variabele kosten.',
+          // Kadet kent geen heffingen: dan zijn er 3 antwoorden.
+          options: [opt('Het loon van de bemanning', true), opt('De brandstof', false, 'vast-variabel'), opt('De aankoop van goederen', false, 'vast-variabel')].concat(kadet() ? [] : [opt('De invoerheffing', false, 'vast-variabel')]),
+          explain: 'Het loon betaal je elke week. Het bedrag blijft gelijk, ook als je weinig vliegt of koopt. Dus is loon een vaste kost. ' + (kadet() ? 'Brandstof en goederen' : 'Brandstof, goederen en heffingen') + ' stijgen als je meer vliegt of koopt. Dat zijn variabele kosten.',
         };
       }
       return {
@@ -2941,6 +2942,10 @@ async function kadetTest(errors) {
     let qs = '';
     for (let i = 0; i < 40; i++) for (const t of ['rente', 'kosten', 'nettowaarde', 'aanbod']) { const q = makeQuestion(t); qs += q.item + ' ' + q.options.map((o) => o.label).join(' ') + ' ' + q.explain + ' '; }
     c.questions = !types.some((t) => ['belasting', 'marge', 'beurs'].includes(t)) && types.includes('rente') && !/samengesteld|heffing|aandelen|aanbod op elke planeet/i.test(qs);
+    // Vaste kosten: een verzekeringspremie is een vaste kost, dus nooit een fout antwoord of een variabele kost.
+    let kosten = true;
+    for (let i = 0; i < 30; i++) { const q = makeQuestion('kosten'); if (q.options.some((o) => /verzekering|heffing/i.test(o.label)) || /verzekering|heffing/i.test(q.explain)) kosten = false; }
+    c.kosten = kosten;
     // Startscherm: Kadet kiezen geeft 10 weken en makkelijke concurrenten.
     applyMode('kapitein');
     showIntro(null);
