@@ -600,6 +600,7 @@ function aiTrade(ai, report) {
   const p = ai.planet;
   const sh = SHIPS[ai.ship];
   const here = report && p === S.planet;
+  let soldGood = -1, soldText = null, boughtText = null;
   if (ai.cargo) {
     const { g, qty } = ai.cargo;
     const q = quote(p, g, qty, -1);
@@ -607,7 +608,8 @@ function aiTrade(ai, report) {
     S.avail[p][g] += qty;
     ai.cash += q.total * (1 - tariff(p) / 100);
     ai.cargo = null;
-    if (here) report.rivals.push(COMPANIES[ai.i].name + ' was hier eerst en verkocht ' + qty + ' kratten ' + GOODS[g].name.toLowerCase() + '.');
+    soldGood = g;
+    soldText = 'verkocht ' + qty + ' kratten ' + GOODS[g].name.toLowerCase();
   }
   ai.cash -= sh.crew * WAGE;
   if (ai.ship < SHIPS.length - 1 && ai.cash > SHIPS[ai.ship + 1].price * 1.3) {
@@ -619,6 +621,7 @@ function aiTrade(ai, report) {
   let best = null;
   if (rand() < skill) {
     for (let g = 0; g < GOODS.length; g++) {
+      if (g === soldGood) continue;
       const buyP = price(p, g);
       const qty = Math.min(cap, S.avail[p][g], Math.floor(Math.max(0, ai.cash) * 0.85 / buyP));
       if (qty <= 0) continue;
@@ -630,8 +633,9 @@ function aiTrade(ai, report) {
       }
     }
   } else {
-    const options = GOODS.map((_, g) => g).filter((g) => S.supply[p][g] > 0.5);
-    const g = options.length ? pick(options) : rint(0, GOODS.length - 1);
+    const options = GOODS.map((_, g) => g).filter((g) => g !== soldGood && S.supply[p][g] > 0.5);
+    const fallback = GOODS.map((_, g) => g).filter((g) => g !== soldGood);
+    const g = options.length ? pick(options) : pick(fallback);
     let d = rint(0, PLANETS.length - 1);
     if (d === p) d = (d + 1) % PLANETS.length;
     const qty = Math.min(cap, S.avail[p][g], Math.floor(Math.max(0, ai.cash) * 0.7 / price(p, g)));
@@ -643,7 +647,10 @@ function aiTrade(ai, report) {
     S.supply[p][best.g] = q.s;
     S.avail[p][best.g] -= best.qty;
     ai.cargo = { g: best.g, qty: best.qty, avg: q.total / best.qty };
-    if (here) report.rivals.push(COMPANIES[ai.i].name + ' was hier eerst en kocht ' + best.qty + ' kratten ' + GOODS[best.g].name.toLowerCase() + '.');
+    boughtText = 'kocht ' + best.qty + ' kratten ' + GOODS[best.g].name.toLowerCase();
+  }
+  if (here && (soldText || boughtText)) {
+    report.rivals.push(COMPANIES[ai.i].name + ' was hier eerst en ' + (soldText && boughtText ? soldText + ' en ' + boughtText : (soldText || boughtText)) + '.');
   }
   let d = best ? best.d : (p + 1) % PLANETS.length;
   if (d === p) d = (p + 1) % PLANETS.length;
