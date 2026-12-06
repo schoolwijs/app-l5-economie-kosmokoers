@@ -1,10 +1,17 @@
 # Kosmokoers
 
-Een handelsspel voor de les economie in het 4e jaar secundair onderwijs (Vlaanderen).
+Een handelsspel voor de les economie in het 4e jaar secundair onderwijs (Vlaanderen). Er is ook een eenvoudige versie.
 
 Je leidt een klein handelsbedrijf met één ruimteschip. Je koopt goederen op een planeet waar ze goedkoop zijn en verkoopt ze op een planeet waar ze duur zijn. Voor je vertrekt, zie je wat elk goed op elke planeet kost. Je betaalt loon, brandstof en heffingen. Je kiest zelf of je leent (bij de bank of bij het dure Flitskrediet), spaart, je lading verzekert, aandelen koopt of investeert in een tankstation of landingsplatform. Zes andere bedrijven doen hetzelfde. Na 10, 20 of 30 weken wint het bedrijf met de hoogste nettowaarde.
 
 Elke week stelt de econoom één vraag over wat er net gebeurde: vraag en aanbod, winst, vaste en variabele kosten, nettowaarde, heffingen, prijs en vraag, rente, risico en verzekering, winst in procent en de beurs. Een fout antwoord krijgt uitleg en komt later terug.
+
+## Twee versies: Kadet en Kapitein
+
+Bij de start kies je een versie.
+
+- **Kapitein** is het volledige spel, zoals hierboven.
+- **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen. Zes planeten maken er elk één, op Nordra is brandstof goedkoop. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. Er zijn geen weekvragen over heffingen, winst in procent of aandelen, en geen vragen over samengestelde rente. Kiest een leerling zelf Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kan de leerling nog veranderen.
 
 Het spel is gemaakt voor [Schoolwijs](https://www.schoolwijs.be). De taal is Nederlands op B1-niveau. Alle bedragen staan in euro.
 
@@ -28,12 +35,13 @@ Kosmokoers is geïnspireerd op **Gazillionaire Deluxe** (LavaMind, 1996). Het ne
 3. Meld je aan bij Schoolwijs als leerkracht en ga naar **Mijn apps**.
 4. Kies de zip bij **Nieuwe app** en klik op **Upload en controleer**.
 5. Klik op **Probeer met event-log**. Je ziet dan welke antwoorden het spel doorgeeft.
-6. Werkt alles? Klik op **Deel met mijn klas** en daarna op **Wijs toe**. Kies het aantal weken en de sterkte van de concurrenten.
+6. Werkt alles? Klik op **Deel met mijn klas** en daarna op **Wijs toe**. Kies het aantal weken, de sterkte van de concurrenten en de versie.
 
 ## Instellingen voor de leerkracht
 
 - **Aantal weken**: 10, 20 (standaard) of 30. Reken op ongeveer 2,5 minuut per week.
 - **Sterkte van de concurrenten**: makkelijk, normaal (standaard) of moeilijk.
+- **Versie**: Kadet (eenvoudig), Kapitein (volledig) of Leerling kiest (standaard). Kies je Kadet of Kapitein, dan ziet de leerling geen keuze. Kies je Kadet, kies dan best ook 10 weken en makkelijke concurrenten: de leerling kan die bij een opdracht niet zelf aanpassen.
 
 Oefent een leerling vrij, dan kiest de leerling deze instellingen zelf.
 
