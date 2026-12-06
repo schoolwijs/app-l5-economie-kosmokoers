@@ -2489,7 +2489,7 @@ function showIntro(saved) {
     <p style="margin:0">Je start een handelsbedrijf met één klein ruimteschip. Koop goederen op een planeet waar ze goedkoop zijn. Verkoop ze op een planeet waar ze duur zijn. Zes andere bedrijven doen hetzelfde.</p>
     <p style="margin:0">Na elke reis krijg je één vraag over economie. Wie wint? Het bedrijf met de hoogste nettowaarde na <b id="wk-lbl">${weeks}</b> weken. Je nettowaarde is alles wat je bezit min je schulden.</p>
     ${versie === 'kiezen' ? `<div class="modes" role="group" aria-label="Kies je versie">
-      <button class="mode" data-mode="kadet" aria-pressed="false"><b>Kadet</b><span>Eenvoudig. Voor het 5e en 6e leerjaar.</span></button>
+      <button class="mode" data-mode="kadet" aria-pressed="false"><b>Kadet</b><span>Eenvoudig: kopen, vliegen en verkopen.</span></button>
       <button class="mode" data-mode="kapitein" aria-pressed="true"><b>Kapitein</b><span>Alle opties: beurs, Flitskrediet, investeren, heffingen.</span></button>
     </div>` : ''}
     ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === weeks}">${w}</button>`).join('')}</div>

@@ -65,7 +65,7 @@
       "type": "choice",
       "label": "Versie",
       "options": [
-        { "value": "kadet", "label": "Kadet: eenvoudig, 5e–6e leerjaar" },
+        { "value": "kadet", "label": "Kadet: eenvoudig" },
         { "value": "kapitein", "label": "Kapitein: volledig" },
         { "value": "kiezen", "label": "Leerling kiest" }
       ],
