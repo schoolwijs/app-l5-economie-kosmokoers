@@ -524,7 +524,7 @@ function newGame(weeks, level, seed) {
     stocks: [42, 75, 118, 60, 88, 35, 55].map((p) => ({ price: p, trend: 0, hist: [p], crashed: false })),
     supply: SUPPLY0.map((r) => r.slice()), noise: [], avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: 0, facs: [], offer: null,
     events: [], next: [], ais: [], late: [], hist: [], trendPaid: 0,
-    q: { asked: 0, right: 0, again: [], seen: {}, count: {}, missed: [] },
+    q: { asked: 0, right: 0, again: [], seen: {}, count: {}, rightBy: {}, missed: [] },
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
   };
   S.wageDue = wage();
@@ -1503,9 +1503,11 @@ function renderSide() {
       <svg viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(p, 0, 0, 5.8, 's')}</svg>
       <div><div class="kick">Je bent op</div><h2>${pl.name}</h2><p>${pl.about}</p></div>
     </div>
-    <div class="journey">${ui.tab !== 'reizen'
-      ? `<button class="btn big ${coach && coach.go ? 'pulse' : ''}" data-tab="reizen">Vertrek: kies een planeet</button>`
-      : '<p>Klik op de kaart op een planeet.</p>'}</div>
+    <div class="journey">${S.over
+      ? `<button class="btn big mint" data-act="end">Bekijk eindresultaat</button>`
+      : ui.tab !== 'reizen'
+        ? `<button class="btn big ${coach && coach.go ? 'pulse' : ''}" data-tab="reizen">Vertrek: kies een planeet</button>`
+        : '<p>Klik op de kaart op een planeet.</p>'}</div>
     ${coach ? `<p class="coach" role="status"><b>${coach.step}</b>${coach.text}</p>` : ''}
     <button class="spec" data-tab="nieuws" title="Meer bij Nieuws">★ ${SPECIAL_SHORT[pl.special] || ''}</button>
     <div class="side-sec">
@@ -2081,6 +2083,7 @@ document.addEventListener('click', (ev) => {
   if (d.act === 'compare') { ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render(); $('#tab-reizen').focus(); }
   if (d.chart) { ui.chart = d.chart; render(); }
   if (d.act === 'closeov') { ui.dest = null; render(); }
+  if (d.act === 'end' && S.over) showEnd();
   if (d.act === 'help') showQuickStart();
 });
 
@@ -2302,7 +2305,8 @@ function showQuestion() {
     S.q.asked++;
     S.q.seen[q.type] = true;
     S.q.count[q.type] = (S.q.count[q.type] || 0) + 1;
-    if (o.correct) S.q.right++;
+    S.q.rightBy = S.q.rightBy || {};
+    if (o.correct) { S.q.right++; S.q.rightBy[q.type] = (S.q.rightBy[q.type] || 0) + 1; }
     else {
       S.q.again.push({ turn: S.q.asked + 3, type: q.type, question: { item: q.item, text: q.text, options: q.options, explain: q.explain } });
       rememberMissed(q.type);
@@ -2326,6 +2330,15 @@ async function showEnd() {
   if (S.over === 'einde' && rank <= 3) milestone('top-drie');
   const bankrupt = S.over === 'failliet';
   const msList = Object.keys(MILESTONES).filter((k) => S.ms[k]);
+  const rightBy = S.q.rightBy || {};
+  const topicRows = Object.keys(SKILL_LABEL)
+    .filter((t) => (S.q.count[t] || 0) > 0)
+    .map((t) => {
+      const tot = S.q.count[t] || 0;
+      const ok = rightBy[t] || 0;
+      const cls = ok === tot ? 'good' : ok === 0 ? 'bad' : '';
+      return `<li><span>${SKILL_LABEL[t]}</span><span class="${cls}">${ok} / ${tot}</span></li>`;
+    }).join('');
   openDialog(`<div class="kicker">${bankrupt ? 'Het spel is voorbij' : 'Einde van het spel'}</div>
     <h2 id="dlg-title">${bankrupt ? ((S.flits || 0) > FLITS_LIMIT ? 'Failliet! Flitskrediet nam je schip af.' : 'Failliet! Je lening werd hoger dan je kredietlimiet.') : rank === 1 ? 'Je bent het rijkste bedrijf van het stelsel!' : 'Je eindigt op plaats ' + rank + ' van 7.'}</h2>
     <div class="split">
@@ -2340,7 +2353,12 @@ async function showEnd() {
         ${bankrupt ? '<p class="small" style="margin:.4rem 0 0">Tip: houd je lening onder je kredietlimiet. De rente komt elke week bij je schuld.</p>' : ''}
       </div>
     </div>
-    ${!sw ? '<div class="actions"><button class="btn big mint" id="again">Nieuw spel</button></div>' : ''}`, true);
+    ${topicRows ? `<div class="box" style="margin-top:.1rem"><h3>Vragen per onderwerp</h3><ul class="lines">${topicRows}</ul></div>` : ''}
+    <div class="actions">
+      <button class="btn plain" id="inspect-end">Bekijk eindstand</button>
+      ${!sw ? '<button class="btn big mint" id="again">Nieuw spel</button>' : ''}
+    </div>`, true);
+  $('#inspect-end').onclick = () => { closeDialog(); ui.tab = 'stand'; render(); };
   if (!sw) $('#again').onclick = () => { clearSave(); closeDialog(); showIntro(null); };
   if (!S.completed) {
     S.completed = true;
