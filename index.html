@@ -1565,7 +1565,7 @@ function showQuickStart(next) {
       <li><b>Verkopen.</b> Op de nieuwe planeet ga je naar <b>Markt</b>. Is de prijs hoger dan wat je betaalde? Verkoop dan: je maakt winst.</li>
     </ol>
     <p class="small muted" style="margin:0">Na elke reis krijg je één vraag over economie. Je vindt deze uitleg altijd terug via "Hoe speel je?" bovenaan.</p>
-    <div class="actions"><button class="btn big mint" data-qs="ok" data-autofocus>Ik begin</button></div>`);
+    <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>Ik begin</button></div>`);
   $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
 }
 
@@ -2178,10 +2178,17 @@ document.addEventListener('keydown', (ev) => {
     if (!inField && n >= 1 && n <= 4) {
       const b = $('#overlay').querySelectorAll('.opt')[n - 1];
       if (b && !b.disabled) { b.click(); ev.preventDefault(); }
+    } else if (ev.key === 'Escape') {
+      const d = $('#overlay [data-dismiss]');
+      if (d) { d.click(); ev.preventDefault(); }
+    } else if (ev.key === 'Enter' && !inField && !ev.target.closest('button')) {
+      const next = $('#overlay #q-next:not([hidden]), #overlay #arr-next, #overlay [data-qs="ok"], #overlay [data-autofocus]');
+      if (next && !next.disabled) { next.click(); ev.preventDefault(); }
     }
     return;
   }
   if (!S) return;
+  if (ev.key === 'Escape' && ui.tab === 'reizen' && ui.dest !== null) { ui.dest = null; render(); ev.preventDefault(); return; }
   if (ev.target.matches('[data-planet]') && (ev.key === 'Enter' || ev.key === ' ')) { selectPlanet(+ev.target.dataset.planet); ev.preventDefault(); return; }
   if (ev.target.getAttribute('role') === 'tab' && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
     const i = TABS.findIndex(([id]) => id === ui.tab);
@@ -2362,7 +2369,7 @@ async function showEnd() {
     </div>
     ${topicRows ? `<div class="box" style="margin-top:.1rem"><h3>Vragen per onderwerp</h3><ul class="lines">${topicRows}</ul></div>` : ''}
     <div class="actions">
-      <button class="btn plain" id="inspect-end">Bekijk eindstand</button>
+      <button class="btn plain" id="inspect-end" data-dismiss>Bekijk eindstand</button>
       ${!sw ? '<button class="btn big mint" id="again">Nieuw spel</button>' : ''}
     </div>`, true);
   $('#inspect-end').onclick = () => { closeDialog(); ui.tab = 'stand'; render(); };
