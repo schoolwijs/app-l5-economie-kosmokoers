@@ -1428,6 +1428,8 @@ function shipShape(x, y, color, rot = 0, scale = 1) {
   return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${scale})"><path d="M-1.4 -.5L-2.6 0L-1.4 .5Z" fill="#ff6a48"/><path d="M2.2 0L-1.6 -1.4L-0.9 0L-1.6 1.4Z" fill="${color}" stroke="#1c1a2e" stroke-width=".35" stroke-linejoin="round"/></g>`;
 }
 
+const MAP_TAG = { tip: 'tip', trend: 'trend', verzekering: 'verzek.', brandstof: 'brandstof', reclame: 'reclame', werf: 'werf', motor: 'motor' };
+
 function renderMap() {
   if (!$('#map')) return;
   const cur = S.planet;
@@ -1441,10 +1443,20 @@ function renderMap() {
   let planets = '';
   PLANETS.forEach((pl, i) => {
     const warn = S.events.some((e) => isWeather(e) && e.p === i);
-    planets += `<g class="planet" tabindex="0" role="button" data-planet="${i}" aria-label="${pl.name}${i === cur ? ', hier ben je' : ', toon overzicht'}">
+    const forSale = S.offer && S.offer.p === i;
+    const myFac = (S.facs || []).find((f) => f.p === i && f.owner === -1);
+    const tag = MAP_TAG[pl.special] || '';
+    const facBadge = forSale
+      ? `<g transform="translate(${pl.x - pl.r * .85} ${pl.y - pl.r * .9})"><title>Te koop: ${S.offer.name} (${fmt(S.offer.price)})</title><circle r="1.5" fill="#2fc79a" stroke="#1c1a2e" stroke-width=".3"/><text y=".7" font-size="1.9" font-weight="900" fill="#1c1a2e" text-anchor="middle">€</text></g>`
+      : myFac
+        ? `<g transform="translate(${pl.x - pl.r * .85} ${pl.y - pl.r * .9})"><title>Jouw ${myFac.name.toLowerCase()}</title><circle r="1.5" fill="#ffc642" stroke="#1c1a2e" stroke-width=".3"/><text y=".65" font-size="1.8" font-weight="900" fill="#1c1a2e" text-anchor="middle">★</text></g>`
+        : '';
+    planets += `<g class="planet" tabindex="0" role="button" data-planet="${i}" aria-label="${pl.name}${i === cur ? ', hier ben je' : ', toon overzicht'}${tag ? ', ' + SPECIAL_SHORT[pl.special] : ''}">
       <circle class="halo" cx="${pl.x}" cy="${pl.y}" r="${pl.r + 1.6}" fill="${i === cur ? 'rgba(255,198,66,.16)' : 'transparent'}" stroke="${i === cur || i === target ? '#ffc642' : 'transparent'}" stroke-width=".4" stroke-dasharray="${i === cur ? '0' : '1 .7'}"/>
       ${planetSVG(i, pl.x, pl.y, pl.r, 'm')}
-      <text x="${pl.x}" y="${pl.y + pl.r + 3.6}" fill="#f4efe4" font-size="2.6" font-weight="700" text-anchor="middle">${pl.name}</text>
+      <text x="${pl.x}" y="${pl.y + pl.r + 3.4}" fill="#f4efe4" font-size="2.55" font-weight="700" text-anchor="middle">${pl.name}</text>
+      ${tag ? `<text x="${pl.x}" y="${pl.y + pl.r + 5.3}" fill="#b9b4d8" font-size="1.75" font-weight="600" text-anchor="middle">${tag}</text>` : ''}
+      ${facBadge}
       ${warn ? `<g transform="translate(${pl.x + pl.r * .85} ${pl.y - pl.r * .9})"><circle r="1.5" fill="#ff6a48" stroke="#1c1a2e" stroke-width=".3"/><text y=".75" font-size="2" font-weight="900" fill="#1c1a2e" text-anchor="middle">!</text></g>` : ''}
     </g>`;
   });
@@ -1657,7 +1669,9 @@ function viewTravel() {
     const d = dist(cur, i);
     const need = fuelNeed(cur, i);
     const labels = { piraten: 'Piraten', meteoren: 'Meteoren', zonnestorm: 'Zonnestorm', staking: 'Staking', belasting: 'Hoge heffing' };
-    const flags = S.events.filter((e) => e.p === i && labels[e.type]).map((e) => `<span class="flag ${e.type === 'zonnestorm' ? 'blue' : ''}">${labels[e.type]}</span>`).join('');
+    const flags = S.events.filter((e) => e.p === i && labels[e.type]).map((e) => `<span class="flag ${e.type === 'zonnestorm' ? 'blue' : ''}">${labels[e.type]}</span>`).join('')
+      + (S.offer && S.offer.p === i ? `<span class="flag" style="background:#c5f2df">Te koop: ${S.offer.name}</span>` : '')
+      + ((S.facs || []).some((f) => f.p === i && f.owner === -1) ? `<span class="flag" style="background:#ffe9a8">Jouw faciliteit</span>` : '');
     const rivals = S.ais.filter((a) => a.dest === i).length;
     const ok = S.fuel >= need;
     const worth = cargoUsed() ? cargoWorthAt(i) : 0;
@@ -1693,7 +1707,7 @@ function viewTravel() {
   ${ex > 0 ? `<p class="small muted" style="margin:0">Uitvoerheffing bij vertrek: <b>${fmt(ex)}</b> (${EXPORT_TAX}% van wat je op ${PLANETS[cur].name} kocht).</p>` : ''}
   <div class="travel">
     <div><div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
-      <div class="map-key"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span><i style="background:#ff6a48;border-radius:3px"></i>Waarschuwing (zie Nieuws)</span></div></div>
+      <div class="map-key"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span><i style="background:#ff6a48;border-radius:3px"></i>Waarschuwing</span>${S.offer ? '<span><i style="background:#2fc79a;border-radius:3px"></i>Faciliteit te koop</span>' : ''}${(S.facs || []).some((f) => f.owner === -1) ? '<span><i style="background:#ffc642;border-radius:3px"></i>Jouw faciliteit</span>' : ''}</div></div>
     ${overview || pick}
   </div>
   ${ui.showSupply ? supplyChart() : ''}
@@ -1769,7 +1783,7 @@ function planetOverview(i) {
     : there > here ? 'Brandstof is daar duurder dan hier. Tank hier vol voor je vertrekt.' : 'Brandstof kost daar evenveel als hier.';
   return `<div class="box overview" aria-label="Overzicht van ${pl.name}">
     <div class="row" style="justify-content:space-between"><h3 style="margin:0">Overzicht van ${pl.name}</h3><button class="btn small plain" data-act="closeov">Sluit</button></div>
-    <p class="small muted" style="margin:.2rem 0 .5rem">${pl.about}</p>
+    <p class="small muted" style="margin:.2rem 0 .5rem">${pl.about} <b>★ ${SPECIAL_SHORT[pl.special] || ''}</b></p>
     <dl class="ovgrid">
       <dt>Afstand</dt><dd>${dist(cur, i) * 10} mln km</dd>
       <dt>Brandstof voor de reis</dt><dd>${need} l ${S.fuel >= need ? '(daarna nog ' + left + ' l in je tank)' : '<span class="bad">(je hebt maar ' + S.fuel + ' l)</span>'}</dd>
