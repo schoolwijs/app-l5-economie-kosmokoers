@@ -233,7 +233,12 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 
 /* ---------- charts ---------- */
 .spark { width: 5rem; height: 1.4rem; display: block; }
-.chart { width: 100%; height: auto; max-height: 14rem; display: block; }
+.chart { width: 100%; height: auto; max-height: 15rem; display: block; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .76rem; color: var(--ink-soft); margin-top: .4rem; }
+.chart-legend span { display: inline-flex; align-items: center; gap: .3rem; }
+.chart-legend i { display: inline-block; width: .85rem; height: .22rem; border-radius: 2px; }
+.chart-legend span.me { color: var(--ink); font-weight: 700; }
+.chart-legend span.me i { height: .32rem; }
 .bar { height: .75rem; border-radius: 4px; border: 1.5px solid var(--ink); }
 .limit { height: .9rem; border: 2px solid var(--ink); border-radius: 6px; background: #fff; overflow: hidden; }
 .limit > div { height: 100%; background: var(--mint); }
@@ -2016,16 +2021,35 @@ function historyChart() {
   const H = S.hist;
   if (H.length < 2) return '<p class="small muted" style="margin:0">Na je eerste reis zie je hier een grafiek.</p>';
   const all = H.flatMap((h) => [h.me, ...h.ai]);
-  const max = Math.max(...all), min = Math.min(0, ...all);
-  const W = 300, Ht = 120;
-  const x = (i) => 8 + i / (H.length - 1) * (W - 16);
-  const y = (v) => Ht - 10 - (v - min) / (max - min || 1) * (Ht - 22);
+  const max = Math.max(...all, 1000), min = Math.min(0, ...all);
+  const W = 340, Ht = 136, padL = 44, padR = 10, padT = 10, padB = 20;
+  const x = (i) => padL + i / (H.length - 1) * (W - padL - padR);
+  const y = (v) => Ht - padB - (v - min) / (max - min || 1) * (Ht - padT - padB);
   const line = (vals, color, w) => `<polyline points="${vals.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
-  let out = `<svg class="chart" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Grafiek van de nettowaarde per week"><line x1="8" x2="${W - 8}" y1="${y(0)}" y2="${y(0)}" stroke="#d8cfbb"/>`;
-  S.ais.forEach((a, k) => { out += line(H.map((h) => h.ai[k]), COMPANIES[k].color, 1.6); });
-  out += line(H.map((h) => h.me), '#1c1a2e', 3.2);
-  out += `<text x="8" y="9" font-size="8" fill="#5a566f">${fmt(max)}</text></svg>`;
-  return out + `<p class="small muted" style="margin:0">Dikke donkere lijn: jouw bedrijf.</p>`;
+  const mid = Math.round((max + min) / 2);
+  let grid = '';
+  for (const v of [max, mid, min]) {
+    const yy = y(v).toFixed(1);
+    grid += `<line x1="${padL}" x2="${W - padR}" y1="${yy}" y2="${yy}" stroke="${v === 0 ? '#bdb39d' : '#e6decb'}" stroke-dasharray="${v === 0 ? '' : '2 2'}"/>
+      <text x="${padL - 4}" y="${(+yy + 2.5).toFixed(1)}" font-size="7" fill="#5a566f" text-anchor="end">${fmt(v)}</text>`;
+  }
+  const step = Math.max(1, Math.ceil((H.length - 1) / 5));
+  let ticks = '';
+  for (let i = 0; i < H.length; i++) {
+    if (i === 0 || i === H.length - 1 || i % step === 0) {
+      const xx = x(i).toFixed(1);
+      const lbl = H[i].w > S.weeks ? 'Einde' : 'W' + H[i].w;
+      const anchor = i === 0 ? 'start' : i === H.length - 1 ? 'end' : 'middle';
+      ticks += `<line x1="${xx}" x2="${xx}" y1="${Ht - padB}" y2="${Ht - padB + 3}" stroke="#bdb39d"/>
+        <text x="${xx}" y="${Ht - 6}" font-size="7" fill="#5a566f" text-anchor="${anchor}">${lbl}</text>`;
+    }
+  }
+  let out = `<svg class="chart" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Grafiek van de nettowaarde per week">${grid}${ticks}`;
+  S.ais.forEach((a, k) => { out += line(H.map((h) => h.ai[k]), COMPANIES[k].color, 1.5); });
+  out += line(H.map((h) => h.me), '#1c1a2e', 3.0);
+  out += `</svg>`;
+  const legend = `<div class="chart-legend"><span class="me"><i style="background:#1c1a2e"></i>Jouw bedrijf</span>${COMPANIES.map((c) => `<span><i style="background:${c.color}"></i>${c.name}</span>`).join('')}</div>`;
+  return out + legend;
 }
 
 const VIEWS = { markt: viewMarket, reizen: viewTravel, schip: viewShip, bank: viewBank, beurs: viewStocks, nieuws: viewNews, stand: viewStanding };
