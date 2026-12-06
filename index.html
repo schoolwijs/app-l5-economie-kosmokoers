@@ -1627,9 +1627,11 @@ function viewTravel() {
     const flags = S.events.filter((e) => e.p === i && labels[e.type]).map((e) => `<span class="flag ${e.type === 'zonnestorm' ? 'blue' : ''}">${labels[e.type]}</span>`).join('');
     const rivals = S.ais.filter((a) => a.dest === i).length;
     const ok = S.fuel >= need;
+    const worth = cargoUsed() ? cargoWorthAt(i) : 0;
+    const prof = cargoUsed() ? cargoProfitAt(i) : 0;
     return `<div class="dest ${ui.dest === i ? 'sel' : ''}">
       <svg class="pl" viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(i, 0, 0, 4.6, 'd')}</svg>
-      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · brandstof daar ${fmt2(fuelPriceAt(i))} per liter · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${cargoUsed() ? ' · je lading brengt daar ± ' + fmt(cargoWorthAt(i)) + ' op' : ''}${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
+      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · brandstof daar ${fmt2(fuelPriceAt(i))} per liter · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${cargoUsed() ? ' · lading ± ' + fmt(worth) + ' (<span class="' + (prof >= 0 ? 'good' : 'bad') + '">' + (prof >= 0 ? 'winst' : 'verlies') + ' ± ' + fmt(Math.abs(prof)) + '</span>)' : ''}${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
       <button class="btn ${ok ? '' : 'plain'}" data-go="${i}" ${ok ? '' : 'disabled'} aria-label="Vlieg naar ${pl.name}">${ok ? 'Vlieg' : 'Te weinig brandstof'}</button>
     </div>`;
   }).join('');
@@ -1668,7 +1670,8 @@ function viewTravel() {
       <h3>Passagiers en reclame</h3>
       <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen · belasting ${PAX_TAX}%</label>
       <input id="ticket" type="range" min="${MIN_TICKET}" max="${maxP}" step="5" value="${S.ticket}">
-      <p class="small muted">Een hoge prijs geeft minder passagiers. Kijk bij elke planeet hoeveel passagiers je verwacht.</p>
+      <p class="small" id="ticket-summary" style="margin:.1rem 0 .45rem">${ticketSummaryHTML()}</p>
+      <p class="small muted">Een hogere prijs geeft minder passagiers, maar meer opbrengst per ticket.</p>
       <div class="small">Reclame voor passagiers (deze reis)</div>
       <div class="seg" role="group" aria-label="Reclame voor passagiers">${adsSeg('pax', S.adsPax)}</div>
       <div class="small" style="margin-top:.4rem">Reclame voor goederen (meer te koop op je volgende planeet)</div>
@@ -1739,9 +1742,10 @@ function planetOverview(i) {
       <dt>Brandstof voor de reis</dt><dd>${need} l ${S.fuel >= need ? '(daarna nog ' + left + ' l in je tank)' : '<span class="bad">(je hebt maar ' + S.fuel + ' l)</span>'}</dd>
       <dt>Brandstof hier</dt><dd>${fmt2(here)} per liter</dd>
       <dt>Brandstof op ${pl.name}</dt><dd><b>${fmt2(there)}</b> per liter</dd>
+      <dt>Passagiers (geschat)</dt><dd>± <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> van ${ship().seats} (netto ± <span data-paxrev="${i}">${fmt(Math.round(expectedPax(dist(cur, i)) * S.ticket * (1 - PAX_TAX / 100)))}</span>)</dd>
       <dt>Invoerheffing</dt><dd>${tariff(i)}%</dd>
       ${exportTax() > 0 ? `<dt>Uitvoerheffing (${EXPORT_TAX}%)</dt><dd>${fmt(exportTax())} bij vertrek</dd>` : ''}
-      ${cargoUsed() ? '<dt>Je lading brengt daar op</dt><dd>± ' + fmt(cargoWorthAt(i)) + '</dd>' : ''}
+      ${cargoUsed() ? `<dt>Je lading brengt daar op</dt><dd>± ${fmt(cargoWorthAt(i))} <span class="${cargoProfitAt(i) >= 0 ? 'good' : 'bad'}">(${cargoProfitAt(i) >= 0 ? 'winst' : 'verlies'} ± ${fmt(Math.abs(cargoProfitAt(i)))})</span></dd>` : ''}
     </dl>
     <p class="small" style="margin:.5rem 0 0">${fuelTip} De goedkoopste brandstof is nu op ${PLANETS[cheapest].name} (${fmt2(all[cheapest])} per liter).</p>
     <div class="row" style="margin-top:.5rem"><button class="btn" data-go="${i}" ${S.fuel >= need ? '' : 'disabled'}>${S.fuel >= need ? 'Vlieg naar ' + pl.name : 'Te weinig brandstof'}</button>${S.wageDue ? '<span class="small bad">Betaal eerst het loon.</span>' : ''}</div>
@@ -1752,6 +1756,21 @@ function planetOverview(i) {
 function cargoWorthAt(p) {
   const gross = Object.entries(S.cargo).reduce((a, [g, c]) => a + c.qty * price(p, +g), 0);
   return Math.round(gross - cargoValue() * tariff(p) / 100);
+}
+const cargoProfitAt = (p) => Math.round(cargoWorthAt(p) - cargoValue());
+
+function ticketSummaryHTML() {
+  const cur = S.planet;
+  const net = (n) => Math.round(n * S.ticket * (1 - PAX_TAX / 100));
+  if (ui.dest !== null && ui.dest !== cur) {
+    const n = expectedPax(dist(cur, ui.dest));
+    return `Naar <b>${PLANETS[ui.dest].name}</b>: ± <b>${n}</b> van ${ship().seats} passagiers (netto ± <b>${fmt(net(n))}</b> na ${PAX_TAX}% belasting).`;
+  }
+  const counts = PLANETS.map((_, i) => i === cur ? null : expectedPax(dist(cur, i))).filter((v) => v !== null);
+  const lo = Math.min(...counts), hi = Math.max(...counts);
+  return lo === hi
+    ? `Verwacht: ± <b>${lo}</b> van ${ship().seats} passagiers (netto ± <b>${fmt(net(lo))}</b> na ${PAX_TAX}% belasting).`
+    : `Verwacht: <b>${lo}–${hi}</b> van ${ship().seats} passagiers (netto ± <b>${fmt(net(lo))}</b> tot <b>${fmt(net(hi))}</b>), afhankelijk van de afstand.`;
 }
 
 function viewShip() {
@@ -2101,6 +2120,9 @@ document.addEventListener('input', (ev) => {
     S.ticket = +t.value;
     $('#ticket-lbl').textContent = fmt(S.ticket);
     document.querySelectorAll('[data-pax]').forEach((el) => { el.textContent = expectedPax(dist(S.planet, +el.dataset.pax)); });
+    document.querySelectorAll('[data-paxrev]').forEach((el) => { el.textContent = fmt(Math.round(expectedPax(dist(S.planet, +el.dataset.paxrev)) * S.ticket * (1 - PAX_TAX / 100))); });
+    const ts = $('#ticket-summary');
+    if (ts) ts.innerHTML = ticketSummaryHTML();
   } else if (t.id === 'qty') {
     ui.qty = clamp(Math.floor(+t.value || 1), 1, 999);
     syncQtyUI();
