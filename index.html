@@ -569,7 +569,11 @@ function eventText(e) {
     case 'staking': return ['Staking in de haven van ' + P + '.', 'Er zijn minder goederen te koop. De prijzen op ' + P + ' stijgen.'];
     case 'tekort': return ['Tekort aan ' + G + ' op ' + P + '.', 'Er is bijna geen aanbod. Verkopers vragen een hoge prijs.'];
     case 'overschot': return ['Te veel ' + G + ' op ' + P + '.', 'Er is heel veel aanbod. De prijs op ' + P + ' is laag.'];
-    case 'belasting': return [P + ' verhoogt de heffingen.', 'De invoerheffing op ' + P + ' is drie weken ' + (IMPORT_TAX + 1) + '% in plaats van ' + IMPORT_TAX + '%.'];
+    case 'belasting': {
+      const w = e.weeks || 3;
+      const dur = w === 1 ? 'deze week nog' : 'nog ' + w + ' weken';
+      return [P + ' verhoogt de heffingen.', 'De invoerheffing op ' + P + ' is ' + dur + ' ' + (IMPORT_TAX + 1) + '% in plaats van ' + IMPORT_TAX + '%.'];
+    }
     case 'beursop': return ['Goed nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' maken meer winst dan verwacht.'];
     case 'beursneer': return ['Slecht nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' verkopen minder dan verwacht.'];
     case 'piraten': return ['Piraten bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan is de kans op een overval groot.'];
@@ -997,6 +1001,7 @@ function endWeek(dest, report, myTime) {
       S.supply[p][g] = clamp(s + (SUPPLY0[p][g] - s) * 0.3 + (rand() - 0.5) * 0.08, 0.02, 0.98);
     }
   }
+  const tariffBefore = tariff(dest);
   rollNoise();
   activateEvents();
   S.next = genEvents();
@@ -1050,8 +1055,13 @@ function endWeek(dest, report, myTime) {
 
   // Invoerheffing
   if (!report.stayed) {
-    const imp = Math.round(cargoValue() * tariff(dest) / 100);
-    if (imp) { S.cash -= imp; report.lines.push(['Invoerheffing ' + PLANETS[dest].name + ' (' + tariff(dest) + '%)', -imp]); }
+    const impRate = tariff(dest);
+    const imp = Math.round(cargoValue() * impRate / 100);
+    if (imp) {
+      S.cash -= imp;
+      report.lines.push(['Invoerheffing ' + PLANETS[dest].name + ' (' + impRate + '%)', -imp]);
+      if (impRate > tariffBefore) report.lines.push(['Nieuws onderweg: ' + PLANETS[dest].name + ' verhoogde net de invoerheffing naar ' + impRate + '%.', null]);
+    }
   }
 
   // Nieuwe week
