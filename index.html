@@ -3106,6 +3106,7 @@ function rememberMissed(type) {
 // Speelt veel spellen na elkaar met een testspeler en meet hoe vaak die wint. Start met npm run bench (scripts/bench.js).
 // Instellen via de URL: ?bench&bot=simpel,slim,invest&weeks=30&level=normaal&mode=kapitein&games=20&seed=5000&at=10,20&detail&race=200
 // - simpel: speelt zoals de zelftest. Koopt alleen wat hij meteen kan betalen, verzekert altijd, lost Flitskrediet nooit af.
+// - gemiddeld: plant zoals slim, maar leent nooit en verzekert altijd.
 // - slim: leent om zijn ruim te vullen met de beste goederen voor één bestemming, verzekert als dat goedkoop is
 //   (premie onder 5% van de lading) en lost met wat overblijft eerst de bank en dan Flitskrediet af.
 // - invest: speelt zoals slim en koopt een groter schip zodra hij dat met eigen geld kan betalen, tot 10 weken voor het einde.
@@ -3113,7 +3114,7 @@ function rememberMissed(type) {
 //   en verkoopt ze als de koers daalt. Hij koopt investeringen als er nog 20 weken of meer over zijn.
 // at: de tussenstand na die weken. detail: waar het geld van jou en van de concurrenten vandaan komt, per week.
 // race: vrij spel vanaf week 1, zoals in het origineel. Het spel loopt tot iemand het doel haalt (FREE_GOAL), hoogstens zoveel weken.
-const BOT_NAMES = ['simpel', 'slim', 'invest', 'belegger'];
+const BOT_NAMES = ['simpel', 'gemiddeld', 'slim', 'invest', 'belegger'];
 function benchPlan(only) {
   let best = null;
   for (let d = 0; d < PLANETS.length; d++) {
@@ -3172,11 +3173,11 @@ function benchTurn(bot, F) {
     const plan = benchPlan(toYard ? yard : toOffer ? offer.p : undefined);
     if (plan && (plan.v > 0 || toYard || toOffer)) {
       const need = plan.picks.reduce((a, g) => a + Math.min(S.avail[S.planet][g], ship().cargo) * price(S.planet, g), 0) * 1.1 - S.cash;
-      if (need > 0 && room() > 0) bank('leen', Math.min(room(), Math.ceil(need)));
+      if (need > 0 && room() > 0 && bot !== 'gemiddeld') bank('leen', Math.min(room(), Math.ceil(need)));
       for (const g of plan.picks) { const n = maxBuyable(S.planet, g); if (n) me('handel', () => buy(g, n)); }
       dest = plan.d;
     }
-    if (premium() < 0.05 * cargoValue()) me('verzekering', buyInsurance);
+    if (bot === 'gemiddeld' || premium() < 0.05 * cargoValue()) me('verzekering', buyInsurance);
     if (spare() > 0 && S.loan) bank('betaal', Math.min(spare(), S.loan));
     if (spare() > 0 && S.flits) bank('flitsbetaal', Math.min(spare(), S.flits));
     // Belegger: zonder schulden aandelen kopen als de koers hier stijgt, alleen met geld dat overblijft.

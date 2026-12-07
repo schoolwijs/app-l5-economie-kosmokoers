@@ -1,6 +1,6 @@
 // Meet hoe winbaar het spel is: speelt index.html?bench in Chrome zonder venster (zie bench() in index.html).
 // Voorbeeld: npm run bench -- --weeks 30 --level normaal --bot slim,invest --games 20 --at 10,20 --detail --json uit.json
-// Opties: --weeks, --level (makkelijk/normaal/moeilijk), --mode (kapitein/kadet), --bot (simpel,slim,invest,belegger),
+// Opties: --weeks, --level (makkelijk/normaal/moeilijk), --mode (kapitein/kadet), --bot (simpel,gemiddeld,slim,invest,belegger),
 // --games, --seed, --at (tussenstand na die weken), --detail (geld per week per soort), --json (bewaar de uitkomst),
 // --race 200 (vrij spel vanaf week 1 zoals in het origineel: wie haalt als eerste het doel, binnen hoogstens 200 weken?).
 // Chrome: zet CHROME=/pad/naar/chrome als het niet op de gewone plaats staat.
