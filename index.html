@@ -793,6 +793,14 @@ function activateEvents() {
 // Inhaalregels (Kapitein). In het origineel starten ze na beurt 15. Een spel hier duurt 10 tot 30 weken,
 // daarom starten ze hier na week 15 of na de helft van het spel als dat eerder is.
 const catchWeek = () => Math.min(15, Math.ceil(S.weeks / 2));
+// Spanning: de lijn ligt op 80% van jouw nettowaarde (bij een nettowaarde onder nul: 20% dieper onder nul).
+// Bewust anders dan het origineel. Daar krijgt elke concurrent die achter jou staat hulp, en kan wie voorstaat
+// toch meevallers krijgen. Met zes concurrenten schoot er dan bijna altijd één voorbij (npm run bench: een goede
+// speler won 0 tot 5% van de spellen van 30 weken). Hier krijgt alleen wie onder de lijn zakt de hulp van het origineel.
+// Wie op of boven de lijn staat, krijgt geen hulp en bij plus of min alleen tegenvallers. Zo blijven ze dicht bij je,
+// maar wint wie goed speelt vaker (30 weken, slimme testspeler: ongeveer 75% makkelijk, 50% normaal, 20% moeilijk).
+const AI_LINE = 0.8;
+const aiLine = (H) => H - (1 - AI_LINE) * Math.abs(H);
 // Basis voor vaste bedragen: rate × tonnage / 4 kubar (origineel). Kruimel op normaal: € 2.100.
 const aiBase = (ai) => kub(Math.floor(orig().rate * SHIPS[ai.ship].tons / 4));
 // Wie voorstaat, betaalt een deel van de prijs (origineel per bedrijf: 70, 70, 90, 90, 65 of 60 tot 100%).
@@ -828,6 +836,8 @@ function aiGrowth(ai) {
 }
 // Plus of min zoals in het origineel (opponentLevel): elke week basis × een worp, vanaf week 3,
 // als jouw nettowaarde boven nul is of na week 20. Wie voorstaat, verliest meestal. Wie achterstaat, krijgt betere kansen.
+// Bewust anders (zie AI_LINE): wie op of boven de lijn staat, krijgt alleen tegenvallers, ook als jouw nettowaarde
+// nog onder nul is. Zo lopen concurrenten in een kort spel niet weg terwijl jij je schuld afbetaalt.
 // [kans, +van, +tot, −van, −tot] per bedrijf. Met één speler vallen de regels met 'armste < rijkste' weg.
 const AI_LEVEL = {
   makkelijk: [[1 / 3, 1, 18, 3, 22], [1 / 3, 1, 16, 5, 20], [1 / 3, 1, 14, 7, 20], [1 / 3, 1, 12, 8, 20], [1 / 3, 1, 18, 4, 20], [1 / 3, 1, 18, 3, 20]],
@@ -852,9 +862,10 @@ const AI_BEGIN = [
   { o: 1, f: 0.7, a: [2, 19, 0, 18], g: 0.65, d: [10, 18, 1, 18] },
 ];
 function aiLevel(ai) {
-  const H = netWorth();
-  if (S.week < 3 || !(H > 0 || S.week > 20)) return;
-  const N = aiNetWorth(ai), i = ai.i, lv = AI_LEVEL[S.level] ? S.level : 'normaal';
+  const H = netWorth(), N = aiNetWorth(ai);
+  const near = N >= aiLine(H);
+  if (S.week < 3 || !(H > 0 || S.week > 20 || near)) return;
+  const i = ai.i, lv = AI_LEVEL[S.level] ? S.level : 'normaal';
   const draw = (p, [a, b, c, d]) => (rand() < p ? rint(a, b) : -rint(c, d));
   const base = AI_LEVEL[lv][i];
   let m = draw(base[0], base.slice(1));
@@ -866,6 +877,7 @@ function aiLevel(ai) {
     if (N < t.f * aiNetWorth(S.ais[t.o])) m = draw(3 / 4, t.a);
     else if (t.g && N < t.g * H) m = draw(2 / 3, t.d);
   }
+  if (near && m > 0) m = 0;
   ai.cash += Math.floor(aiBase(ai) * m);
 }
 // Motor en schip zoals in het origineel (OPPONENTS). Pixelon speelt Pyke (kans 3/4), Grindel speelt Xeen (kans 1/6).
@@ -933,11 +945,12 @@ function aiTrade(ai, report) {
   const here = report && p === S.planet;
   const catchUp = !kadet() && S.week > catchWeek();
   const N = aiNetWorth(ai), H = netWorth();
+  const behind = N < aiLine(H); // onder de lijn: hulp zoals in het origineel (zie AI_LINE)
   let soldGood = -1, soldText = null, boughtText = null;
   if (ai.cargo) {
     const { g, qty } = ai.cargo;
-    // Inhalen: wie achterstaat, krijgt een vast bedrag in plaats van de opbrengst (vanaf week 50 iedereen).
-    if (catchUp && (N < H || S.week >= 50)) ai.cash += Math.floor(aiBase(ai) * aiPayoutMult(ai.i, N, H));
+    // Inhalen: wie onder de lijn staat, krijgt een vast bedrag in plaats van de opbrengst (vanaf week 50 iedereen).
+    if (catchUp && (behind || S.week >= 50)) ai.cash += Math.floor(aiBase(ai) * aiPayoutMult(ai.i, N, H));
     else ai.cash += qty * price(p, g);
     S.avail[p][g] += qty;
     ai.cargo = null;
@@ -959,9 +972,9 @@ function aiTrade(ai, report) {
   if (best >= 0) {
     const qty = Math.min(S.avail[p][best], Math.floor(cap * orig().iq / 100));
     const pr = price(p, best);
-    // Inhalen: wie achterstaat, krijgt zijn lading gratis. Wie voorstaat, krijgt korting.
+    // Inhalen: wie onder de lijn staat, krijgt zijn lading gratis. De anderen krijgen korting.
     if (!catchUp) ai.cash -= qty * pr;
-    else if (N > H) ai.cash -= Math.floor(qty * pr * rint(AI_DISCOUNT[ai.i], 100) / 100);
+    else if (!behind) ai.cash -= Math.floor(qty * pr * rint(AI_DISCOUNT[ai.i], 100) / 100);
     S.avail[p][best] -= qty;
     ai.cargo = { g: best, qty, avg: pr };
     ai.tag = best;
@@ -3720,20 +3733,21 @@ function origTest(errors) {
     const growOk = grow('makkelijk', 1000) === 1000 && grow('normaal', 1000) === 1010 && grow('moeilijk', 1000) === 1020 && grow('moeilijk', -1000) === -1000;
     // Plus of min (opponentLevel): vanaf week 3, als jouw nettowaarde boven nul is (of na week 20).
     // Basis × een worp: wie voorstaat, verliest meestal; wie ver achterstaat, wint meestal.
+    // Wie dicht bij of voor jou staat, krijgt hier ook vroeger alleen tegenvallers (zie spanningTest).
     const lvlRun = (week, me, aiCash, seed) => {
       newGame(30, 'normaal', seed); S.week = week; S.cash = me; S.flits = 0;
       const g = S.ais[0]; g.cargo = null; g.cash = aiCash; aiLevel(g); return g.cash - aiCash;
     };
     let gateOk = true, multOk = true, ahead = 0, behind = 0;
     for (let k = 0; k < 300; k++) {
-      if (lvlRun(2, 5e4, 0, 3000 + k) !== 0 || lvlRun(10, -5e4, 0, 3300 + k) !== 0) gateOk = false;
+      if (lvlRun(2, 5e4, 0, 3000 + k) !== 0 || lvlRun(10, -5e4, -1e5, 3300 + k) !== 0) gateOk = false;
       const up = lvlRun(10, 5e4, 1e6, 3600 + k), down = lvlRun(10, 5e4, -1e5, 3900 + k);
       const b = 2100;
       if (up % b || down % b || up < -22 * b || up > 20 * b || down < -22 * b || down > 20 * b) multOk = false;
       ahead += up; behind += down;
     }
     let after20 = 0;
-    for (let k = 0; k < 20; k++) if (lvlRun(22, -5e4, 0, 4200 + k) !== 0) after20++;
+    for (let k = 0; k < 20; k++) if (lvlRun(22, -5e4, -1e5, 4200 + k) !== 0) after20++; // ver achter jou: de regel van het origineel
     c.aiBalance = growOk && gateOk && multOk && ahead < 0 && behind > 0 && after20 > 10;
     // Motor en schip (OPPONENTS): op Pixelon (Pyke) koopt een concurrent met kans 3/4 een snellere motor, op Grindel (Xeen)
     // met kans 1/6, voor 5.000 tot 25.000 kubar (€ 3.000 tot € 15.000). Vanaf week 5 koopt hij soms een groter schip
@@ -3945,6 +3959,54 @@ async function kadetTest(errors) {
   return { step: 'kadet', passed: fails.length === 0 && newErrors.length === 0 && Object.keys(c).length >= 15, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', einde: ' + (S && S.over) + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Spanning (Kapitein): een concurrent onder de lijn (80% van jouw nettowaarde) krijgt de hulp van het origineel.
+// Wie op of boven de lijn staat, krijgt geen hulp en bij plus of min alleen tegenvallers, ook als jouw nettowaarde nog onder nul is.
+function spanningTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  try {
+    const setup = (week, me, aiCash, seed) => {
+      newGame(30, 'normaal', seed); S.week = week; S.cash = me; S.flits = 0; S.loan = 0;
+      const a = S.ais[0]; a.cargo = null; a.planet = 0; a.cash = aiCash; S.avail = S.avail.map((r) => r.map(() => 999)); return a;
+    };
+    const week = 16; // na de inhaalweek van een spel van 30 weken (week 15)
+    c.line = aiLine(1e5) === 8e4 && aiLine(-5e4) === -6e4;
+    // Handel na de inhaalweek. Onder de lijn: gratis lading en een vast bedrag bij verkoop.
+    let a = setup(week, 1e5, 7e4, 81); aiTrade(a, null);
+    c.helpBelow = a.cargo && a.cash === 7e4;
+    a = setup(week, 1e5, 7e4, 82); a.cargo = { g: 3, qty: 7, avg: 10 }; aiTrade(a, null);
+    const B = aiBase(a);
+    c.payoutBelow = (a.cash - 7e4) % B === 0 && a.cash - 7e4 >= B;
+    // Op de lijn (85% van jou): korting op de lading, verkopen tegen de marktprijs. In het origineel kreeg hij nog hulp.
+    let discOk = true;
+    for (let k = 0; k < 20; k++) {
+      a = setup(week, 1e5, 8.5e4, 90 + k); aiTrade(a, null);
+      const full = a.cargo.qty * a.cargo.avg, paid = 8.5e4 - a.cash;
+      if (paid <= 0 || paid > full) discOk = false;
+    }
+    c.noHelpNear = discOk;
+    a = setup(week, 1e5, 8.5e4, 83); a.cargo = { g: 3, qty: 7, avg: 10 }; S.avail = S.avail.map((r) => r.map(() => 0));
+    const sale = 7 * price(0, 3); aiTrade(a, null);
+    c.marketNear = a.cash === 8.5e4 + sale;
+    // Plus of min: op of boven de lijn nooit een meevaller, wel tegenvallers.
+    const lvl = (week, me, aiCash, seed) => { const g = setup(week, me, aiCash, seed); aiLevel(g); return g.cash - aiCash; };
+    let upNear = 0, downNear = 0, upBelow = 0, brakeUp = 0, brakeDown = 0, farOff = 0;
+    for (let k = 0; k < 200; k++) {
+      const n = lvl(10, 1e5, 8.5e4, 5000 + k); if (n > 0) upNear++; if (n < 0) downNear++;
+      if (lvl(10, 1e5, 0, 5300 + k) > 0) upBelow++;
+      // Jouw nettowaarde onder nul (week 10): wie voor jou staat, verliest toch; wie ver achter staat, niets.
+      const r = lvl(10, -5e4, 0, 5600 + k); if (r > 0) brakeUp++; if (r < 0) brakeDown++;
+      if (lvl(10, -5e4, -1e5, 5900 + k) !== 0) farOff++;
+    }
+    c.levelNear = upNear === 0 && downNear > 50;
+    c.levelBelow = upBelow > 50;
+    c.brake = brakeUp === 0 && brakeDown > 50 && farOff === 0;
+  } catch (e) { errors.push('spanning: ' + e); }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'spanning', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 // Fasering in Kapitein: eerst Flitskrediet aflossen, dan gaat de beurs open. Grotere schepen: vanaf week 3, met of zonder schuld.
 function phaseTest(errors) {
   const c = {};
@@ -4097,6 +4159,7 @@ async function selfTest() {
   steps.push(origTest(errors));
   steps.push(await kadetTest(errors));
   steps.push(phaseTest(errors));
+  steps.push(spanningTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
