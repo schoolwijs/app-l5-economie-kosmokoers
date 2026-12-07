@@ -281,6 +281,8 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 .mode[aria-pressed='true'] { background: var(--sun); box-shadow: var(--shadow); }
 .mode[aria-pressed='true'] span { color: var(--ink); }
 .mode:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+.ships { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); max-height: 55vh; overflow-y: auto; padding: 3px; }
+.ships .mode b { font-size: 1.05rem; }
 .toast-stack { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: .45rem; z-index: 30; max-width: calc(100% - 2rem); pointer-events: none; }
 .toast { background: var(--ink); color: var(--paper-2); padding: .55rem 1rem; border-radius: 12px; font-weight: 600; box-shadow: 3px 3px 0 var(--sun); max-width: 100%; }
 .toast.ms { background: var(--sun); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); border: 2px solid var(--ink); }
@@ -351,9 +353,9 @@ const round2 = (v) => Math.round(v * 100) / 100;
 // Eigen bedragen van Kosmokoers (prijzen van goederen en schepen, reclame) staan al op die schaal en blijven gelijk.
 const KUBAR = 0.6;
 const kub = (k) => Math.round(k * KUBAR);
-// Loon per bemanningslid per week. Het beginloon staat niet in de documentatie van het origineel. De planeet Loro
-// verlaagt het loon alleen boven 1.000 kubar, dus we nemen 1.000 kubar (een schatting).
-const WAGE = kub(1000);
+// Loon per bemanningslid per week. Het beginloon staat niet in de documentatie van het origineel: we nemen 500 kubar
+// (een schatting). De bemanning is die van het origineel (de Kruimel heeft er 4), dus de Kruimel kost € 1.200 loon per week.
+const WAGE = kub(500);
 const FUEL_BASE = 5.5;       // Kadet: euro per liter, ongeveer het gemiddelde van Kapitein
 // Kapitein: de prijs wordt elke week per planeet geloot tussen het bereik en 10 × het bereik (OPERATIONS).
 // Hoe groot het bereik bij de start is, staat niet in de docs. We nemen 5 kubar per eenheid brandstof (een schatting).
@@ -458,6 +460,8 @@ function applyMode(mode) {
   SUPPLY0 = ALL_SUPPLY0.map((row) => idx.map((i) => row[i]));
 }
 
+// Kadet: vier scheepsklassen, elk ongeveer dubbel zo groot. Je koopt de volgende klasse op de werf van Grindel.
+// De concurrenten in Kadet kopen ook deze klassen. Kapitein groeit in kleine stappen zoals het origineel (zie SHIP_TYPES).
 const SHIPS = [
   // tons: de tonnage van het schip. In het origineel start elk schip op 400 ton; een uitbreiding geeft +200 ton.
   { name: 'Kruimel', cargo: 40, seats: 6, tank: 120, speed: 6, fuelRate: 1.0, crew: 2, price: 6000, tons: 400 },
@@ -465,6 +469,57 @@ const SHIPS = [
   { name: 'Nevel', cargo: 180, seats: 28, tank: 340, speed: 8, fuelRate: 2.8, crew: 7, price: 65000, tons: 800 },
   { name: 'Titaan', cargo: 350, seats: 50, tank: 560, speed: 9, fuelRate: 4.5, crew: 12, price: 150000, tons: 1000 },
 ];
+
+// Twaalf scheepstypes zoals in het origineel (SHIPS_AND_AUCTIONS). Je kiest er één bij de start. Ze wegen allemaal 400 ton,
+// maar verschillen in motor, tank, laadruim, plaatsen en bemanning.
+// o: het startschip in het origineel: [motor, brandstof (eenheden), laadruim (ton), passagiers, bemanning].
+// up: wat één uitbreiding van +200 ton geeft: [motor, brandstof, laadruim, passagiers, bemanning, verzekeringsbereik].
+// Omrekening naar Kosmokoers: 100 ton = 40 kratten, 1 eenheid brandstof = 3 liter, 8 passagiers = 6 plaatsen, motor 5 = snelheid 6.
+// De bemanning is die van het origineel (het loon per persoon is een schatting, zie WAGE).
+// Kapitein: elke uitbreiding op Grindel geeft +200 ton en de stappen van je type, zoals een veiling in het origineel.
+// Kadet: het type schaalt de vier klassen van SHIPS (bewust anders, eenvoudiger: "koop een groter schip").
+const SHIP_TYPES = [
+  { name: 'Pijl', about: 'Heel snel, maar een kleine tank. Je tankt vaak.', o: [7, 20, 100, 8, 4], up: [1, 5, 50, 4, 2, 6] },
+  { name: 'Werkpaard', about: 'Een groot laadruim. Je betaalt wat meer loon.', o: [5, 40, 120, 8, 5], up: [0, 10, 60, 3, 2, 8] },
+  { name: 'Kameel', about: 'Een heel grote tank, maar een klein laadruim.', o: [5, 65, 80, 8, 3], up: [0, 30, 40, 3, 1, 2] },
+  { name: 'Schildpad', about: 'Traag, maar met veel laadruim en veel plaatsen.', o: [2, 50, 130, 11, 6], up: [0, 10, 65, 5, 3, 8] },
+  { name: 'Spaarpot', about: 'Een kleine bemanning, dus weinig loon. Minder plaatsen.', o: [5, 40, 100, 6, 3], up: [0, 15, 50, 2, 1, 6] },
+  { name: 'Kruimel', about: 'Gemiddeld in alles. Een goede keuze om te starten.', o: [5, 40, 100, 8, 4], up: [0, 15, 50, 4, 2, 6] },
+  { name: 'Libel', about: 'Snel en licht, met een kleine tank en een klein laadruim.', o: [7, 30, 80, 7, 4], up: [1, 10, 40, 3, 2, 6] },
+  { name: 'Valk', about: 'Vrij snel, met een groot laadruim. Weinig plaatsen.', o: [6, 40, 110, 5, 4], up: [0, 15, 55, 3, 2, 6] },
+  { name: 'Pendel', about: 'Veel plaatsen voor passagiers, maar wat traag.', o: [4, 40, 90, 10, 3], up: [0, 15, 45, 5, 2, 4] },
+  { name: 'Vrachtezel', about: 'Het grootste laadruim, maar maar één plaats. Traag.', o: [3, 35, 150, 1, 2], up: [0, 10, 75, 1, 1, 10] },
+  { name: 'Lijnbus', about: 'Heel veel plaatsen, maar een klein laadruim en een grote bemanning.', o: [6, 30, 75, 16, 12], up: [0, 10, 40, 8, 6, 2] },
+  { name: 'Duizendpoot', about: 'Snel en een groot laadruim, maar een grotere bemanning.', o: [6, 40, 110, 8, 6], up: [0, 15, 55, 4, 3, 6] },
+];
+const STD_TYPE = 5; // de Kruimel: gemiddeld in alles, zoals de testspelers en de concurrenten
+// Kapitein: het schip van type t na n uitbreidingen. Het verbruik groeit met de tonnage: (1 + ton/400)/2 per 10 mln km
+// (een schatting: in het origineel hangt één van de twee worpen voor het verbruik af van de tonnage, OPERATIONS).
+function shipStats(t, n) {
+  const T = SHIP_TYPES[t], [e, f, c, p, cr] = T.o, u = T.up, tons = 400 + 200 * n;
+  return {
+    name: T.name, type: t, n, tons, price: 0, ins: u[5],
+    cargo: Math.round(0.4 * (c + n * u[2])), seats: Math.round(0.75 * (p + n * u[3])), tank: 3 * (f + n * u[1]),
+    speed: 1 + e + n * u[0], crew: cr + n * u[4], fuelRate: (1 + tons / 400) / 2,
+  };
+}
+// Kadet: de klasse uit SHIPS, geschaald met het type (de Kruimel van het origineel = 1). De bemanning in SHIPS telt
+// voor twee (met het loon van WAGE): de Kruimel heeft er dan 4, zoals in het origineel.
+function kadetShip(t, cls) {
+  const T = SHIP_TYPES[t], [e, f, c, p, cr] = T.o, b = SHIPS[cls];
+  return {
+    ...b, model: T.name, type: t, n: cls, ins: 6,
+    cargo: Math.round(b.cargo * c / 100), seats: Math.max(1, Math.round(b.seats * p / 8)), tank: Math.round(b.tank * f / 40),
+    speed: b.speed + e - 5, crew: Math.max(1, Math.round(b.crew * cr / 2)),
+  };
+}
+// Het schip van een concurrent. Kapitein, zoals in het origineel (OPPONENTS): 400 ton + 200 per uitbreiding, en een laadruim
+// van ton/4 (100 ton = 40 kratten). Kadet: de klassen van SHIPS.
+function aiShip(ai) {
+  if (kadet()) return SHIPS[ai.ship];
+  const tons = 400 + 200 * ai.ship;
+  return { name: nf.format(tons) + ' ton', tons, cargo: Math.round(tons / 10), speed: SHIPS[0].speed };
+}
 
 // engine: snelheid ten opzichte van een gewoon schip. Zoals in het origineel (motor 5, 5, 5, 4, 5, 6).
 const COMPANIES = [
@@ -475,7 +530,7 @@ const COMPANIES = [
   { name: 'Sterrenkar', color: '#ff7aa8', engine: 0 },
   { name: 'Komeetkoeriers', color: '#b9ab9f', engine: 1 },
 ];
-const aiSpeed = (ai) => SHIPS[ai.ship].speed + (ai.engine ?? COMPANIES[ai.i].engine);
+const aiSpeed = (ai) => aiShip(ai).speed + (ai.engine ?? COMPANIES[ai.i].engine);
 
 const MILESTONES = {
   'eerste-winst': 'Je eerste verkoop met winst',
@@ -501,12 +556,17 @@ const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
 
 const dist = (a, b) => Math.round(Math.hypot(PLANETS[a].x - PLANETS[b].x, PLANETS[a].y - PLANETS[b].y));
-const ship = () => SHIPS[S.ship];
+let shipMemo = { key: '', v: null };
+const ship = () => {
+  const key = S.mode + '|' + (S.model ?? STD_TYPE) + '|' + S.ship;
+  if (shipMemo.key !== key) shipMemo = { key, v: kadet() ? kadetShip(S.model ?? STD_TYPE, S.ship) : shipStats(S.model ?? STD_TYPE, S.ship) };
+  return shipMemo.v;
+};
 const speed = () => ship().speed + S.engine;
 const wage = () => ship().crew * (WAGE + (S.wageAdd || 0));
 const cargoUsed = () => Object.values(S.cargo).reduce((a, c) => a + c.qty, 0);
 const cargoValue = () => Object.values(S.cargo).reduce((a, c) => a + c.qty * c.avg, 0);
-const shipValue = () => Math.round(ship().price * 0.7);
+const shipValue = () => (kadet() ? Math.round(SHIPS[S.ship].price * 0.7) : 0); // Kapitein: je schip telt niet mee en je ruilt het niet in
 const stockValue = () => S.shares.reduce((a, n, i) => a + n * S.stocks[i].price, 0);
 // Kapitein, zoals in het origineel (TURNS): geld + spaargeld + aandelen − lening − Flitskrediet.
 // Schip en lading tellen niet mee. Kadet telt ze wel mee (en trekt loon af dat je nog moet betalen): zo zien kinderen wat ze bezitten.
@@ -606,7 +666,7 @@ function quote(p, g, q, dir, start) {
 
 // Verzekering zoals in het origineel (OPERATIONS): elke week een nieuwe premie, een veelvoud van het bereik.
 // Je lading speelt geen rol. Hoe groot het bereik bij de start is, staat niet in de docs: we nemen 15 kubar (een schatting).
-// In het origineel groeit het per uitbreiding met 2 tot 10, afhankelijk van het schip; hier +6 per klasse.
+// Zoals in het origineel groeit het per uitbreiding met 2 tot 10, afhankelijk van je scheepstype (Kadet: +6 per klasse).
 // Een verzekering is geen schild tegen elk verlies (OPERATIONS). Ze voorkomt schade en ladingverlies onderweg,
 // maar een staking, een controle, de sleepboot of een hogere rente betaal je ook als je verzekerd bent.
 // Nieuw: op Kaskado is de premie 30% lager.
@@ -614,7 +674,7 @@ function quote(p, g, q, dir, start) {
 // Gemiddeld is dat ongeveer de verwachte schade per reis. In het origineel is de premie gemiddeld 4 tot 9 keer
 // de verwachte schade: wie altijd verzekert (en het spel waarschuwt als je dat niet doet), verloor bijna altijd
 // (npm run bench: Kadet 5 tot 20%, Kapitein 0 tot 40%).
-const insRange = () => 15 + 6 * S.ship + (S.insAdd || 0); // in kubar
+const insRange = () => 15 + ship().ins * S.ship + (S.insAdd || 0); // in kubar
 const INS_SPREAD = [10, 200];
 function premium() {
   return Math.max(1, Math.round((S.insBase ?? 50) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
@@ -658,14 +718,14 @@ function aiNetWorth(ai) {
 }
 
 // ---------- nieuw spel ----------
-function newGame(weeks, level, seed, mode = 'kapitein') {
+function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
   applyMode(mode);
   const o = ORIG[level] || ORIG.normaal;
   S = {
     v: 1, rng: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
-    week: 1, weeks, level, mode,
+    week: 1, weeks, level, mode, model,
     planet: 0, cash: mode === 'kadet' ? START_CASH : kub(o.cash), savings: 0, loan: 0, loanRate: LOAN_RATE, loanMax: CREDIT_BASE, ship: 0, engine: 0,
-    fuel: SHIPS[0].tank, cargo: {}, bought: {}, wageDue: 0, insured: false,
+    fuel: 0, cargo: {}, bought: {}, wageDue: 0, insured: false,
     adsPax: 0, adsGoods: 0, ticket: kub(450),
     shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), stockWeek: 0,
     // Beurs zoals in het origineel (ECONOMY): 1.700 − 100 × planeet kubar, trend 50.
@@ -676,6 +736,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
     q: { asked: 0, right: 0, again: [], seen: {}, count: {}, rightBy: {}, missed: [] },
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
   };
+  S.fuel = ship().tank; // zoals in het origineel: een volle tank na de keuze van je schip
   S.wageDue = wage();
   // Zoals in het origineel starten de concurrenten in Kapitein met een schuld (net als jij met Flitskrediet).
   // Kadet: iedereen start met hetzelfde startgeld.
@@ -814,7 +875,7 @@ const catchWeek = () => Math.min(15, Math.ceil(S.weeks / 2));
 const AI_LINE = 0.8;
 const aiLine = (H) => H - (1 - AI_LINE) * Math.abs(H);
 // Basis voor vaste bedragen: rate × tonnage / 4 kubar (origineel). Kruimel op normaal: € 2.100.
-const aiBase = (ai) => kub(Math.floor(orig().rate * SHIPS[ai.ship].tons / 4));
+const aiBase = (ai) => kub(Math.floor(orig().rate * aiShip(ai).tons / 4));
 // Wie voorstaat, betaalt een deel van de prijs (origineel per bedrijf: 70, 70, 90, 90, 65 of 60 tot 100%).
 const AI_DISCOUNT = [70, 70, 90, 90, 65, 60];
 // Vaste verkoopopbrengst voor wie achterstaat: basis × een worp. N = nettowaarde concurrent, H = jouw nettowaarde.
@@ -894,7 +955,7 @@ function aiLevel(ai) {
 }
 // Motor en schip zoals in het origineel (OPPONENTS). Pixelon speelt Pyke (kans 3/4), Grindel speelt Xeen (kans 1/6).
 // Een motor kost 5.000 tot 25.000 kubar. Vanaf week 5 (als er geen motor gekocht is) soms een groter schip voor 25.000 tot 75.000 kubar:
-// alleen als jouw schip groter is. Een groter schip is hier de volgende klasse (+200 ton, net als in het origineel).
+// +200 ton, alleen als jouw schip groter is. (Kadet heeft geen motor of inhaalregels: zie aiTrade.)
 // Kans 1 op D. [D per bedrijf] of [D als het verschil groter is dan 'ton', ton, anders D]. Concurrenten hoeven het geld niet te hebben.
 const AI_SHIP_D = {
   makkelijk: [9, 9, 9, 10, [5, 400, 8], [2, 200, 5]],
@@ -908,8 +969,8 @@ function aiUpgrade(ai) {
     const cost = kub(rint(5000, 25000));
     if (rand() < chance) { ai.engine = (ai.engine ?? COMPANIES[ai.i].engine) + 1; ai.cash -= cost; return; }
   }
-  if (S.week <= 4 || ai.ship >= SHIPS.length - 1) return;
-  const mine = SHIPS[ai.ship].tons, theirs = ship().tons;
+  if (S.week <= 4) return;
+  const mine = aiShip(ai).tons, theirs = ship().tons;
   if (mine >= theirs) return; // in het origineel: kans 1 op 10.000
   const t = (AI_SHIP_D[S.level] || AI_SHIP_D.normaal)[ai.i];
   const D = typeof t === 'number' ? t : mine + t[1] < theirs ? t[0] : t[2];
@@ -930,7 +991,7 @@ function aiNews(report) {
   if (kadet() || S.week <= 4) return;
   const ai = S.ais[rint(0, S.ais.length - 1)];
   const story = rint(1, 108);
-  const tons = SHIPS[ai.ship].tons;
+  const tons = aiShip(ai).tons;
   let kind;
   if (story === 10 || story === 18) { kind = 'motor'; ai.engine = (ai.engine ?? COMPANIES[ai.i].engine) + 1; }
   else if (story % 2) { kind = 'goed'; ai.cash += kub(2 * rint(25, 75) * tons); }
@@ -976,7 +1037,7 @@ function aiTrade(ai, report) {
     ai.cash -= SHIPS[ai.ship + 1].price - Math.round(SHIPS[ai.ship].price * 0.7);
     ai.ship++;
   }
-  const cap = SHIPS[ai.ship].cargo;
+  const cap = aiShip(ai).cargo;
   let best = -1, bestM = 0;
   for (let g = 0; g < GOODS.length; g++) {
     if (g === soldGood) continue;
@@ -1219,7 +1280,9 @@ function buyFacility() {
   save(); render();
 }
 
+// Kadet: de volgende klasse, je oude schip gaat in ruil.
 function buyShip(level) {
+  if (!kadet()) return buyExpansion();
   if (PLANETS[S.planet].special !== 'werf' || level <= S.ship) return;
   if (!yardOpen()) return toast('De scheepswerf verkoopt grotere schepen vanaf week ' + SHIP_WEEK + '.');
   const cost = SHIPS[level].price - shipValue();
@@ -1228,6 +1291,27 @@ function buyShip(level) {
   S.fuel = Math.min(S.fuel, ship().tank);
   milestone('groter-schip');
   toast('Je kocht de ' + ship().name + '. Je oude schip ging in ruil.');
+  save(); render();
+}
+// Kapitein: de werf van Grindel breidt je schip uit met +200 ton en de stappen van je type, zoals een veiling of
+// goed nieuws 2 in het origineel. Bewust anders: geen veiling, maar een prijs per bezoek van 25.000 tot 75.000 kubar
+// (wat een concurrent betaalt, OPPONENTS). Eén uitbreiding per bezoek.
+function rollYardDeal() {
+  S.yardDeal = !kadet() && PLANETS[S.planet].special === 'werf' ? { price: kub(rint(25000, 75000)), bought: false } : null;
+}
+// Wat een uitbreiding je geeft (het verschil met je schip nu).
+function expansionGain() {
+  const a = ship(), b = shipStats(a.type, a.n + 1);
+  return { b, cargo: b.cargo - a.cargo, seats: b.seats - a.seats, tank: b.tank - a.tank, speed: b.speed - a.speed, crew: b.crew - a.crew };
+}
+function buyExpansion() {
+  const deal = S.yardDeal;
+  if (kadet() || PLANETS[S.planet].special !== 'werf' || !deal || deal.bought) return;
+  if (!yardOpen()) return toast('De scheepswerf breidt schepen uit vanaf week ' + SHIP_WEEK + '.');
+  if (deal.price > S.cash) return toast('Je hebt niet genoeg geld. Je kunt een lening nemen bij de bank.');
+  S.cash -= deal.price; S.ship++; deal.bought = true;
+  milestone('groter-schip');
+  toast('Je schip weegt nu ' + nf.format(ship().tons) + ' ton. Het vervoert ' + ship().cargo + ' kratten en ' + ship().seats + ' passagiers.');
   save(); render();
 }
 
@@ -1455,6 +1539,7 @@ function endWeek(dest, report, myTime) {
   S.planet = dest;
   rollFuelDeal();
   rollMotorDeal();
+  rollYardDeal();
   computeAvail(adsMult);
 
   // Concurrenten komen aan. Wie sneller op jouw planeet is, handelt voor jou.
@@ -2418,6 +2503,13 @@ function ticketSummaryHTML() {
 
 function shipyardBox() {
   const open = yardOpen();
+  if (!kadet()) {
+    const deal = S.yardDeal, g = expansionGain();
+    const plus = [g.cargo && '+' + g.cargo + ' kratten', g.seats && '+' + g.seats + (g.seats === 1 ? ' plaats' : ' plaatsen'), g.tank && '+' + g.tank + ' l tank',
+      g.speed && '+' + g.speed + ' snelheid', g.crew && '+' + g.crew + ' bemanning (' + fmt(g.crew * (WAGE + (S.wageAdd || 0))) + ' meer loon per week)'].filter(Boolean).join(' · ');
+    return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">De werf maakt je ${ship().name} 200 ton groter: ${plus}. Een groter schip verbruikt ook meer brandstof (${nf.format(g.b.fuelRate)} l per 10 mln km) en de verzekering wordt duurder. De prijs verschilt per bezoek.</p>
+      ${!open ? `<p class="small"><b>Nog niet.</b> De werf breidt schepen uit vanaf week ${SHIP_WEEK}.</p>` : !deal ? '' : deal.bought ? '<p class="small muted">Je schip is bij dit bezoek al uitgebreid. Kom later terug voor nog een uitbreiding.</p>' : `<button class="btn" data-act="expand">Breid uit tot ${nf.format(g.b.tons)} ton (${fmt(deal.price)})</button>`}</div>`;
+  }
   return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">${open ? `Je oude schip gaat in ruil voor ${fmt(shipValue())}. ` : ''}Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
       ${open ? '' : `<p class="small"><b>Nog niet.</b> De werf verkoopt grotere schepen vanaf week ${SHIP_WEEK}.</p>`}
       <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => i <= S.ship ? '' : `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
@@ -2437,17 +2529,18 @@ function viewShip() {
       ${!deal || !deal.open ? '<p class="small muted">De werkplaats heeft deze week geen motor. Misschien bij je volgende bezoek.</p>' : deal.bought ? '<p class="small muted">Je kocht al een motor bij dit bezoek. Kom later terug voor nog een.</p>' : `<button class="btn" data-act="engine">Snellere motor: +1 snelheid (${fmt(deal.price)})</button>`}
       <p class="small muted" style="margin:.4rem 0 0">Je motorupgrade gaat mee naar een groter schip, maar telt niet mee in de inruilwaarde of je nettowaarde.</p></div>`;
   } else {
-    special = `<div class="box small muted">Een groter schip koop je op <b>Grindel</b>. Een snellere motor koop je op <b>Pixelon</b>.</div>`;
+    special = `<div class="box small muted">${kadet() ? 'Een groter schip koop je' : 'Je schip uitbreiden doe je'} op <b>Grindel</b>. Een snellere motor koop je op <b>Pixelon</b>.</div>`;
   }
   return `${tip('Je bemanning wil elke week loon. Een groter schip vervoert meer goederen en passagiers.')}
   <div class="split">
     <div class="box">
-      <h2>${sh.name}</h2>
-      <svg viewBox="-12 -5 24 10" style="width:100%;max-height:5.5rem;border-radius:8px;display:block;margin-bottom:.5rem" aria-hidden="true"><rect x="-12" y="-5" width="24" height="10" fill="#1d1b32"/>${starsSVG(24, 10, 18).replace(/cx="([\d.]+)" cy="([\d.]+)"/g, (m, x, y) => `cx="${(x - 12).toFixed(1)}" cy="${(y - 5).toFixed(1)}"`)}${shipShape(0, 0, '#ffc642', -8, 2.6 + S.ship * .4)}</svg>
+      <h2>${kadet() ? sh.name + ' <span class="small muted">(' + sh.model + ')</span>' : sh.name + ' <span class="small muted">(' + nf.format(sh.tons) + ' ton)</span>'}</h2>
+      <p class="small muted" style="margin:.1rem 0 .4rem">${SHIP_TYPES[sh.type].about}</p>
+      <svg viewBox="-12 -5 24 10" style="width:100%;max-height:5.5rem;border-radius:8px;display:block;margin-bottom:.5rem" aria-hidden="true"><rect x="-12" y="-5" width="24" height="10" fill="#1d1b32"/>${starsSVG(24, 10, 18).replace(/cx="([\d.]+)" cy="([\d.]+)"/g, (m, x, y) => `cx="${(x - 12).toFixed(1)}" cy="${(y - 5).toFixed(1)}"`)}${shipShape(0, 0, '#ffc642', -8, 2.6 + Math.min(S.ship, 5) * .4)}</svg>
       <dl class="kv">
         <dt>Laadruim</dt><dd>${cargoUsed()} / ${sh.cargo} kratten</dd>
         <dt>Passagiers</dt><dd>${sh.seats} plaatsen</dd>
-        <dt>Bemanning</dt><dd>${sh.crew} × ${fmt(WAGE)} = ${fmt(wage())} per week</dd>
+        <dt>Bemanning</dt><dd>${sh.crew} × ${fmt(WAGE + (S.wageAdd || 0))} = ${fmt(wage())} per week</dd>
         <dt>Brandstoftank</dt><dd>${S.fuel} / ${sh.tank} l</dd>
         <dt>Verbruik</dt><dd>${nf.format(sh.fuelRate)} l per 10 mln km</dd>
         <dt>Snelheid</dt><dd>${speed()}${S.engine ? ' (motor +' + S.engine + ')' : ''}</dd>
@@ -2625,12 +2718,12 @@ function viewNews() {
 }
 
 function viewStanding() {
-  const list = [{ name: 'Jouw bedrijf', color: '#1c1a2e', nw: netWorth(), ship: S.ship, me: true }]
-    .concat(S.ais.map((a) => ({ name: COMPANIES[a.i].name, color: COMPANIES[a.i].color, nw: aiNetWorth(a), ship: a.ship })))
+  const list = [{ name: 'Jouw bedrijf', color: '#1c1a2e', nw: netWorth(), ship: kadet() ? ship().name : ship().name + ', ' + nf.format(ship().tons) + ' ton', me: true }]
+    .concat(S.ais.map((a) => ({ name: COMPANIES[a.i].name, color: COMPANIES[a.i].color, nw: aiNetWorth(a), ship: aiShip(a).name })))
     .sort((a, b) => b.nw - a.nw);
   const max = Math.max(...list.map((l) => l.nw), 1);
   const rows = list.map((l, i) => `<tr ${l.me ? 'class="sel"' : ''}><td class="num">${i + 1}</td><td><b>${l.name}</b></td><td class="num">${fmt(l.nw)}</td>
-    <td style="width:32%"><div class="bar" style="width:${clamp(l.nw / max, 0.02, 1) * 100}%;background:${l.color}"></div></td><td class="small muted">${SHIPS[l.ship].name}</td></tr>`).join('');
+    <td style="width:32%"><div class="bar" style="width:${clamp(l.nw / max, 0.02, 1) * 100}%;background:${l.color}"></div></td><td class="small muted">${l.ship}</td></tr>`).join('');
   const done = (S.free ? S.week : Math.min(S.week, S.weeks + 1)) - 1;
   return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min wat je moet terugbetalen (lening, loon).' : 'Nettowaarde = geld + spaargeld + aandelen − lening − schuld bij Flitskrediet. Je schip en je lading tellen niet mee: verkoop je lading op tijd.')}
   ${S.free ? `<div class="box"><h3>Vrij spel</h3><p class="small">Zoals in het origineel: wie als eerste meer dan <b>${fmt(kub(S.free.target))}</b> nettowaarde heeft en minstens zo rijk is als elke concurrent, wint.${S.free.winners.length ? ' Al gehaald: ' + S.free.winners.map((w) => fmt(w.goal) + ' door ' + (w.who === -1 ? 'jou' : COMPANIES[w.who].name) + ' (week ' + w.week + ')').join(', ') + '.' : ''} Je uitslag na ${S.weeks} weken blijft zoals hij was.</p></div>` : ''}
@@ -2727,6 +2820,7 @@ document.addEventListener('click', (ev) => {
   if (d.shares) { if (d.shares === 'buy') buyShares(ui.buyShares); else sellShares(ui.buyShares); return; }
   if (d.shareset) { ui.buyShares = Math.max(1, +d.shareset); render(); return; }
   if (d.ship) { buyShip(+d.ship); return; }
+  if (d.act === 'expand') return buyExpansion();
   if (d.act === 'pay') return payCrew();
   if (d.act === 'tax') return payTax();
   if (d.act === 'fill') return buyFuel(9999);
@@ -2965,8 +3059,37 @@ function showIntro(saved) {
       closeDialog(); render();
       if (S.over) showEnd(); else if (S.pendingQuestion) showQuestion();
     }
-    if (b.dataset.start === 'new') {
-      newGame(choice.weeks, choice.level, undefined, choice.mode);
+    if (b.dataset.start === 'new') showShipChoice(choice, saved);
+  };
+}
+
+// Kies je schip, zoals in het origineel: twaalf types van 400 ton die elk iets anders goed kunnen (zie SHIP_TYPES).
+function showShipChoice(choice, saved) {
+  const kad = choice.mode === 'kadet';
+  let pick = STD_TYPE;
+  const stats = (t) => (kad ? kadetShip(t, 0) : shipStats(t, 0));
+  const card = (t) => {
+    const x = stats(t);
+    const line = kad ? `${x.cargo} kratten · ${x.seats} ${x.seats === 1 ? 'plaats' : 'plaatsen'} · loon ${fmt(x.crew * WAGE)} per week`
+      : `${x.cargo} kratten · ${x.seats} ${x.seats === 1 ? 'plaats' : 'plaatsen'} · tank ${x.tank} l · snelheid ${x.speed} · loon ${fmt(x.crew * WAGE)} per week`;
+    return `<button class="mode" data-type="${t}" aria-pressed="${t === pick}"><b>${SHIP_TYPES[t].name}</b><span>${SHIP_TYPES[t].about}</span><span class="small">${line}</span></button>`;
+  };
+  openDialog(`<h2 id="dlg-title" style="margin:0">Kies je schip</h2>
+    <p style="margin:0">${kad ? 'Elk schip kan iets anders goed. Meer kratten = meer goederen per reis. Meer plaatsen = meer passagiers. Een grotere bemanning kost meer loon.'
+      : 'Alle schepen wegen 400 ton, maar elk schip kan iets anders goed. Meer kratten = meer goederen per reis. Meer plaatsen = meer passagiers. Een snel schip is vaker als eerste op een planeet. Een grote tank brengt je verder. Een grotere bemanning kost meer loon. Op Grindel kun je je schip later uitbreiden: elk type groeit op zijn eigen manier.'}</p>
+    <div class="modes ships" role="group" aria-label="Kies je schip">${SHIP_TYPES.map((_, t) => card(t)).join('')}</div>
+    <div class="actions"><button class="btn plain" data-start="back">Terug</button><button class="btn big mint" data-start="go" data-autofocus>Start met de <span id="ship-lbl">${SHIP_TYPES[pick].name}</span></button></div>`, true);
+  $('#overlay').onclick = (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.type !== undefined) {
+      pick = +b.dataset.type;
+      b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      $('#ship-lbl').textContent = SHIP_TYPES[pick].name;
+    }
+    if (b.dataset.start === 'back') showIntro(saved);
+    if (b.dataset.start === 'go') {
+      newGame(choice.weeks, choice.level, undefined, choice.mode, pick);
       S.q.missed = missedFromStore.slice();
       closeDialog(); render(); save();
       if (sw) { try { sw.progress(0, S.weeks); } catch (e) { console.warn(e); } }
@@ -3182,7 +3305,14 @@ function benchTurn(bot, F) {
   } else {
     const yard = PLANETS.findIndex((p) => p.special === 'werf');
     const room = () => creditLimit() - S.loan;
-    const nextShip = () => ((bot === 'invest' || investor) && yardOpen() && S.ship < SHIPS.length - 1 && (S.free || S.weeks - S.week >= 10) ? SHIPS[S.ship + 1].price - shipValue() : null);
+    // Wat de volgende stap kost. Kadet: de volgende klasse min de inruil. Kapitein: de uitbreiding van dit bezoek,
+    // of elders de hoogste prijs (75.000 kubar) om te beslissen of hij naar de werf vliegt.
+    const nextShip = () => {
+      if (!(bot === 'invest' || investor) || !yardOpen() || !(S.free || S.weeks - S.week >= 10)) return null;
+      if (kadet()) return S.ship < SHIPS.length - 1 ? SHIPS[S.ship + 1].price - shipValue() : null;
+      if (S.planet === yard) return S.yardDeal && !S.yardDeal.bought ? S.yardDeal.price : null;
+      return kub(75000);
+    };
     const spare = () => S.cash - 3 * wage() - 2000;
     let cost = nextShip();
     if (cost !== null && S.planet === yard && cost <= spare()) me('schip', () => buyShip(S.ship + 1));
@@ -3470,6 +3600,7 @@ function measureMechanics() {
   m('price table of all planets before departure', document.querySelectorAll('#view table.supply tbody tr:not(.fuelrow)').length === GOODS.length, 'prijstabel bij Reizen');
   ui.showSupply = false; ui.tab = 'markt';
   const wasSw = sw; showIntro(null); const startBtn = $('#overlay [data-start="new"]'); if (startBtn) startBtn.click();
+  const goBtn = $('#overlay [data-start="go"]'); if (goBtn) goBtn.click();
   m('game length default', S.weeks, 'weken bij Start je bedrijf zonder instellingen');
   closeDialog(); void wasSw;
   return out;
@@ -3530,7 +3661,7 @@ function origTest(errors) {
     const meanTop = ALL_GOODS.reduce((a, g) => a + g.base * PRICE_TOP, 0) / ALL_GOODS.length;
     c.moneyScale = Math.abs(KUBAR - meanTop * SHIPS[0].cargo / (380 * 100)) < 0.03 && kub(10000) === 6000
       && CREDIT_BASE === 60000 && SAVE_MAX === 60000 && FLITS_LIMIT === 120000 && START_CASH === 30000 && UNION_RAISE === 300
-      && MIN_TICKET === 60 && WAGE === 600;
+      && MIN_TICKET === 60 && WAGE === 300;
     // Beurs (ECONOMY): start op 1.700 − 100 × planeet kubar (€ 1.020 tot € 660) met trend 50.
     newGame(10, 'normaal', 14);
     c.stockStart = S.stocks.every((st, i) => st.price === kub(1700 - 100 * i) && st.trend === 50);
@@ -3931,6 +4062,8 @@ async function kadetTest(errors) {
     if (kb) kb.click();
     const sb = $('#overlay [data-start="new"]');
     if (sb) sb.click();
+    const gb = $('#overlay [data-start="go"]');
+    if (gb) gb.click();
     closeDialog();
     c.intro = !!kb && S.mode === 'kadet' && S.weeks === 10 && S.level === 'makkelijk' && GOODS.length === 6;
     // Verder spelen met een bewaard Kadet-spel blijft Kadet.
@@ -3949,6 +4082,8 @@ async function kadetTest(errors) {
     if (askNew) askNew.click();
     const yes = $('#overlay [data-start="new"]');
     if (yes) yes.click();
+    const go = $('#overlay [data-start="go"]');
+    if (go) go.click();
     closeDialog();
     const newKadet = S.mode === 'kadet' && S.weeks === 10;
     showIntro(null);
@@ -4005,6 +4140,50 @@ async function kadetTest(errors) {
 
 // Spanning (Kapitein): een concurrent onder de lijn (80% van jouw nettowaarde) krijgt de hulp van het origineel.
 // Wie op of boven de lijn staat, krijgt geen hulp en bij plus of min alleen tegenvallers, ook als jouw nettowaarde nog onder nul is.
+// Scheepstypes: twaalf startschepen zoals in het origineel, en uitbreidingen in kleine stappen (Kapitein).
+function shipTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  try {
+    const k = shipStats(STD_TYPE, 0);
+    c.kruimel = SHIP_TYPES.length === 12 && k.cargo === 40 && k.seats === 6 && k.tank === 120 && k.speed === 6 && k.crew === 4 && wage() >= 0 && k.fuelRate === 1 && k.tons === 400;
+    const pijl = shipStats(0, 0), ezel = shipStats(9, 0), bus = shipStats(10, 0), pad = shipStats(3, 0);
+    c.types = pijl.speed === 8 && pijl.tank === 60 && ezel.cargo === 60 && ezel.seats === 1 && ezel.speed === 4 && bus.seats === 12 && bus.crew === 12 && shipStats(4, 0).crew === 3 && pad.speed === 3 && pad.cargo === 52;
+    // Kies je schip bij de start: de kaart zet het type, met een volle tank.
+    applyMode('kapitein');
+    showIntro(null);
+    const nb = $('#overlay [data-start="new"]'); if (nb) nb.click();
+    const cards = document.querySelectorAll('#overlay [data-type]').length;
+    const card = $('#overlay [data-type="9"]'); if (card) card.click();
+    const go = $('#overlay [data-start="go"]'); if (go) go.click();
+    closeDialog();
+    c.choice = cards === 12 && S.model === 9 && ship().cargo === 60 && S.fuel === ship().tank && S.mode === 'kapitein';
+    // Uitbreiden op Grindel (Kapitein): +200 ton en de stappen van de Vrachtezel. Eén per bezoek, vanaf week 3.
+    const yard = PLANETS.findIndex((pl) => pl.special === 'werf');
+    newGame(20, 'normaal', 501, 'kapitein', 9); S.planet = yard; S.cash = 1e6; S.week = 2; rollYardDeal();
+    buyExpansion();
+    c.yardWeek = S.ship === 0;
+    S.week = 3; const ins0 = insRange(); const price = S.yardDeal.price; const cash0 = S.cash;
+    buyExpansion();
+    c.expand = S.ship === 1 && ship().tons === 600 && ship().cargo === 90 && ship().seats === 2 && ship().speed === 4 && insRange() - ins0 === 10 && cash0 - S.cash === price && price >= kub(25000) && price <= kub(75000);
+    buyExpansion();
+    c.oncePerVisit = S.ship === 1;
+    const pijl1 = shipStats(0, 1);
+    c.engineStep = pijl1.speed === 9 && pijl1.tank === 75 && pijl1.fuelRate === 1.25;
+    // Kadet: het type schaalt de klassen.
+    newGame(10, 'makkelijk', 502, 'kadet', 9); S.planet = yard; S.cash = 1e6; S.week = 3;
+    const k0 = ship().cargo; buyShip(1);
+    c.kadet = k0 === 60 && S.ship === 1 && ship().cargo === 135 && ship().name === 'Komeet' && ship().model === 'Vrachtezel';
+    // Concurrenten (Kapitein): laadruim ton/4, dus 40 kratten voor 400 ton en 60 voor 600 ton.
+    newGame(20, 'normaal', 503);
+    const a = S.ais[0];
+    c.ai = aiShip(a).cargo === 40 && aiShip({ ...a, ship: 1 }).cargo === 60 && aiShip({ ...a, ship: 1 }).tons === 600;
+  } catch (e) { errors.push('schepen: ' + e); }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'schepen', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 function spanningTest(errors) {
   const c = {};
   const errors0 = errors.length;
@@ -4059,9 +4238,9 @@ function phaseTest(errors) {
   toast = () => {}; showArrival = () => {}; beep = () => {};
   try {
     const yard = PLANETS.findIndex((p) => p.special === 'werf');
-    newGame(20, 'normaal', 71); S.planet = yard; S.cash = 1e6;
+    newGame(20, 'normaal', 71); S.planet = yard; S.cash = 1e6; rollYardDeal();
     buyShip(1); buyShares(1);
-    c.lockedEarly = S.ship === 0 && !shipyardBox().includes('data-ship=') && /week 3/.test(shipyardBox());
+    c.lockedEarly = S.ship === 0 && !shipyardBox().includes('data-act="expand"') && /week 3/.test(shipyardBox());
     c.stocksLockedWithDebt = S.shares[yard] === 0 && /Flitskrediet/.test(viewStocks());
     S.week = 2; buyShip(1);
     c.lockedWeek2 = S.ship === 0;
@@ -4204,6 +4383,7 @@ async function selfTest() {
   steps.push(await kadetTest(errors));
   steps.push(phaseTest(errors));
   steps.push(spanningTest(errors));
+  steps.push(shipTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
