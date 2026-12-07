@@ -1121,7 +1121,7 @@ function aiTurn(ai, report) {
 
 // Zoals in het origineel (OPPONENTS): een concurrent verkoopt eerst zijn lading tegen de prijs van de planeet.
 // Dan kiest hij het goed met de grootste marge tot het plafond: de prijs moet onder 90% van het plafond liggen
-// en er moet meer dan laadruim / 16 kratten te koop zijn. Hij koopt laadruim × iQ / 100 kratten (iQ 50, 75 of 100),
+// en er moet meer dan tonnage / 16 ton te koop zijn (tonnage / 40 kratten, een kwart van zijn laadruim). Hij koopt laadruim × iQ / 100 kratten (iQ 50, 75 of 100),
 // ook als zijn geld niet volstaat: zijn geld mag onder nul. Hij vliegt naar de planeet waar dat goed het schaarst is.
 // Concurrenten betalen geen loon, brandstof, belasting of rente, vervoeren geen passagiers en lenen niet.
 // Ze veranderen de prijs niet, alleen wat er te koop is.
@@ -1152,7 +1152,7 @@ function aiTrade(ai, report) {
   for (let g = 0; g < GOODS.length; g++) {
     if (g === soldGood) continue;
     const top = Math.round(priceTop(g)), pr = price(p, g);
-    if (pr < 0.9 * top && top - pr > bestM && S.avail[p][g] > cap / 16) { bestM = top - pr; best = g; }
+    if (pr < 0.9 * top && top - pr > bestM && S.avail[p][g] > aiShip(ai).tons / 40) { bestM = top - pr; best = g; }
   }
   if (best >= 0) {
     const qty = Math.min(S.avail[p][best], Math.floor(cap * orig().iq / 100));
@@ -6242,6 +6242,28 @@ function worldTest(errors) {
   return { step: 'wereld', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Punten uit de blinde audit: de drempel van de concurrenten, V bij een leeg laadruim en de volgorde bij vertrek.
+function auditTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  try {
+    // OPPONENTS: een concurrent koopt alleen een goed waarvan meer dan tonnage/16 ton te koop is (400 ton: 10 kratten).
+    const buys = (n) => {
+      newGame(20, 'normaal', 611); const a = S.ais[0]; a.cargo = null; a.planet = 0; a.cash = 1e6;
+      S.avail = S.avail.map((r) => r.map(() => 0)); S.supply[0][0] = 0.95; S.avail[0][0] = n;
+      aiTrade(a, null); return !!a.cargo;
+    };
+    const b9 = buys(9), b11 = buys(11);
+    c.aiThreshold = !b9 && b11;
+  } catch (e) { errors.push('audit: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'audit', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 function spanningTest(errors) {
   const c = {};
   const errors0 = errors.length;
@@ -6444,6 +6466,7 @@ async function selfTest() {
   steps.push(phaseTest(errors));
   steps.push(spanningTest(errors));
   steps.push(shipTest(errors));
+  steps.push(auditTest(errors));
   steps.push(serviceTest(errors));
   steps.push(visitTest(errors));
   steps.push(storeTest(errors));
