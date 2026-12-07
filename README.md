@@ -19,7 +19,7 @@ Het spel is gemaakt voor [Schoolwijs](https://www.schoolwijs.be). De taal is Ned
 
 Kosmokoers is geïnspireerd op **Gazillionaire Deluxe** (LavaMind, 1996). Het neemt het idee over van een handelsspel tussen planeten, met beurten van één week. De planeten, goederen, teksten, tekeningen en code zijn nieuw. Dit project bevat geen bestanden van het originele spel en is niet verbonden met LavaMind.
 
-Hoe het originele spel precies werkt, staat in de documentatie van [calibancode/gazillionaire](https://github.com/calibancode/gazillionaire/tree/main/docs). Die is gemaakt op basis van de Steam-versie. Begin bij [`docs/GAME_MECHANICS.md`](https://github.com/calibancode/gazillionaire/blob/main/docs/GAME_MECHANICS.md). Waar Kosmokoers bewust anders werkt, staat dat in een opmerking in de code (zoek op `origineel`).
+Hoe het originele spel precies werkt, staat in de documentatie van [calibancode/gazillionaire](https://github.com/calibancode/gazillionaire/tree/main/docs). Die is gemaakt op basis van de Steam-versie. Begin bij [`docs/GAME_MECHANICS.md`](https://github.com/calibancode/gazillionaire/blob/main/docs/GAME_MECHANICS.md). Waar Kosmokoers bewust anders werkt, staat dat in een opmerking in de code (zoek op `origineel`). Een overzicht van alle verschillen staat in [`docs/verschillen-met-origineel.md`](docs/verschillen-met-origineel.md).
 
 ## Bestanden
 
