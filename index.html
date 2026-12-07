@@ -831,10 +831,34 @@ function aiLevel(ai) {
   }
   ai.cash += Math.floor(aiBase(ai) * m);
 }
-// Een beurt van een concurrent: handelen, dan (Kapitein) groei en plus of min.
+// Motor en schip zoals in het origineel (OPPONENTS). Pixelon speelt Pyke (kans 3/4), Grindel speelt Xeen (kans 1/6).
+// Een motor kost € 500 tot € 2.500. Vanaf week 5 (als er geen motor gekocht is) soms een groter schip voor € 2.500 tot € 7.500:
+// alleen als jouw schip groter is. Een groter schip is hier de volgende klasse (+200 ton, net als in het origineel).
+// Kans 1 op D. [D per bedrijf] of [D als het verschil groter is dan 'ton', ton, anders D]. Concurrenten hoeven het geld niet te hebben.
+const AI_SHIP_D = {
+  makkelijk: [9, 9, 9, 10, [5, 400, 8], [2, 200, 5]],
+  normaal: [9, 9, 9, 10, [5, 400, 8], [2, 200, 5]],
+  moeilijk: [9, 9, 9, 10, [5, 200, 7], [3, 200, 5]],
+};
+function aiUpgrade(ai) {
+  const sp = PLANETS[ai.planet].special;
+  const chance = sp === 'motor' ? 3 / 4 : sp === 'werf' ? 1 / 6 : 0;
+  if (chance) {
+    const cost = rint(500, 2500);
+    if (rand() < chance) { ai.engine = (ai.engine ?? COMPANIES[ai.i].engine) + 1; ai.cash -= cost; return; }
+  }
+  if (S.week <= 4 || ai.ship >= SHIPS.length - 1) return;
+  const mine = SHIPS[ai.ship].tons, theirs = ship().tons;
+  if (mine >= theirs) return; // in het origineel: kans 1 op 10.000
+  const t = (AI_SHIP_D[S.level] || AI_SHIP_D.normaal)[ai.i];
+  const D = typeof t === 'number' ? t : mine + t[1] < theirs ? t[0] : t[2];
+  if (rint(1, D) === 1) { ai.ship++; ai.cash -= rint(2500, 7500); }
+}
+// Een beurt van een concurrent: handelen, dan (Kapitein) motor of schip, groei en plus of min.
 function aiTurn(ai, report) {
   aiTrade(ai, report);
   if (kadet()) return;
+  aiUpgrade(ai);
   aiGrowth(ai);
   aiLevel(ai);
 }
@@ -3437,6 +3461,22 @@ function origTest(errors) {
     let after20 = 0;
     for (let k = 0; k < 20; k++) if (lvlRun(22, -5e4, 0, 4200 + k) !== 0) after20++;
     c.aiBalance = growOk && gateOk && multOk && ahead < 0 && behind > 0 && after20 > 10;
+    // Motor en schip (OPPONENTS): op Pixelon (Pyke) koopt een concurrent met kans 3/4 een snellere motor, op Grindel (Xeen)
+    // met kans 1/6, voor € 500 tot € 2.500. Vanaf week 5 koopt hij soms een groter schip (€ 2.500 tot € 7.500),
+    // alleen als jouw schip groter is dan het zijne. Hij hoeft het geld niet te hebben.
+    const upRun = (week, mine, planet, seed) => {
+      newGame(10, 'normaal', seed); S.week = week; S.ship = mine;
+      const u = S.ais[0]; u.planet = planet; u.cash = 0; u.ship = 0; u.engine = 0; aiUpgrade(u); return u;
+    };
+    let engP = 0, engG = 0, engCost = true, ships = 0, shipCost = true, shipsEqual = 0, shipsEarly = 0;
+    for (let k = 0; k < 300; k++) {
+      let u = upRun(6, 0, 2, 5000 + k); if (u.engine === 1) { engP++; if (-u.cash < 500 || -u.cash > 2500) engCost = false; }
+      u = upRun(6, 0, 4, 5300 + k); if (u.engine === 1) engG++;
+      u = upRun(6, 2, 0, 5600 + k); if (u.ship === 1) { ships++; if (-u.cash < 2500 || -u.cash > 7500) shipCost = false; }
+      if (upRun(6, 0, 0, 5900 + k).ship) shipsEqual++;
+      if (upRun(4, 2, 0, 6200 + k).ship) shipsEarly++;
+    }
+    c.aiUpgrade = engCost && engP > 190 && engP < 260 && engG > 25 && engG < 80 && shipCost && ships > 15 && ships < 60 && shipsEqual <= 1 && shipsEarly === 0;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
