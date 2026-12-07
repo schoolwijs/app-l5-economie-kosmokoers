@@ -383,6 +383,8 @@ const STOCK_LOW = kub(250);      // onder 250 kubar zakt een koers met vaste sta
 // Rente 4% per week (82:2b56), limiet 200.000 kubar (82:2b46). Bijlenen kan niet, terugbetalen wel.
 const FLITS_LIMIT = kub(200000);
 const FLITS_RATE = 0.04;
+// Goed nieuws en planeetdiensten kunnen de limiet hoger maken (zoals de Zinn-limiet in het origineel).
+const flitsLimit = () => S.flitsMax ?? FLITS_LIMIT;
 // Faciliteiten die je kunt kopen. Andere schepen betalen een vergoeding als ze landen:
 // 500 tot 5.000 kubar, zoals in het origineel (SHIPS_AND_AUCTIONS).
 const FAC_TYPES = [
@@ -495,11 +497,12 @@ const SHIP_TYPES = [
 const STD_TYPE = 5; // de Kruimel: gemiddeld in alles, zoals de testspelers en de concurrenten
 // Kapitein: het schip van type t na n uitbreidingen. Het verbruik groeit met de tonnage: (1 + ton/400)/2 per 10 mln km
 // (een schatting: in het origineel hangt één van de twee worpen voor het verbruik af van de tonnage, OPERATIONS).
-function shipStats(t, n) {
+// x: kleine extra's zonder extra tonnage (zie upgradeShip), in de eenheden van het origineel: { cargo: ton, pax, fuel }.
+function shipStats(t, n, x = {}) {
   const T = SHIP_TYPES[t], [e, f, c, p, cr] = T.o, u = T.up, tons = 400 + 200 * n;
   return {
     name: T.name, type: t, n, tons, price: 0, ins: u[5],
-    cargo: Math.round(0.4 * (c + n * u[2])), seats: Math.round(0.75 * (p + n * u[3])), tank: 3 * (f + n * u[1]),
+    cargo: Math.round(0.4 * (c + n * u[2] + (x.cargo || 0))), seats: Math.round(0.75 * (p + n * u[3] + (x.pax || 0))), tank: 3 * (f + n * u[1] + (x.fuel || 0)),
     speed: 1 + e + n * u[0], crew: cr + n * u[4], fuelRate: (1 + tons / 400) / 2,
   };
 }
@@ -558,8 +561,9 @@ const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = 
 const dist = (a, b) => Math.round(Math.hypot(PLANETS[a].x - PLANETS[b].x, PLANETS[a].y - PLANETS[b].y));
 let shipMemo = { key: '', v: null };
 const ship = () => {
-  const key = S.mode + '|' + (S.model ?? STD_TYPE) + '|' + S.ship;
-  if (shipMemo.key !== key) shipMemo = { key, v: kadet() ? kadetShip(S.model ?? STD_TYPE, S.ship) : shipStats(S.model ?? STD_TYPE, S.ship) };
+  const x = S.extra || {};
+  const key = S.mode + '|' + (S.model ?? STD_TYPE) + '|' + S.ship + '|' + (x.cargo || 0) + '|' + (x.pax || 0) + '|' + (x.fuel || 0);
+  if (shipMemo.key !== key) shipMemo = { key, v: kadet() ? kadetShip(S.model ?? STD_TYPE, S.ship) : shipStats(S.model ?? STD_TYPE, S.ship, x) };
   return shipMemo.v;
 };
 const speed = () => ship().speed + S.engine;
@@ -575,7 +579,7 @@ const netWorth = () => Math.round(S.cash + S.savings + stockValue() - S.loan - (
 // Kadet: 80% van je nettowaarde, minstens de gewone limiet (eenvoudig, bewust anders).
 const creditLimit = () => (kadet() ? Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8)) : (S.loanMax ?? CREDIT_BASE));
 // Kapitein: met een schuld boven de limiet kun je niet vertrekken (FINANCE). Precies op de limiet mag wel.
-const overLimit = () => !kadet() && (S.loan > creditLimit() || (S.flits || 0) > FLITS_LIMIT);
+const overLimit = () => !kadet() && (S.loan > creditLimit() || (S.flits || 0) > flitsLimit());
 // Fasering (Kapitein): zolang je Flitskrediet niet hebt afgelost, is de beurs dicht. Eerst aflossen, dan beleggen.
 // Bewust anders dan het origineel: daar opent alleen de Tutorial de functies één voor één (de beurs als laatste, GAME_MECHANICS).
 // Eenmaal open, blijft het open. Kadet heeft geen Flitskrediet en geen beurs.
@@ -1301,8 +1305,20 @@ function rollYardDeal() {
 }
 // Wat een uitbreiding je geeft (het verschil met je schip nu).
 function expansionGain() {
-  const a = ship(), b = shipStats(a.type, a.n + 1);
+  const a = ship(), b = shipStats(a.type, a.n + 1, S.extra);
   return { b, cargo: b.cargo - a.cargo, seats: b.seats - a.seats, tank: b.tank - a.tank, speed: b.speed - a.speed, crew: b.crew - a.crew };
+}
+// Een kleine uitbreiding zonder extra tonnage, zoals bij Xeen en goed nieuws 37 in het origineel (PLANET_SPECIALS, EVENTS):
+// kind 0 = motor +1, 1 = laadruim +10 ton (4 kratten), 2 = 1 passagier meer, 3 = tank +5 eenheden (15 liter).
+// Het origineel kiest kind met random % 4. Geeft een korte zin terug voor de speler.
+const UPGRADE_TEXT = ['een snellere motor (+1 snelheid)', '10 ton meer laadruim', 'een extra plaats voor passagiers', 'een grotere brandstoftank (+15 liter)'];
+function upgradeShip(kind) {
+  const x = (S.extra = S.extra || {});
+  if (kind === 0) S.engine++;
+  else if (kind === 1) x.cargo = (x.cargo || 0) + 10;
+  else if (kind === 2) x.pax = (x.pax || 0) + 1;
+  else x.fuel = (x.fuel || 0) + 5;
+  return UPGRADE_TEXT[kind];
 }
 function buyExpansion() {
   const deal = S.yardDeal;
@@ -1525,7 +1541,7 @@ function endWeek(dest, report, myTime) {
   const fi = Math.round((S.flits || 0) * flitsRate());
   if (fi) { S.flits += fi; report.lines.push(['Rente bij Flitskrediet (' + pct(flitsRate()) + ') komt bij je schuld', -fi]); }
   if (checkDebtPaid()) report.lines.push(['Je schuld bij Flitskrediet is afgelost. De beurs is nu open.', null]);
-  if (S.flits > FLITS_LIMIT * 0.85 && S.flits <= FLITS_LIMIT) report.lines.push(['Let op: je schuld bij Flitskrediet is ' + fmt(S.flits) + '. Boven ' + fmt(FLITS_LIMIT) + ' kun je niet meer vertrekken. Betaal snel iets terug.', null]);
+  if (S.flits > flitsLimit() * 0.85 && S.flits <= flitsLimit()) report.lines.push(['Let op: je schuld bij Flitskrediet is ' + fmt(S.flits) + '. Boven ' + fmt(flitsLimit()) + ' kun je niet meer vertrekken. Betaal snel iets terug.', null]);
 
   updateStocks(report);
 
@@ -2298,7 +2314,7 @@ function viewTravel() {
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd (zie "Voor je vertrekt").');
   if (overLimit()) warn.push('Je schuld is hoger dan je limiet. Je kunt pas vertrekken als je genoeg terugbetaalt bij Bank.');
   else if (S.loan > 0 && S.loan + Math.round(S.loan * loanRate()) > creditLimit()) warn.push('Met de rente van volgende week gaat je lening boven je kredietlimiet. Dan kun je volgende week niet vertrekken. Betaal eerst iets terug bij Bank!');
-  if (!overLimit() && (S.flits || 0) > 0 && S.flits + Math.round(S.flits * flitsRate()) > FLITS_LIMIT) warn.push('Met de rente van volgende week gaat je Flitskrediet boven ' + fmt(FLITS_LIMIT) + '. Dan kun je volgende week niet vertrekken. Betaal eerst iets terug bij Bank!');
+  if (!overLimit() && (S.flits || 0) > 0 && S.flits + Math.round(S.flits * flitsRate()) > flitsLimit()) warn.push('Met de rente van volgende week gaat je Flitskrediet boven ' + fmt(flitsLimit()) + '. Dan kun je volgende week niet vertrekken. Betaal eerst iets terug bij Bank!');
   const ex = exportTax();
   let bestCargo = null;
   if (cargoUsed()) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
@@ -2595,7 +2611,7 @@ function viewBank() {
   ${kadet() ? '' : `<div class="split">
     <div class="box">
       <h2>Flitskrediet</h2>
-      <dl class="kv"><dt>Je schuld</dt><dd>${fmt(S.flits || 0)}</dd><dt>Rente</dt><dd>${pct(flitsRate())} per week</dd><dt>Limiet</dt><dd>${fmt(FLITS_LIMIT)}</dd></dl>
+      <dl class="kv"><dt>Je schuld</dt><dd>${fmt(S.flits || 0)}</dd><dt>Rente</dt><dd>${pct(flitsRate())} per week</dd><dt>Limiet</dt><dd>${fmt(flitsLimit())}</dd></dl>
       <p class="small muted" style="margin:.3rem 0 .4rem">Flitskrediet betaalde je eerste schip. Daarom start je met een schuld. Elke week komt er ${pct(flitsRate())} rente bij. Bijlenen kan niet, terugbetalen wel. Is je schuld hoger dan ${fmt(FLITS_LIMIT)}? Dan kun je niet vertrekken. Het bedrag kies je hierboven.</p>
       <div class="row">
         <button class="btn tomato" data-bank="flitsbetaal" ${S.flits > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal terug</button>
@@ -3284,7 +3300,7 @@ function benchTurn(bot, F) {
   me('loon', payCrew);
   me('brandstof', () => buyFuel(9999));
   if (overLimit()) {
-    if (S.flits > FLITS_LIMIT) bank('flitsbetaal', Math.min(S.cash, S.flits - FLITS_LIMIT));
+    if (S.flits > flitsLimit()) bank('flitsbetaal', Math.min(S.cash, S.flits - flitsLimit()));
     if (S.loan > creditLimit()) bank('betaal', Math.min(S.cash, S.loan - creditLimit()));
   }
   let dest = (S.planet + 1) % PLANETS.length;
@@ -4174,6 +4190,13 @@ function shipTest(errors) {
     newGame(10, 'makkelijk', 502, 'kadet', 9); S.planet = yard; S.cash = 1e6; S.week = 3;
     const k0 = ship().cargo; buyShip(1);
     c.kadet = k0 === 60 && S.ship === 1 && ship().cargo === 135 && ship().name === 'Komeet' && ship().model === 'Vrachtezel';
+    // Kleine uitbreidingen (Xeen, goed nieuws 37): zonder extra tonnage.
+    newGame(20, 'normaal', 504);
+    const sp0 = speed(), tank0 = ship().tank;
+    upgradeShip(0); upgradeShip(1); upgradeShip(2); upgradeShip(2); upgradeShip(3);
+    c.upgrade = speed() === sp0 + 1 && ship().cargo === 44 && ship().seats === 8 && ship().tank === tank0 + 15 && ship().tons === 400;
+    S.flits = kub(210000); const over0 = overLimit(); S.flitsMax = kub(250000);
+    c.flitsLimit = over0 && !overLimit();
     // Concurrenten (Kapitein): laadruim ton/4, dus 40 kratten voor 400 ton en 60 voor 600 ton.
     newGame(20, 'normaal', 503);
     const a = S.ais[0];
