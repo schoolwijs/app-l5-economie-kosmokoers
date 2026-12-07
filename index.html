@@ -357,7 +357,7 @@ const EXPORT_TAX = 2;        // uitvoerheffing in % op je lading, bij vertrek, b
 const PAX_TAX = 15;          // belasting op ticketgeld in %, bij de start (origineel 82:3864)
 const RATE_RANGE = { pax: [0, 50], ex: [1, 15], im: [1, 15] }; // nieuws verandert de tarieven binnen deze grenzen (EVENTS)
 const UNION_RAISE = 50;      // staking: het loon stijgt met €50 per persoon (origineel 500 kubar, FINANCE)
-const MIN_TICKET = 10;
+const MIN_TICKET = 10;       // laagste ticketprijs (origineel 100 kubar, 20:0f26)
 // Flitskrediet speelt de rol van Mr. Zinn (FINANCE): het betaalde je schip, dus je start met een schuld (zie ORIG).
 // Rente 4% per week (82:2b56), limiet €20.000 (origineel 200.000 kubar, 82:2b46). Bijlenen kan niet, terugbetalen wel.
 const FLITS_LIMIT = 20000;
@@ -369,7 +369,7 @@ const FAC_TYPES = [
   { type: 'balie', name: 'Ticketbalie', fee: [60, 90] },
 ];
 const FAC_EVERY = 3;         // elke 3 weken een nieuw aanbod
-const FAC_PRICE = 15;        // prijs = 15 x de vergoeding       // laagste ticketprijs (origineel 100 kubar, 20:0f26)
+const FAC_PRICE = 15;        // prijs = 15 × de vergoeding (geschat, niet uit het origineel)
 const pct = (r) => nf.format(Math.round(r * 1000) / 10) + '%';
 // De moeilijkheid volgt het origineel (GAME_MECHANICS). Onze 3 niveaus zijn daar Tutorial, Novice en Beginner.
 // d = de moeilijkheid voor de prijsbodem (0 tot 4 in het origineel).

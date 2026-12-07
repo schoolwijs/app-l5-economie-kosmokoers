@@ -10,8 +10,8 @@ Elke week stelt de econoom één vraag over wat er net gebeurde: vraag en aanbod
 
 Bij de start kies je een versie.
 
-- **Kapitein** is het volledige spel, zoals hierboven.
-- **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen. Zes planeten maken er elk één, op Nordra is brandstof goedkoop. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. De prijs per krat blijft de hele week gelijk, hoeveel je ook koopt of verkoopt (zoals in het origineel). Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. Er zijn geen weekvragen over heffingen, winst in procent of aandelen, en geen vragen over samengestelde rente. Kiest een leerling zelf Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kan de leerling nog veranderen.
+- **Kapitein** is het volledige spel, zoals hierboven. De regels volgen het origineel zo goed als het kan: prijzen en aanbod, de beurs, de bank en Flitskrediet, belasting met een kans op controle, brandstof en verzekering met een prijs die elke week verandert, goede en slechte gebeurtenissen op reis met een geluksmeter, en concurrenten die met een schuld starten en inhalen als ze achterstaan. Je start met een schuld bij Flitskrediet: die betaalde je schip. Je nettowaarde is geld + spaargeld + aandelen − schulden. Je schip en je lading tellen niet mee.
+- **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen. Zes planeten maken er elk één, op Nordra is brandstof goedkoop. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. De prijs per krat blijft de hele week gelijk, hoeveel je ook koopt of verkoopt (zoals in het origineel). Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. Onderweg gebeuren alleen eenvoudige dingen. Je schip en je lading tellen mee in je nettowaarde. Er zijn geen weekvragen over heffingen, winst in procent of aandelen, en geen vragen over samengestelde rente. Kiest een leerling zelf Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kan de leerling nog veranderen.
 
 Het spel is gemaakt voor [Schoolwijs](https://www.schoolwijs.be). De taal is Nederlands op B1-niveau. Alle bedragen staan in euro.
 
@@ -42,7 +42,7 @@ Hoe het originele spel precies werkt, staat in de documentatie van [calibancode/
 ## Instellingen voor de leerkracht
 
 - **Aantal weken**: 10, 20 (standaard) of 30. Reken op ongeveer 2,5 minuut per week.
-- **Sterkte van de concurrenten**: makkelijk, normaal (standaard) of moeilijk.
+- **Sterkte van de concurrenten**: makkelijk, normaal (standaard) of moeilijk. In Kapitein zijn dat de niveaus Tutorial, Novice en Beginner van het origineel: ze bepalen ook je startgeld, je schuld bij de start, de laagste prijzen en je geluk onderweg.
 - **Versie**: Kadet (eenvoudig), Kapitein (volledig) of Leerling kiest (standaard). Kies je Kadet of Kapitein, dan ziet de leerling geen keuze. Kies je Kadet, kies dan best ook 10 weken en makkelijke concurrenten: de leerling kan die bij een opdracht niet zelf aanpassen.
 
 Oefent een leerling vrij, dan kiest de leerling deze instellingen zelf.
