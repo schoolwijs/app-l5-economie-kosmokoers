@@ -1495,8 +1495,86 @@ function vexxVisit(v) {
     'Je vult een lang formulier in. Er verandert niets.',
     'De ambtenaar zegt: betaal je belasting op tijd, dan maakt een controle je niets. Er verandert niets.'][v.n % 3];
 }
-// De nieuwe diensten. roll: het bereik van k. run: wat een bezoek doet (de tekst komt in je verslag).
+// Bemanningsbureau (Loro): kosten voor je bemanning, 100 kubar minder loon, of het loon dat je nog moet betalen geschrapt.
+// Lukt dat laatste niet, dan vult het bureau gratis je tank (de terugval uit het origineel). Welke worp wat doet, staat niet
+// in de docs (een schatting): r 1–30 loon geschrapt, 31–55 loon −100 kubar per persoon, 56–80 kosten van k kubar per
+// persoon (100 tot 400), 81–100 alleen een bericht.
+// Bewust anders: in het origineel zakt het loon met 100 als het boven 1.000 ligt. Hier start het loon op 500 kubar per
+// persoon (een schatting, zie WAGE). Dus zakt het met 100 kubar zolang het boven dat startloon ligt (na een staking of slecht nieuws).
+function loroVisit(v) {
+  const fill = () => {
+    const l = ship().tank - S.fuel;
+    if (l <= 0) return 'Het bureau wil je tank vullen, maar die is al vol. Er verandert niets.';
+    S.fuel = ship().tank;
+    return 'Het bureau vult gratis je tank: ' + l + ' liter brandstof.';
+  };
+  if (v.r <= 30) {
+    if (!(S.wageDue > 0)) return 'Het bureau wil het loon van je bemanning betalen, maar dat is al betaald. ' + fill();
+    const w = S.wageDue;
+    S.wageDue = 0;
+    return 'Het bureau betaalt het loon dat je bemanning nog krijgt: ' + fmt(w) + '.';
+  }
+  if (v.r <= 55) {
+    if (!((S.wageAdd || 0) > 0)) return 'Het bureau wil het loon verlagen, maar je bemanning krijgt al het startloon. ' + fill();
+    S.wageAdd = Math.max(0, S.wageAdd - kub(100));
+    return 'Het bureau praat met je bemanning. Het loon zakt met ' + fmt(kub(100)) + ' per persoon. Het is nu ' + fmt(WAGE + S.wageAdd) + ' per persoon per week.';
+  }
+  if (v.r <= 80) {
+    const per = kub(v.k), cost = ship().crew * per;
+    const onLoan = payFrom(cost);
+    return 'Je bemanning moet een cursus veiligheid volgen. Dat kost ' + fmt(cost) + ' (' + ship().crew + ' × ' + fmt(per) + ').' + (onLoan ? ' ' + fmt(onLoan) + ' komt op je lening.' : '');
+  }
+  return 'Je bemanning drinkt koffie met het bureau. Iedereen is tevreden. Er verandert niets.';
+}
+// Geluksbeeld (Mira), zoals in het origineel: het verandert je geluk (eventGood) en je laatste resultaat (eventLastGood).
+// Een goede uitkomst zet je geluk op 60 tot 85, een slechte op 15. Hoe vaak het slecht uitvalt en welke waarde je krijgt,
+// staat niet in de docs (een schatting): r 1–25 slecht, anders goed: 60 + 5 × (n % 6).
+// Op makkelijk en normaal zakt je geluk niet onder de ondergrens van LUCK (bewust anders, zoals in updateLuck).
+function miraVisit(v) {
+  const old = S.luck;
+  if (v.r <= 25) {
+    S.luck = Math.max(15, (LUCK[S.level] || LUCK.normaal)[1]); S.lastGood = false;
+    return 'Oei! Je stootte het geluksbeeld om. Je geluk zakt van ' + old + ' naar ' + S.luck + ' (op 100). Onderweg krijg je nu minder vaak goed nieuws.';
+  }
+  S.luck = 60 + 5 * (v.n % 6); S.lastGood = true;
+  return 'Je wreef over de neus van het geluksbeeld. Je geluk is nu ' + S.luck + ' (op 100). Eerst was het ' + old + '. Hoe hoger je geluk, hoe vaker je onderweg goed nieuws krijgt.';
+}
+// Waarzegster (Ooom), zoals in het origineel: een lezing kost random × tonnage / 10 kubar (naar beneden afgerond).
+// Ze leest je geluk, maar verandert het niet. Is je geluk hoger dan 60, dan win je met 1 kans op 2 (k = 1 of 2) een prijs:
+// 5, 10, 15, 20 of 25 keer wat de lezing kostte, voor geluk tot 65, 70, 75, 80 of hoger. Is de week deelbaar door 5,
+// dan is ze er niet en krijg je alleen een bericht.
+const fortuneFee = (v) => Math.max(1, kub(Math.floor(v.r * ship().tons / 10)));
+const fortuneMult = (luck) => (luck <= 60 ? 0 : luck <= 65 ? 5 : luck <= 70 ? 10 : luck <= 75 ? 15 : luck <= 80 ? 20 : 25);
+const fortuneClosed = () => S.week % 5 === 0;
+function readFortune() {
+  const v = visitHere('waarzegger');
+  if (kadet() || !v || v.done || fortuneClosed()) return;
+  const fee = fortuneFee(v), onLoan = payFrom(fee);
+  const m = fortuneMult(S.luck), win = m && v.k === 1 ? m * fee : 0;
+  S.cash += win;
+  v.done = true;
+  v.text = 'De waarzegster kijkt in haar glazen bol: "Je geluk is ' + S.luck + ' op 100."'
+    + (!m ? ' Dat is niet hoger dan 60, dus geen prijs.' : win ? ' Je wint ' + m + ' keer wat je betaalde: ' + fmt(win) + '!' : ' Je had 1 kans op 2 op een prijs, maar je won niet.')
+    + (onLoan ? ' ' + fmt(onLoan) + ' van de lezing kwam op je lening.' : '');
+  toast(v.text); save(); render();
+}
+function fortuneBox() {
+  const v = visitHere('waarzegger');
+  const head = `<div class="box"><h3>Waarzegster van ${PLANETS[S.planet].name}</h3>`;
+  if (!v) return head + '</div>';
+  if (fortuneClosed()) return head + '<p class="small">De waarzegster is deze week op reis. Kom een andere week terug.</p></div>';
+  if (v.done) return head + `<p class="small"><b>Je lezing:</b> ${v.text}</p><p class="small muted" style="margin:0">Eén lezing per keer dat je hier landt.</p></div>`;
+  const fee = fortuneFee(v);
+  return head + `<p class="small">Ze leest je geluk: hoe groot is je kans op goed nieuws onderweg? Een lezing kost <b>${fmt(fee)}</b>. Is je geluk hoger dan 60? Dan win je met 1 kans op 2 een prijs. Hoe hoger je geluk, hoe groter de prijs: geluk tot 65 geeft 5 keer wat je betaalde, tot 70 10 keer, tot 75 15 keer, tot 80 20 keer en hoger 25 keer. Is je geluk 60 of lager? Dan krijg je niets terug.</p>
+    <button class="btn" data-service="reading">Laat je geluk lezen (${fmt(fee)})</button></div>`;
+}
+// De nieuwe diensten. roll: het bereik van k. run: wat een bezoek doet (de tekst komt in je verslag). box: een eigen blok.
 const SERVICES = {
+  bemanning: { roll: [100, 400], run: loroVisit, title: 'Bemanningsbureau',
+    intro: 'Ga langs bij het bureau voor bemanningen. Misschien betaalt het bureau je loon, zakt het loon of krijg je een volle tank. Maar je bemanning moet soms ook een betaalde cursus volgen.' },
+  geluk: { run: miraVisit, title: 'Geluksbeeld',
+    intro: 'Wrijf over de neus van het geluksbeeld. Meestal krijg je meer geluk: dan krijg je onderweg vaker goed nieuws. Maar met wat pech zakt je geluk juist.' },
+  waarzegger: { box: fortuneBox },
   bank: { roll: [1, 31], run: styeVisit, title: 'Bankkantoor',
     intro: 'Ga langs bij de bankdirecteur. Misschien stijgt je kredietlimiet, zakt je rente of schrapt de bank een deel van je lening. Maar je rente kan ook stijgen. Vaak verandert er niets.' },
   flits: { roll: [1, 31], run: zileVisit, title: 'Kantoor van Flitskrediet',
@@ -1515,6 +1593,7 @@ const serviceBox = (id) => (SERVICES[id].box ? SERVICES[id].box() : visitBox(id)
 const tabServices = (tab) => (kadet() ? '' : specialsOf(S.planet).filter((id) => SERVICES[id] && SPECIAL_TAB[id] === tab).map(serviceBox).join(''));
 function serviceAct(act) {
   if (act === 'visit') return visitSpecial();
+  if (act === 'reading') return readFortune();
 }
 
 // ---------- een week vliegen ----------
@@ -2264,7 +2343,7 @@ const SPECIAL_KADET = {
   brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip',
 };
 // In welk tabblad je de dienst gebruikt (de ★ links brengt je daarheen). Wat hier niet staat: Nieuws.
-const SPECIAL_TAB = { werf: 'schip', motor: 'schip', bank: 'bank', flits: 'bank', belasting: 'bank' };
+const SPECIAL_TAB = { werf: 'schip', motor: 'schip', bank: 'bank', flits: 'bank', belasting: 'bank', bemanning: 'schip' };
 const specialLabel = (id) => (kadet() ? SPECIAL_KADET : SPECIAL_SHORT)[id] || '';
 const specialShort = (p) => specialsOf(p).map(specialLabel).filter(Boolean).join(' · ');
 
@@ -2721,9 +2800,9 @@ function shipServices() {
   const p = S.planet, boxes = [];
   if (hasSpecial(p, 'werf')) boxes.push(shipyardBox());
   if (hasSpecial(p, 'motor')) boxes.push(motorBox());
-  if (boxes.length) return boxes.join('');
   const where = (id, txt) => { const q = specialAt(id); return q >= 0 ? ` ${txt} <b>${PLANETS[q].name}</b>.` : ''; };
-  return `<div class="box small muted">${kadet() ? 'Een groter schip koop je' : 'Je schip uitbreiden doe je'} op <b>${PLANETS[YARD].name}</b>.${where('motor', 'Een snellere motor koop je op')}</div>`;
+  if (!boxes.length) boxes.push(`<div class="box small muted">${kadet() ? 'Een groter schip koop je' : 'Je schip uitbreiden doe je'} op <b>${PLANETS[YARD].name}</b>.${where('motor', 'Een snellere motor koop je op')}</div>`);
+  return boxes.join('') + tabServices('schip');
 }
 
 function viewShip() {
@@ -4539,6 +4618,46 @@ function visitTest(errors) {
     S.taxDue = 300; const r0 = JSON.stringify(S.rates); visit('belasting', 0, 80, 5);
     x.report = JSON.stringify(S.rates) === r0 && S.taxDue === 300 && S.visit.text.length > 10;
     c.vexx = Object.values(x).every(Boolean) || 'vexx: ' + Object.keys(x).filter((k) => !x[k]);
+    // Bemanningsbureau (Loro): loon geschrapt, loon −100 kubar per persoon, kosten voor de bemanning, of een volle tank.
+    game('bemanning');
+    const lo = {}, crew = ship().crew;
+    S.wageDue = 1200; visit('bemanning', 200, 10); lo.wages = S.wageDue === 0;
+    S.wageDue = 0; S.fuel = 10; visit('bemanning', 200, 10); lo.fillA = S.fuel === ship().tank;
+    S.wageAdd = 300; visit('bemanning', 200, 40); lo.salary = S.wageAdd === 240 && wage() === crew * (WAGE + 240);
+    S.wageAdd = 0; S.fuel = 0; visit('bemanning', 200, 40); lo.fillB = S.fuel === ship().tank && S.wageAdd === 0;
+    S.cash = 1000; S.savings = 0; S.loan = 0; visit('bemanning', 250, 60); lo.cost = S.cash === 1000 - crew * kub(250);
+    S.cash = 100; visit('bemanning', 250, 70); lo.onLoan = S.cash === 0 && S.loan === crew * kub(250) - 100;
+    const l0 = [S.cash, S.loan, S.wageDue, S.wageAdd, S.fuel]; visit('bemanning', 250, 90);
+    lo.report = same(l0, [S.cash, S.loan, S.wageDue, S.wageAdd, S.fuel]) && S.visit.text.length > 10;
+    c.loro = Object.values(lo).every(Boolean) || 'loro: ' + Object.keys(lo).filter((k) => !lo[k]);
+    // Geluksbeeld (Mira): geluk 60 tot 85 en een goed laatste resultaat, of geluk 15 (niet onder de ondergrens van je niveau).
+    newGame(20, 'moeilijk', 9902); S.specials = ['geluk'].concat(SPECIAL_POOL.filter((y) => y !== 'geluk').slice(0, 6));
+    const mi = {};
+    S.luck = 70; S.lastGood = true; visit('geluk', 1, 10, 3); mi.bad = S.luck === 15 && S.lastGood === false;
+    visit('geluk', 1, 50, 7); mi.good = S.luck === 65 && S.lastGood === true;
+    visit('geluk', 1, 26, 5); mi.top = S.luck === 85;
+    visit('geluk', 1, 99, 0); mi.low = S.luck === 60;
+    game('geluk'); visit('geluk', 1, 25, 3); mi.floor = S.luck === LUCK.normaal[1];
+    c.mira = Object.values(mi).every(Boolean) || 'mira: ' + Object.keys(mi).filter((k) => !mi[k]);
+    // Waarzegster (Ooom): een lezing kost random × tonnage / 10 kubar. Boven geluk 60: met 1 kans op 2 een prijs van
+    // 5 tot 25 keer de prijs van de lezing. Ze verandert je geluk niet. In week 5, 10, ... alleen een bericht.
+    game('waarzegger');
+    const oo = {}, fee = kub(Math.floor(50 * ship().tons / 10));
+    const read = (luck, k, week = 2) => { S.week = week; S.luck = luck; S.cash = 1e5; S.visit = { p: S.planet, id: 'waarzegger', r: 50, n: 50, k, done: false, text: '' }; readFortune(); return S.cash - 1e5; };
+    oo.fee = read(60, 1) === -fee && S.luck === 60 && S.visit.done;
+    oo.bands = read(61, 1) === 4 * fee && read(70, 1) === 9 * fee && read(75, 1) === 14 * fee && read(80, 1) === 19 * fee && read(85, 1) === 24 * fee && S.luck === 85;
+    oo.noWin = read(85, 2) === -fee;
+    oo.closed = read(85, 1, 10) === 0 && !S.visit.done;
+    S.week = 2; read(85, 1); const c1 = S.cash; readFortune(); oo.once = S.cash === c1;
+    c.ooom = Object.values(oo).every(Boolean) || 'ooom: ' + Object.keys(oo).filter((k) => !oo[k]);
+    // In beeld: Loro bij Schip, Mira en de waarzegster bij Nieuws.
+    let crewUI = true;
+    for (const [id, tab, act] of [['bemanning', 'schip', 'visit'], ['geluk', 'nieuws', 'visit'], ['waarzegger', 'nieuws', 'reading']]) {
+      game(id); S.week = 2; ui.tab = tab; render();
+      const spec = $('#side .spec');
+      if (!$(`#view [data-service="${act}"]`) || !spec || spec.dataset.tab !== tab) crewUI = false;
+    }
+    c.crewUI = crewUI;
     // In beeld: de dienst staat bij Bank, de ★ links brengt je daarheen, en Nieuws zegt waar ze staat.
     let uiOk = true;
     for (const id of ['bank', 'flits', 'belasting']) {
