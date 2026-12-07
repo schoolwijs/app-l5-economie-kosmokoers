@@ -3217,7 +3217,9 @@ function benchGame(bot, o, seed, F) {
   }
   if (F) F.ai.totaal = (F.ai.totaal || 0) + aiCash() - ai0;
   if (o.race) r.race = S.free.winners.length ? { who: S.free.winners[0].who, week: S.free.winners[0].week } : null;
-  return { ...r, ...standing(), ship: S.ship, over: S.over || (o.race ? 'race' : 'vast'), stocks: Math.round(stockValue()), facs: (S.facs || []).filter((f) => f.owner === -1).length };
+  const end = standing();
+  if (S.over === 'failliet') end.rank = S.ais.length + 1; // failliet is altijd verloren
+  return { ...r, ...end, ship: S.ship, over: S.over || (o.race ? 'race' : 'vast'), stocks: Math.round(stockValue()), facs: (S.facs || []).filter((f) => f.owner === -1).length };
 }
 // Met detail: meet de geldstromen van de concurrenten per regel.
 function benchTrackAi(F) {
