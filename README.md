@@ -92,15 +92,15 @@ Testspelers speelden telkens 40 spellen (`npm run bench`). Een (!) betekent: nog
 | Zwakke speler | 55% | 43% | 40% |
 | Gemiddelde speler | 70% | 70% | 58% |
 | Goede speler | 68% | 65% | 55% |
-| Speler met groter schip | 100% | 100% | 93% |
+| Speler met groter schip | 100% | 98% | 93% |
 | **30 weken** | | | |
 | Zwakke speler | 75% | 58% | 68% |
 | Gemiddelde speler | 80% | 70% | 73% |
 | Goede speler | 80% | 60% | 68% |
-| Speler met groter schip | 100% | 100% | 93% |
+| Speler met groter schip | 100% | 98% | 93% |
 
 - In Kadet maakt lenen weinig verschil. Een groter schip kopen maakt het grootste verschil.
-- (!) Leen je in Kadet om een groter schip te kopen, dan ga je vaak failliet. Je leenlimiet is 80% van je nettowaarde. Een schip telt maar voor 70% van zijn prijs mee in je nettowaarde. Na de koop zijn je nettowaarde en je limiet dus lager. Ligt je lening dan boven de limiet, dan ben je meteen failliet. Een testspeler die zo speelde, ging in een spel van 30 weken op normaal 24 van de 40 keer failliet. Met eigen geld won hij 40 van de 40 spellen.
+- (!) Leen je in Kadet om een groter schip te kopen, of heb je dan nog een lening, dan ga je vaak failliet. Je leenlimiet is 80% van je nettowaarde. Een schip telt maar voor 70% van zijn prijs mee in je nettowaarde. Na de koop zijn je nettowaarde en je limiet dus lager. Ligt je lening dan boven de limiet, dan ben je meteen failliet. Een testspeler die zo speelde, ging in een spel van 30 weken op normaal 24 van de 40 keer failliet. Betaalde hij met eigen geld, dan won hij 39 van de 40 spellen.
 
 ### Vrij spel
 
