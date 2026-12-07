@@ -2140,8 +2140,9 @@ const hazard = (r) => { r.delay += 1; }; // een gevaar onderweg: travelDelayed +
 const repair = (r, text) => { const a = tonsMoney(); payDamage(r, a); hazard(r); return { text: text + ' De herstelling kost ' + fmt(a) + ' en je komt later aan.', loss: a }; };
 // Een andere planeet dan waar je bent en waar je heen vliegt.
 const otherPlanet = (r) => pick(PLANETS.map((_, i) => i).filter((i) => i !== r.from && i !== r.to));
-// V in het origineel: wat je lading kostte (aankoopwaarde). Is je laadruim leeg, dan 300 kubar per ton laadruim (EVENTS).
-const eventV = () => Math.round(cargoValue()) || kub(Math.round(ship().cargo / 0.4) * 300);
+// V in het origineel: wat je lading kostte (aankoopwaarde). Is die 0, dan 300 kubar per ton lading aan boord (EVENTS).
+// Met een leeg laadruim is V dus 0.
+const eventV = () => Math.round(cargoValue()) || kub(Math.round(cargoUsed() / 0.4) * 300);
 // Exotic (goed nieuws 18 en 33): Kosmokoers heeft geen exotische waar. We nemen het duurste goed, zoals Exotic in het
 // origineel het duurste is: de elektrische steps.
 const exotic = () => GOODS.reduce((a, g, i) => (g.base > GOODS[a].base ? i : a), 0);
@@ -6257,6 +6258,11 @@ function auditTest(errors) {
     };
     const b9 = buys(9), b11 = buys(11);
     c.aiThreshold = !b9 && b11;
+    // EVENTS: V is wat je lading kostte; is dat 0, dan cargoTons × 300. Met een leeg laadruim is V dus 0.
+    newGame(20, 'normaal', 612); S.cargo = {};
+    const vEmpty = eventV();
+    S.cargo = { 3: { qty: 10, avg: 0 } };
+    c.eventV = vEmpty === 0 && eventV() === kub(25 * 300);
   } catch (e) { errors.push('audit: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
