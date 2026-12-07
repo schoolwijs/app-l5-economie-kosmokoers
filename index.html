@@ -283,7 +283,12 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 .mode[aria-pressed='true'] span { color: var(--ink); }
 .mode:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
 .ships { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); max-height: 55vh; overflow-y: auto; padding: 3px; }
+.ships .mode { align-content: start; }
 .ships .mode b { font-size: 1.05rem; }
+.ship-art { display: block; width: 100%; height: 5.5rem; background: var(--night); border-radius: 8px; }
+.ship-art .halo * { stroke: var(--paper-2); stroke-width: 5px; }
+.ship-art .halo [stroke="none"] { stroke: none; }
+.ship-art.big { height: 8rem; margin-bottom: .5rem; }
 .toast-stack { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: .45rem; z-index: 30; max-width: calc(100% - 2rem); pointer-events: none; }
 .toast { background: var(--ink); color: var(--paper-2); padding: .55rem 1rem; border-radius: 12px; font-weight: 600; box-shadow: 3px 3px 0 var(--sun); max-width: 100%; }
 .toast.ms { background: var(--sun); color: var(--ink); box-shadow: 3px 3px 0 var(--ink); border: 2px solid var(--ink); }
@@ -516,6 +521,110 @@ const SHIP_TYPES = [
   { name: 'Duizendpoot', about: 'Snel en een groot laadruim, maar een grotere bemanning.', o: [6, 40, 110, 8, 6], up: [0, 15, 55, 4, 3, 6] },
 ];
 const STD_TYPE = 5; // de Kruimel: gemiddeld in alles, zoals de testspelers en de concurrenten
+// Een gekke tekening per scheepstype (eigen ontwerpen, niet die van het origineel). Elk schip vliegt naar rechts.
+// Alles staat in een vak van 120 × 70. De dikke lijn en de vlakke kleuren zijn die van de rest van het spel.
+const ART_GLASS = '#bfe6ff', ART_METAL = '#cfd6e6';
+// Een vlam naar links, vanaf (x, y).
+const artFlame = (x, y, s = 1) => `<path d="M${x} ${y - 6 * s}Q${x - 10 * s} ${y - 5 * s} ${x - 21 * s} ${y}Q${x - 10 * s} ${y + 5 * s} ${x} ${y + 6 * s}Z" fill="#ff6a48" stroke="none"/><path d="M${x} ${y - 3 * s}Q${x - 6 * s} ${y - 2.5 * s} ${x - 12 * s} ${y}Q${x - 6 * s} ${y + 2.5 * s} ${x} ${y + 3 * s}Z" fill="#ffc642" stroke="none"/>`;
+const artEye = (x, y, r = 4) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x + r * .35}" cy="${y + r * .15}" r="${r * .45}" fill="#1c1a2e" stroke="none"/>`;
+const artHead = (x, y, c) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${c}" stroke-width="1.4"/>`;
+const SHIP_ART = {
+  // Een reuzenpijl met een piloot in een belletje. Zijn brandstof zit in één klein bidonnetje.
+  Pijl: `<path d="M22 20H34L42 34H24ZM22 50H34L42 38H24Z" fill="#ff6a48"/><path d="M18 33H86V39H18Z" fill="#d99a5b"/>
+    <path d="M86 26L108 36L86 46Z" fill="${ART_METAL}"/><path d="M56 33A8 8 0 0 1 72 33Z" fill="${ART_GLASS}"/>${artHead(64, 30, '#ffc642')}
+    <path d="M50 39V48" fill="none"/><rect x="46" y="48" width="8" height="8" rx="1.5" fill="#2fc79a"/>${artFlame(18, 36, .9)}
+    <path d="M4 22H14M8 50H16M2 30H9" stroke="#fbf8f1" stroke-width="1.6" fill="none"/>`,
+  // Een hobbelpaard met een raket onder zijn staart.
+  Werkpaard: `<path d="M16 54Q60 70 104 54Q60 63 16 54Z" fill="#a0522d"/>
+    <path d="M42 44L35 57M50 46L47 60M70 46L73 60M78 44L85 57" stroke-width="3" fill="none"/>
+    <path d="M32 38Q20 30 16 42Q24 37 32 43Z" fill="#ff7aa8"/>${artFlame(18, 42, .6)}
+    <ellipse cx="60" cy="40" rx="27" ry="10" fill="#ffc642"/>
+    <path d="M76 40Q79 25 86 16L96 18Q92 30 91 43Z" fill="#ffc642"/><path d="M88 13L87 4L94 11Z" fill="#ffc642"/>
+    <path d="M86 16Q89 9 98 11L110 20Q113 27 106 28L95 26Q89 24 86 16Z" fill="#ffc642"/>
+    <path d="M87 11L80 18L85 19L78 25L83 26L76 32L81 33L75 39Z" fill="#ff7aa8"/><circle cx="96" cy="16" r="1.7" fill="#1c1a2e" stroke="none"/><circle cx="107" cy="23.5" r="1" fill="#1c1a2e" stroke="none"/>
+    <rect x="52" y="27" width="15" height="7" rx="3" fill="#ff6a48"/><circle cx="45" cy="40" r="3" fill="${ART_GLASS}" stroke-width="1.5"/><circle cx="74" cy="40" r="3" fill="${ART_GLASS}" stroke-width="1.5"/>`,
+  // Een kameel met twee bulten vol brandstof, en een zonnebril.
+  Kameel: `${artFlame(22, 44)}<path d="M34 52L32 63M46 52L48 63M70 52L68 63M80 52L82 63" stroke-width="3" fill="none"/>
+    <path d="M22 44Q22 34 34 34H84Q92 34 92 44Q92 52 84 52H30Q22 52 22 44Z" fill="#e0b36a"/>
+    <path d="M33 34Q42 10 53 34Z" fill="#2fc79a"/><path d="M55 34Q65 8 76 34Z" fill="#2fc79a"/>
+    <rect x="40.5" y="18.5" width="5" height="4" fill="#ff6a48"/><rect x="63" y="17.5" width="5" height="4" fill="#ff6a48"/>
+    <path d="M38 30L43 24M61 29L67 22" fill="none" stroke-width="1.6"/>
+    <path d="M86 38Q96 30 96 18H104Q104 34 92 47Z" fill="#e0b36a"/><ellipse cx="104" cy="17" rx="10" ry="6.5" fill="#e0b36a"/>
+    <rect x="100" y="12.5" width="11" height="4.5" rx="2" fill="#1c1a2e"/><path d="M106 22H111" fill="none" stroke-width="1.6"/>`,
+  // Een schildpad met een schild vol raampjes. Hij puft meer dan dat hij vliegt.
+  Schildpad: `<circle cx="11" cy="45" r="4" fill="#a7a3b8"/><circle cx="4" cy="38" r="3" fill="#a7a3b8"/>${artFlame(21, 49, .45)}
+    <ellipse cx="36" cy="58" rx="9" ry="4" fill="#9bd36a" transform="rotate(20 36 58)"/><ellipse cx="88" cy="58" rx="9" ry="4" fill="#9bd36a" transform="rotate(-20 88 58)"/>
+    <circle cx="106" cy="42" r="9" fill="#9bd36a"/><path d="M103 48Q107 50 111 47" fill="none" stroke-width="1.6"/>
+    <circle cx="109" cy="39" r="3.6" fill="${ART_GLASS}"/><path d="M98 37L105.5 38" fill="none" stroke-width="1.6"/>
+    <path d="M22 50Q28 12 62 12Q96 12 100 50Z" fill="#2fc79a"/><rect x="18" y="46" width="86" height="8" rx="4" fill="#ffc642"/>
+    <circle cx="44" cy="34" r="6" fill="${ART_GLASS}"/><circle cx="62" cy="25" r="6" fill="${ART_GLASS}"/><circle cx="80" cy="34" r="6" fill="${ART_GLASS}"/>
+    ${artHead(44, 35, '#ff7aa8')}${artHead(62, 26, '#ffc642')}${artHead(80, 35, '#5b8cff')}`,
+  // Een vliegend spaarvarken. Wat eruit komt, is geen vuur maar muntjes.
+  Spaarpot: `<circle cx="22" cy="44" r="4.5" fill="#ffc642"/><circle cx="12" cy="50" r="3.8" fill="#ffc642"/><circle cx="4" cy="42" r="3.2" fill="#ffc642"/>
+    <path d="M31 33Q22 31 24 25Q27 20 31 25" fill="none"/>
+    <rect x="40" y="52" width="8" height="10" rx="2" fill="${ART_METAL}"/><rect x="70" y="52" width="8" height="10" rx="2" fill="${ART_METAL}"/>
+    <path d="M42 63L44 68L46 63M72 63L74 68L76 63" fill="#ff6a48" stroke-width="1.4"/>
+    <ellipse cx="60" cy="38" rx="31" ry="20" fill="#ff7aa8"/><path d="M73 21L80 7L86 22Z" fill="#ff7aa8"/>
+    <ellipse cx="92" cy="41" rx="6.5" ry="8.5" fill="#ffb3cc"/><ellipse cx="91" cy="38" rx="1.2" ry="2" fill="#1c1a2e" stroke="none"/><ellipse cx="94" cy="44" rx="1.2" ry="2" fill="#1c1a2e" stroke="none"/>
+    <circle cx="80" cy="30" r="2" fill="#1c1a2e" stroke="none"/><rect x="50" y="18.5" width="15" height="3.5" rx="1.7" fill="#1c1a2e"/>`,
+  // Een vliegend koekje met chocoladestukjes als raampjes. Het laat kruimels achter.
+  Kruimel: `${artFlame(34, 40, .8)}<path d="M26 50l3 1-1 3-3-1zM17 56l3 0 0 3-3 0zM12 46l3 1-1 3-3-1z" fill="#e0a95a" stroke-width="1.2"/>
+    <rect x="32" y="35" width="7" height="10" rx="1.5" fill="${ART_METAL}"/>
+    <path d="M62 14A25 25 0 1 0 85 30Q79 30 79 25Q74 24 75 19Q69 17 70 15Q66 14 62 14Z" fill="#e0a95a"/>
+    <path d="M50 18Q60 1 70 16Z" fill="${ART_GLASS}"/>${artHead(60, 13, '#ff7aa8')}
+    <circle cx="52" cy="30" r="3.4" fill="#6b3e1f"/><circle cx="66" cy="40" r="3.8" fill="#6b3e1f"/><circle cx="50" cy="48" r="3" fill="#6b3e1f"/><circle cx="78" cy="46" r="3.2" fill="#6b3e1f"/><circle cx="64" cy="26" r="2.4" fill="#6b3e1f"/>`,
+  // Een libel met vier vleugels, kulleogen en een straalmotortje.
+  Libel: `${artFlame(18, 41, .7)}
+    <ellipse cx="60" cy="25" rx="22" ry="6" fill="#dff1ff" transform="rotate(-16 60 25)"/><ellipse cx="73" cy="24" rx="18" ry="5.5" fill="#dff1ff" transform="rotate(-34 73 24)"/>
+    <ellipse cx="22" cy="41" rx="5" ry="4" fill="#2fc79a"/><ellipse cx="32" cy="41" rx="6" ry="4.5" fill="#5b8cff"/><ellipse cx="43" cy="41" rx="6" ry="4.5" fill="#2fc79a"/><ellipse cx="54" cy="41" rx="6.5" ry="5" fill="#5b8cff"/>
+    <ellipse cx="70" cy="40" rx="12" ry="8" fill="#5b8cff"/>
+    <ellipse cx="60" cy="55" rx="22" ry="6" fill="#dff1ff" transform="rotate(16 60 55)"/><ellipse cx="73" cy="56" rx="18" ry="5.5" fill="#dff1ff" transform="rotate(34 73 56)"/>
+    <circle cx="88" cy="39" r="9" fill="#2fc79a"/>${artEye(90, 32, 5.5)}${artEye(99, 38, 4.5)}<path d="M88 45Q92 47 95 45" fill="none" stroke-width="1.6"/>`,
+  // Een valk met een vliegeniersbril en een raketrugzak.
+  Valk: `${artFlame(40, 46, .8)}<path d="M26 40L10 31L15 40L10 49Z" fill="#8a5a32"/>
+    <path d="M24 40Q40 24 76 27L93 34L76 47Q40 53 24 40Z" fill="#b07a4a"/><path d="M40 44Q58 50 78 45Q60 42 40 44Z" fill="#f4e2c4" stroke-width="1.4"/>
+    <path d="M91 31L106 37L91 41Z" fill="#ffc642"/>
+    <path d="M44 34L28 8L70 30Z" fill="#8a5a32"/><path d="M35 17L48 30M41 13L56 29" fill="none" stroke-width="1.4"/>
+    <rect x="40" y="40" width="16" height="11" rx="2.5" fill="${ART_METAL}"/>
+    <path d="M73 31L88 32" fill="none" stroke-width="2.4"/><circle cx="82" cy="33" r="4.4" fill="${ART_GLASS}"/>`,
+  // Een vliegende tram vol pendelaars, met een stroomafnemer die vonkt.
+  Pendel: `${artFlame(18, 39, .8)}<path d="M56 26L49 15L67 11" fill="none" stroke-width="2.2"/>
+    <path d="M67 11l2-5 1 4 5-1-3 3 4 3-5-1-1 4z" fill="#ffc642" stroke-width="1.2"/>
+    <rect x="18" y="26" width="88" height="26" rx="9" fill="#ffc642"/><rect x="19" y="44" width="86" height="3" fill="#ff6a48" stroke="none"/>
+    <rect x="26" y="31" width="10" height="9" rx="2" fill="${ART_GLASS}"/><rect x="40" y="31" width="10" height="9" rx="2" fill="${ART_GLASS}"/><rect x="54" y="31" width="10" height="9" rx="2" fill="${ART_GLASS}"/><rect x="68" y="31" width="10" height="9" rx="2" fill="${ART_GLASS}"/><rect x="82" y="31" width="10" height="9" rx="2" fill="${ART_GLASS}"/>
+    ${artHead(31, 37, '#ff7aa8')}${artHead(45, 37, '#2fc79a')}${artHead(59, 37, '#5b8cff')}${artHead(73, 37, '#ff7aa8')}${artHead(87, 37, '#2fc79a')}
+    <path d="M97 30H103Q106 34 106 40H97Z" fill="${ART_GLASS}"/>
+    <circle cx="34" cy="55" r="4.5" fill="${ART_METAL}"/><circle cx="48" cy="55" r="4.5" fill="${ART_METAL}"/><circle cx="76" cy="55" r="4.5" fill="${ART_METAL}"/><circle cx="90" cy="55" r="4.5" fill="${ART_METAL}"/>`,
+  // Een ezel met een gigantische toren kratten op zijn rug.
+  Vrachtezel: `${artFlame(46, 52, .7)}<path d="M54 56L52 65M62 57L62 66M74 57L75 66M82 56L85 65" stroke-width="3" fill="none"/>
+    <ellipse cx="68" cy="51" rx="21" ry="9" fill="#a7a3b8"/>
+    <ellipse cx="88" cy="33" rx="2.8" ry="9" fill="#a7a3b8" transform="rotate(-15 88 33)"/><ellipse cx="95" cy="33" rx="2.8" ry="9" fill="#a7a3b8" transform="rotate(12 95 33)"/>
+    <ellipse cx="96" cy="46" rx="13" ry="6.5" fill="#a7a3b8" transform="rotate(-25 96 46)"/><ellipse cx="105" cy="42" rx="4.5" ry="4" fill="#d6d2e3" transform="rotate(-25 105 42)"/><circle cx="94" cy="44" r="1.6" fill="#1c1a2e" stroke="none"/><circle cx="107" cy="41" r="1" fill="#1c1a2e" stroke="none"/>
+    <g fill="#e0a95a"><rect x="49" y="31" width="14" height="13"/><rect x="63" y="31" width="14" height="13"/><rect x="53" y="18" width="14" height="13"/><rect x="67" y="18" width="12" height="13"/><rect x="58" y="5" width="15" height="13"/></g>
+    <path d="M49 31L63 44M63 31L49 44M63 31L77 44M77 31L63 44M53 18L67 31M67 18L53 31M58 5L73 18M73 5L58 18" fill="none" stroke-width="1.2"/>
+    <path d="M47 38H79" fill="none" stroke="#ff6a48" stroke-width="2.4"/>`,
+  // Een dubbeldekker met een propeller op het dak. Er zit altijd iemand aan elk raam.
+  Lijnbus: `${artFlame(16, 46, .9)}<path d="M30 18V10" fill="none"/><ellipse cx="30" cy="9" rx="11" ry="2.4" fill="#fbf8f1"/>
+    <rect x="16" y="18" width="90" height="38" rx="7" fill="#ff6a48"/>
+    <g fill="${ART_GLASS}"><rect x="22" y="23" width="11" height="9" rx="2"/><rect x="36" y="23" width="11" height="9" rx="2"/><rect x="50" y="23" width="11" height="9" rx="2"/><rect x="64" y="23" width="11" height="9" rx="2"/><rect x="78" y="23" width="11" height="9" rx="2"/>
+    <rect x="22" y="38" width="11" height="9" rx="2"/><rect x="36" y="38" width="11" height="9" rx="2"/><rect x="50" y="38" width="11" height="9" rx="2"/><rect x="64" y="38" width="11" height="9" rx="2"/><rect x="92" y="23" width="11" height="24" rx="2"/></g>
+    ${artHead(27.5, 29, '#ffc642')}${artHead(41.5, 29, '#2fc79a')}${artHead(55.5, 29, '#5b8cff')}${artHead(69.5, 29, '#ffc642')}${artHead(83.5, 29, '#ff7aa8')}
+    ${artHead(27.5, 44, '#2fc79a')}${artHead(41.5, 44, '#ff7aa8')}${artHead(55.5, 44, '#ffc642')}${artHead(69.5, 44, '#5b8cff')}${artHead(97.5, 43, '#ffc642')}
+    <rect x="78" y="38" width="11" height="15" rx="1.5" fill="#1c1a2e"/>
+    <circle cx="32" cy="58" r="5" fill="#3a3650"/><circle cx="90" cy="58" r="5" fill="#3a3650"/>`,
+  // Een duizendpoot van ronde cabines, met heel veel pootjes.
+  Duizendpoot: `${artFlame(18, 40, .8)}
+    <path d="M22 46L19 54M27 47L28 55M36 48L33 56M41 48L42 56M50 46L47 54M55 47L56 55M64 48L61 56M69 48L70 56M78 46L75 54M83 47L84 55" fill="none" stroke-width="2"/>
+    <g fill="#2fc79a"><circle cx="25" cy="40" r="8"/><circle cx="39" cy="42" r="8"/><circle cx="53" cy="40" r="8"/><circle cx="67" cy="42" r="8"/><circle cx="81" cy="40" r="8"/></g>
+    <g fill="${ART_GLASS}" stroke-width="1.5"><circle cx="25" cy="39" r="3.5"/><circle cx="39" cy="41" r="3.5"/><circle cx="53" cy="39" r="3.5"/><circle cx="67" cy="41" r="3.5"/><circle cx="81" cy="39" r="3.5"/></g>
+    <path d="M97 29Q98 16 106 13M101 30Q106 20 114 20" fill="none" stroke-width="1.8"/><circle cx="106" cy="13" r="2" fill="#ff7aa8"/><circle cx="114" cy="20" r="2" fill="#ff7aa8"/>
+    <circle cx="97" cy="37" r="10" fill="#ffc642"/>${artEye(96, 33, 3.6)}${artEye(103, 35, 3.2)}<path d="M95 42Q99 45 104 42" fill="none" stroke-width="1.6"/>`,
+};
+const ART_STARS = '<g fill="#fff" stroke="none" opacity=".75"><circle cx="8" cy="8" r=".9"/><circle cx="31" cy="64" r=".7"/><circle cx="57" cy="5" r=".8"/><circle cx="93" cy="62" r=".9"/><circle cx="113" cy="8" r=".7"/><circle cx="116" cy="52" r=".8"/><circle cx="4" cy="60" r=".7"/></g>';
+function shipArt(t, cls = '') {
+  const art = SHIP_ART[SHIP_TYPES[t].name];
+  return `<svg class="ship-art${cls ? ' ' + cls : ''}" viewBox="0 0 120 70" aria-hidden="true">${ART_STARS}<g class="halo" stroke-linejoin="round" stroke-linecap="round">${art}</g><g stroke="#1c1a2e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${art}</g></svg>`;
+}
 // Kapitein: het schip van type t na n uitbreidingen. Het verbruik groeit met de tonnage: (1 + ton/400)/2 per 10 mln km
 // (een schatting: in het origineel hangt één van de twee worpen voor het verbruik af van de tonnage, OPERATIONS).
 // x: kleine extra's zonder extra tonnage (zie upgradeShip), in de eenheden van het origineel: { cargo: ton, pax, fuel },
@@ -3698,7 +3807,7 @@ function viewShip() {
     <div class="box">
       <h2>${kadet() ? sh.name + ' <span class="small muted">(' + sh.model + ')</span>' : sh.name + ' <span class="small muted">(' + nf.format(sh.tons) + ' ton)</span>'}</h2>
       <p class="small muted" style="margin:.1rem 0 .4rem">${SHIP_TYPES[sh.type].about}</p>
-      <svg viewBox="-12 -5 24 10" style="width:100%;max-height:5.5rem;border-radius:8px;display:block;margin-bottom:.5rem" aria-hidden="true"><rect x="-12" y="-5" width="24" height="10" fill="#1d1b32"/>${starsSVG(24, 10, 18).replace(/cx="([\d.]+)" cy="([\d.]+)"/g, (m, x, y) => `cx="${(x - 12).toFixed(1)}" cy="${(y - 5).toFixed(1)}"`)}${shipShape(0, 0, '#ffc642', -8, 2.6 + Math.min(S.ship, 5) * .4)}</svg>
+      ${shipArt(sh.type, 'big')}
       <dl class="kv">
         <dt>Laadruim</dt><dd>${cargoUsed()} / ${sh.cargo} kratten</dd>
         <dt>Passagiers</dt><dd>${sh.seats} plaatsen</dd>
@@ -4241,7 +4350,7 @@ function showShipChoice(choice, saved) {
     const x = stats(t);
     const line = kad ? `${x.cargo} kratten · ${x.seats} ${x.seats === 1 ? 'plaats' : 'plaatsen'} · loon ${fmt(x.crew * WAGE)} per week`
       : `${x.cargo} kratten · ${x.seats} ${x.seats === 1 ? 'plaats' : 'plaatsen'} · tank ${x.tank} l · snelheid ${x.speed} · loon ${fmt(x.crew * WAGE)} per week`;
-    return `<button class="mode" data-type="${t}" aria-pressed="${t === pick}"><b>${SHIP_TYPES[t].name}</b><span>${SHIP_TYPES[t].about}</span><span class="small">${line}</span></button>`;
+    return `<button class="mode" data-type="${t}" aria-pressed="${t === pick}">${shipArt(t)}<b>${SHIP_TYPES[t].name}</b><span>${SHIP_TYPES[t].about}</span><span class="small">${line}</span></button>`;
   };
   openDialog(`<h2 id="dlg-title" style="margin:0">Kies je schip</h2>
     <p style="margin:0">${kad ? 'Elk schip kan iets anders goed. Meer kratten = meer goederen per reis. Meer plaatsen = meer passagiers. Een grotere bemanning kost meer loon.'
@@ -5343,10 +5452,14 @@ function shipTest(errors) {
     showIntro(null);
     const nb = $('#overlay [data-start="new"]'); if (nb) nb.click();
     const cards = document.querySelectorAll('#overlay [data-type]').length;
+    // Elk schip heeft een eigen tekening, op de keuzekaart en in het tabblad Schip.
+    const arts = [...document.querySelectorAll('#overlay [data-type] svg.ship-art')].map((x) => x.innerHTML);
+    c.art = arts.length === 12 && new Set(arts).size === 12;
     const card = $('#overlay [data-type="9"]'); if (card) card.click();
     const go = $('#overlay [data-start="go"]'); if (go) go.click();
     closeDialog();
     c.choice = cards === 12 && S.model === 9 && ship().cargo === 60 && S.fuel === ship().tank && S.mode === 'kapitein';
+    c.shipTabArt = viewShip().includes(shipArt(9, 'big'));
     // Uitbreiden op Grindel (Kapitein): +200 ton en de stappen van de Vrachtezel, als de werf een plaats vrij heeft. Vanaf week 3.
     const yard = specialAt('werf');
     newGame(20, 'normaal', 501, 'kapitein', 9); S.planet = yard; S.cash = 1e6; S.week = 2; S.yardDeal = { price: kub(40000) };
