@@ -1,7 +1,8 @@
 // Meet hoe winbaar het spel is: speelt index.html?bench in Chrome zonder venster (zie bench() in index.html).
 // Voorbeeld: npm run bench -- --weeks 30 --level normaal --bot slim,invest --games 20 --at 10,20 --detail --json uit.json
 // Opties: --weeks, --level (makkelijk/normaal/moeilijk), --mode (kapitein/kadet), --bot (simpel,slim,invest),
-// --games, --seed, --at (tussenstand na die weken), --detail (geld per week per soort), --json (bewaar de uitkomst).
+// --games, --seed, --at (tussenstand na die weken), --detail (geld per week per soort), --json (bewaar de uitkomst),
+// --race 200 (vrij spel vanaf week 1 zoals in het origineel: wie haalt als eerste het doel, binnen hoogstens 200 weken?).
 // Chrome: zet CHROME=/pad/naar/chrome als het niet op de gewone plaats staat.
 'use strict';
 const fs = require('fs');
@@ -20,7 +21,7 @@ for (let i = 0; i < args.length; i++) {
 }
 
 const query = new URLSearchParams({ bench: '' });
-for (const k of ['weeks', 'level', 'mode', 'games', 'seed', 'bot', 'at']) if (typeof opts[k] === 'string') query.set(k, opts[k]);
+for (const k of ['weeks', 'level', 'mode', 'games', 'seed', 'bot', 'at', 'race']) if (typeof opts[k] === 'string') query.set(k, opts[k]);
 if (opts.detail) query.set('detail', '');
 
 const chrome = [
@@ -56,7 +57,7 @@ if (typeof opts.json === 'string') fs.writeFileSync(path.resolve(opts.json), JSO
 const eur = (v) => (v === null || v === undefined ? '–' : '€ ' + Math.round(v).toLocaleString('nl-BE'));
 const cols = (cells, widths) => cells.map((c, i) => String(c).padEnd(widths[i])).join('  ');
 const st = out.settings;
-console.log(`${st.weeks} weken · ${st.level} · ${st.mode} · ${st.games} spellen per testspeler (seed ${st.seed + 1} tot ${st.seed + st.games})\n`);
+console.log(`${st.race ? 'vrij spel tot het doel, hoogstens ' + st.race : st.weeks} weken · ${st.level} · ${st.mode} · ${st.games} spellen per testspeler (seed ${st.seed + 1} tot ${st.seed + st.games})\n`);
 const widths = [10, 9, 7, 13, 13, 13, 11, 5, 5];
 const head = ['speler', 'gewonnen', 'plaats', 'nettowaarde', 'gem. conc.', 'beste conc.', 'schuldvrij', 'vast', 'schip'];
 console.log(cols(head, widths));
@@ -65,6 +66,11 @@ for (const [bot, b] of Object.entries(out.bots)) {
   console.log(cols([bot, b.wins + '/' + b.games, b.rank, eur(b.nw), eur(b.aiAvg), eur(b.aiBest), free, b.stuck, b.ship], widths));
   for (const [w, a] of Object.entries(b.at || {})) {
     console.log(cols(['  na ' + w, a.wins + '/' + b.games, a.rank, eur(a.nw), eur(a.aiAvg), eur(a.aiBest)], widths));
+  }
+  if (b.race) {
+    const r = b.race;
+    console.log(`  race tot het doel: jij eerst ${r.me}/${b.games}${r.meWeek ? ' (week ' + r.meWeek + ')' : ''}, een concurrent eerst ${r.ai}/${b.games}, niemand binnen ${st.race} weken ${r.none}/${b.games}`
+      + (r.week ? ', mediaan week ' + r.week : ''));
   }
   if (b.errors.length) console.log('  fouten: ' + b.errors.join(' | '));
 }

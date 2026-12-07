@@ -3091,12 +3091,13 @@ function rememberMissed(type) {
 // ---------- start ----------
 // ---------- testspelers (?bench, voor ontwikkelaars) ----------
 // Speelt veel spellen na elkaar met een testspeler en meet hoe vaak die wint. Start met npm run bench (scripts/bench.js).
-// Instellen via de URL: ?bench&bot=simpel,slim,invest&weeks=30&level=normaal&mode=kapitein&games=20&seed=5000&at=10,20&detail
+// Instellen via de URL: ?bench&bot=simpel,slim,invest&weeks=30&level=normaal&mode=kapitein&games=20&seed=5000&at=10,20&detail&race=200
 // - simpel: speelt zoals de zelftest. Koopt alleen wat hij meteen kan betalen, verzekert altijd, lost Flitskrediet nooit af.
 // - slim: leent om zijn ruim te vullen met de beste goederen voor één bestemming, verzekert als dat goedkoop is
 //   (premie onder 5% van de lading) en lost met wat overblijft eerst de bank en dan Flitskrediet af.
 // - invest: speelt zoals slim en koopt een groter schip zodra hij dat kan betalen, tot 10 weken voor het einde.
 // at: de tussenstand na die weken. detail: waar het geld van jou en van de concurrenten vandaan komt, per week.
+// race: vrij spel vanaf week 1, zoals in het origineel. Het spel loopt tot iemand het doel haalt (FREE_GOAL), hoogstens zoveel weken.
 const BOT_NAMES = ['simpel', 'slim', 'invest'];
 function benchPlan(only) {
   let best = null;
@@ -3140,7 +3141,7 @@ function benchTurn(bot, F) {
   } else {
     const yard = PLANETS.findIndex((p) => p.special === 'werf');
     const room = () => creditLimit() - S.loan;
-    const nextShip = () => (bot === 'invest' && yardOpen() && S.ship < SHIPS.length - 1 && S.weeks - S.week >= 10 ? SHIPS[S.ship + 1].price - shipValue() : null);
+    const nextShip = () => (bot === 'invest' && yardOpen() && S.ship < SHIPS.length - 1 && (S.free || S.weeks - S.week >= 10) ? SHIPS[S.ship + 1].price - shipValue() : null);
     let cost = nextShip();
     if (cost !== null && S.planet === yard && cost <= S.cash + room() - 3 * wage()) {
       if (cost > S.cash) bank('leen', Math.min(room(), Math.ceil(cost - S.cash + 1)));
@@ -3174,7 +3175,8 @@ function benchGame(bot, o, seed, F) {
     return { nw: netWorth(), rank: ai.filter((v) => v > netWorth()).length + 1, aiAvg: Math.round(ai.reduce((a, b) => a + b, 0) / ai.length), aiBest: Math.max(...ai) };
   };
   const r = { at: {}, debtFree: S.flits ? null : 0, stuck: null };
-  while (!S.over) {
+  if (o.race) startFree();
+  while (!S.over && !(o.race && (S.free.winners.length || S.week > o.race))) {
     const w = S.week;
     benchTurn(bot, F);
     if (S.week === w) { r.stuck = w; break; } // kan niet vertrekken: schuld boven de limiet of geld onder nul
@@ -3183,7 +3185,8 @@ function benchGame(bot, o, seed, F) {
     if (o.at.includes(w)) r.at[w] = standing();
   }
   if (F) F.ai.totaal = (F.ai.totaal || 0) + aiCash() - ai0;
-  return { ...r, ...standing(), ship: S.ship, over: S.over || 'vast' };
+  if (o.race) r.race = S.free.winners.length ? { who: S.free.winners[0].who, week: S.free.winners[0].week } : null;
+  return { ...r, ...standing(), ship: S.ship, over: S.over || (o.race ? 'race' : 'vast') };
 }
 // Met detail: meet de geldstromen van de concurrenten per regel.
 function benchTrackAi(F) {
@@ -3200,7 +3203,7 @@ function bench() {
   toast = () => {}; beep = () => {}; showArrival = () => {}; animateTrip = () => {}; render = () => {};
   const q = new URLSearchParams(location.search);
   const list = (k, d) => (q.get(k) || d).split(',').filter(Boolean);
-  const o = { weeks: +(q.get('weeks') || 30), level: q.get('level') || 'normaal', mode: q.get('mode') === 'kadet' ? 'kadet' : 'kapitein', games: +(q.get('games') || 20), seed: +(q.get('seed') || 5000), at: list('at', '').map(Number) };
+  const o = { weeks: +(q.get('weeks') || 30), level: q.get('level') || 'normaal', mode: q.get('mode') === 'kadet' ? 'kadet' : 'kapitein', games: +(q.get('games') || 20), seed: +(q.get('seed') || 5000), at: list('at', '').map(Number), race: +(q.get('race') || 0) };
   const bots = list('bot', BOT_NAMES.join(',')).filter((b) => BOT_NAMES.includes(b));
   const med = (a) => { const b = a.filter((v) => v !== null).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
   const sumUp = (gs) => ({ wins: gs.filter((g) => g.rank === 1).length, rank: med(gs.map((g) => g.rank)), nw: med(gs.map((g) => g.nw)), aiAvg: med(gs.map((g) => g.aiAvg)), aiBest: med(gs.map((g) => g.aiBest)) });
@@ -3218,6 +3221,11 @@ function bench() {
       debtFreeWeek: med(ok.map((g) => g.debtFree)), neverDebtFree: ok.filter((g) => g.debtFree === null).length,
       stuck: ok.filter((g) => g.stuck).length, bankrupt: ok.filter((g) => g.over === 'failliet').length, ship: med(ok.map((g) => g.ship)), at: {} };
     for (const w of o.at) b.at[w] = sumUp(ok.filter((g) => g.at[w]).map((g) => g.at[w]));
+    if (o.race) {
+      const won = ok.filter((g) => g.race);
+      b.race = { me: won.filter((g) => g.race.who === -1).length, ai: won.filter((g) => g.race.who !== -1).length, none: ok.length - won.length,
+        week: med(won.map((g) => g.race.week)), meWeek: med(won.filter((g) => g.race.who === -1).map((g) => g.race.week)) };
+    }
     if (F) {
       const per = (obj, n) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, Math.round(v / Math.max(1, n))]));
       b.flows = { me: per(F.me, F.weeks), ai: per(F.ai, F.weeks * S.ais.length) };
