@@ -71,23 +71,23 @@ Kan een speler door zijn schuld niet vertrekken, dan betaalt hij eerst terug wat
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
 | **10 weken** | | | |
-| Zwakke speler | 10% | 15% | 8% |
-| Gemiddelde speler | 15% | 10% (!) | 0% (!) |
-| Goede speler | 20% | 15% | 8% (!) |
+| Zwakke speler | 15% | 15% | 5% |
+| Gemiddelde speler | 20% | 15% | 3% (!) |
+| Goede speler | 28% | 18% | 13% (!) |
 | **20 weken** | | | |
-| Zwakke speler | 5% | 13% | 5% |
-| Gemiddelde speler | 53% | 28% | 8% (!) |
-| Goede speler | 60% | 50% | 13% (!) |
-| Speler met groter schip | 45% | 33% | 13% (!) |
+| Zwakke speler | 15% | 3% | 8% |
+| Gemiddelde speler | 68% | 30% | 3% (!) |
+| Goede speler | 50% | 45% | 13% (!) |
+| Speler met groter schip | 48% | 48% | 13% (!) |
 | **30 weken** | | | |
-| Zwakke speler | 10% | 10% | 3% |
-| Gemiddelde speler | 80% | 45% | 10% (!) |
-| Goede speler | 85% | 68% | 35% |
-| Speler met groter schip | 60% | 58% | 20% |
+| Zwakke speler | 25% | 8% | 0% |
+| Gemiddelde speler | 78% | 58% | 15% |
+| Goede speler | 80% | 68% | 20% |
+| Speler met groter schip | 63% | 38% | 20% |
 
 - (!) In 10 weken is een leerling vooral bezig met zijn schuld bij Flitskrediet af te betalen.
 - (!) De zwakke speler wint in Kapitein bijna nooit. Hij lost zijn schuld bij Flitskrediet pas af als het moet en betaalt dus veel rente.
-- (!) Op moeilijk raken de zwakke en de gemiddelde speler soms vast: hun schuld is hoger dan de limiet en ze kunnen niet genoeg terugbetalen om te vertrekken (in een spel van 30 weken 13 à 14 van de 40 keer).
+- (!) Op moeilijk raken de zwakke en de gemiddelde speler soms vast: hun schuld is hoger dan de limiet en ze kunnen niet genoeg terugbetalen om te vertrekken (in een spel van 30 weken 11 à 13 van de 40 keer).
 
 ### Kadet
 
@@ -118,9 +118,9 @@ Testspelers speelden vrij spel vanaf week 1, zoals in het origineel, telkens 20 
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
 | Speler die alleen handelt | nooit | nooit | nooit |
-| Speler die ook belegt | 85%, rond week 70 | 65%, rond week 75 | 20%, rond week 85 |
+| Speler die ook belegt | 95%, rond week 70 | 85%, rond week 75 | 55%, rond week 85 |
 
-Wie alleen handelt, verliest altijd: vanaf week 50 groeit het geld van de concurrenten elke week. Investeringen helpen het meest. Elk ander schip dat op die planeet landt, betaalt je. Ook in het origineel betalen de concurrenten voor jouw investeringen. De belegger had op het einde 16 tot 17 investeringen en € 70.000 tot € 150.000 aan aandelen.
+Wie alleen handelt, verliest altijd: vanaf week 50 groeit het geld van de concurrenten elke week. Investeringen helpen het meest. Elk ander schip dat op die planeet landt, betaalt je. Ook in het origineel betalen de concurrenten voor jouw investeringen. De belegger had op het einde 16 tot 18 investeringen en € 140.000 tot € 180.000 aan aandelen.
 
 ## Lokaal bekijken
 
