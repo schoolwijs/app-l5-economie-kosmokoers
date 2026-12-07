@@ -6,8 +6,9 @@
   "main": "desktop.js",
   "license": "MIT",
   "scripts": {
-    "build": "node --check desktop.js && node scripts/check-html.js",
-    "start": "electron ."
+    "build": "node --check desktop.js && node --check scripts/bench.js && node scripts/check-html.js",
+    "start": "electron .",
+    "bench": "node scripts/bench.js"
   },
   "devDependencies": {
     "electron": "^45.6.1"
