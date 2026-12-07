@@ -577,7 +577,8 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
     fuel: SHIPS[0].tank, cargo: {}, bought: {}, wageDue: 0, insured: false, insuredValue: 0, claims: 0,
     adsPax: 0, adsGoods: 0, ticket: 45,
     shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), stockWeek: 0,
-    stocks: [42, 75, 118, 60, 88, 35, 55].map((p) => ({ price: p, trend: 0, hist: [p], crashed: false })),
+    // Beurs zoals in het origineel (ECONOMY): 1.700 − 100 × planeet kubar, trend 50.
+    stocks: PLANETS.map((_, i) => 170 - 10 * i).map((p) => ({ price: p, trend: 50, hist: [p], crashed: false })),
     supply: SUPPLY0.map((r) => r.slice()), avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: 0, facs: [], offer: null,
     events: [], next: [], ais: [], late: [], hist: [], trendPaid: 0,
     q: { asked: 0, right: 0, again: [], seen: {}, count: {}, rightBy: {}, missed: [] },
@@ -639,12 +640,14 @@ function genEvents() {
   const n = 1 + (rand() < 0.45 ? 1 : 0);
   for (let k = 0; k < n; k++) {
     const type = pick(kadet() ? ['hype', 'staking', 'tekort', 'overschot', 'tekort', 'overschot']
-      : ['hype', 'staking', 'tekort', 'overschot', 'tekort', 'overschot', 'belasting', 'beursop', 'beursneer']);
+      : ['hype', 'staking', 'tekort', 'overschot', 'tekort', 'overschot', 'belasting']);
     const p = rint(0, PLANETS.length - 1);
     const g = rint(0, GOODS.length - 1);
     if (type === 'hype' && (S.events.some((e) => e.type === 'hype') || list.some((e) => e.type === 'hype'))) continue;
     list.push({ type, p, g, weeks: type === 'hype' || type === 'belasting' ? 3 : type === 'staking' ? 2 : 1 });
   }
+  // Beursnieuws zoals in het origineel (ECONOMY): vanaf week 4, met 15% kans per week. Niet in Kadet.
+  if (!kadet() && S.week + 1 >= 4 && rand() < 0.15) list.push({ type: pick(['beursop', 'beursneer']), p: rint(0, PLANETS.length - 1), weeks: 1 });
   if (rand() < 0.6) {
     list.push({ type: pick(['piraten', 'piraten', 'meteoren', 'zonnestorm']), p: rint(0, PLANETS.length - 1), weeks: 1 });
   }
@@ -679,8 +682,14 @@ function activateEvents() {
   for (const e of S.next) {
     if (e.type === 'tekort') S.supply[e.p][e.g] = 0.03;
     if (e.type === 'overschot') S.supply[e.p][e.g] = 0.97;
-    if (e.type === 'beursop') S.stocks[e.p].trend = clamp(S.stocks[e.p].trend + 0.7, -1, 1);
-    if (e.type === 'beursneer') S.stocks[e.p].trend = clamp(S.stocks[e.p].trend - 0.7, -1, 1);
+    // Beursnieuws: de koers springt 25 tot 50% en de trend wordt 50. Alleen boven € 25 (origineel 250 kubar).
+    const st = S.stocks[e.p];
+    if ((e.type === 'beursop' || e.type === 'beursneer') && st && !st.crashed && st.price > 25) {
+      const k = (25 + rint(1, 100) / 4) / 100;
+      st.price = Math.floor(st.price * (e.type === 'beursop' ? 1 + k : 1 - k) * 100) / 100;
+      st.trend = 50;
+      st.hist[st.hist.length - 1] = st.price;
+    }
     S.events.push({ ...e });
   }
 }
@@ -1100,21 +1109,7 @@ function endWeek(dest, report, myTime) {
   if (fi) { S.flits += fi; report.lines.push(['Rente bij Flitskrediet (' + pct(FLITS_RATE) + ') komt bij je schuld', -fi]); }
   if (S.flits > FLITS_LIMIT * 0.85 && S.flits <= FLITS_LIMIT) report.lines.push(['Let op: je schuld bij Flitskrediet is ' + fmt(S.flits) + '. Boven ' + fmt(FLITS_LIMIT) + ' neemt Flitskrediet je schip af. Betaal snel iets terug.', null]);
 
-  // Beurs: koersen volgen trends. Een stijging geeft meer kans op een nieuwe stijging.
-  S.stocks.forEach((st, i) => {
-    if (st.crashed) { st.price = 40; st.trend = 0.3; st.crashed = false; st.hist.push(st.price); if (st.hist.length > 20) st.hist.shift(); return; }
-    const ch = st.trend * 0.05 + (rand() - 0.5) * 0.09;
-    st.trend = ch > 0 ? Math.min(1, st.trend + 0.15) : Math.max(-1, st.trend - 0.25);
-    if (rand() < 0.08) st.trend = -st.trend * 0.6;
-    st.price = round2(st.price * (1 + ch));
-    if (st.price < 4) {
-      st.price = 0; st.crashed = true;
-      if (S.shares[i] > 0) report.lines.push(['Beurskrach op ' + PLANETS[i].name + '! Je aandelen daar zijn niets meer waard.', null]);
-      S.shares[i] = 0; S.shareCost[i] = 0;
-    }
-    st.hist.push(st.price);
-    if (st.hist.length > 20) st.hist.shift();
-  });
+  updateStocks(report);
 
   // Het aanbod verandert.
   updateSupply();
@@ -1204,6 +1199,31 @@ function endWeek(dest, report, myTime) {
   save();
   render();
   animateTrip(from, S.planet, () => showArrival(report));
+}
+
+// Beurs zoals in het origineel (ECONOMY), bedragen gedeeld door 10. Een worp van 1 tot 95 beslist:
+// niet boven de trend = omhoog. Na een stijging gaat de trend omhoog (tot 85), na een daling omlaag (tot 15).
+// Een gewone week: 1 tot 10% van de koers. Onder € 25: een sprong van € 5 tot € 7,50 met trend 1, dus bijna zeker
+// een krach. Bij 0 is iedereen zijn aandelen kwijt. De week erna start de beurs opnieuw op € 100.
+function updateStocks(report) {
+  S.stocks.forEach((st, i) => {
+    if (st.trend > -1.01 && st.trend < 1.01 && st.price >= 25) st.trend = 50; // spel van voor deze regels
+    if (st.crashed) { st.price = 100; st.trend = 50; st.crashed = false; }
+    else {
+      let ch;
+      if (st.price < 25) { ch = rint(500, 750) / 100; st.trend = 1; }
+      else ch = round2(st.price * rint(1, 10) / 100);
+      if (rint(1, 95) <= st.trend) { st.trend = st.trend > 50 ? Math.min(85, st.trend + 5) : 51; st.price = round2(st.price + ch); }
+      else { st.trend = st.trend <= 50 ? Math.max(15, st.trend - 5) : 50; st.price = Math.max(0, round2(st.price - ch)); }
+      if (st.price <= 0) {
+        st.price = 0; st.crashed = true;
+        if (S.shares[i] > 0 && report) report.lines.push(['Beurskrach op ' + PLANETS[i].name + '! Je aandelen daar zijn niets meer waard.', null]);
+        S.shares[i] = 0; S.shareCost[i] = 0;
+      }
+    }
+    st.hist.push(st.price);
+    if (st.hist.length > 20) st.hist.shift();
+  });
 }
 
 // ---------- mijlpalen ----------
@@ -2972,6 +2992,43 @@ function origTest(errors) {
       S.avail.forEach((r) => r.forEach((v, g) => { n++; if (!v) zero++; else { lo = Math.min(lo, v / GOODS[g].depth); hi = Math.max(hi, v / GOODS[g].depth); } }));
     }
     c.availRandom = zero / n > 0.55 && zero / n < 0.7 && lo < 0.2 && hi <= 0.5;
+    // Beurs (ECONOMY): start op 1.700 − 100 × planeet kubar (€ 170 tot € 110) met trend 50.
+    newGame(10, 'normaal', 14);
+    c.stockStart = S.stocks.every((st, i) => st.price === 170 - 10 * i && st.trend === 50);
+    // Een gewone week: 1 tot 10% omhoog of omlaag. Omhoog als een worp van 1 tot 95 niet boven de trend komt.
+    let ups = 0, okStep = true;
+    for (let k = 0; k < 300; k++) {
+      S.stocks[0] = { price: 100, trend: 50, hist: [100], crashed: false };
+      updateStocks(null);
+      const d = S.stocks[0].price - 100;
+      if (d > 0) ups++;
+      if (Math.abs(d) < 1 || Math.abs(d) > 10 || Math.round(d) !== d) okStep = false;
+    }
+    c.stockMove = okStep && ups / 300 > 0.44 && ups / 300 < 0.62;
+    // Onder € 25: een sprong van € 5 tot € 7,50 met trend 1, dus bijna zeker omlaag. Bij 0 een krach: iedereen verliest zijn aandelen.
+    let falls = 0;
+    for (let k = 0; k < 40; k++) {
+      S.stocks[0] = { price: 20, trend: 80, hist: [20], crashed: false };
+      updateStocks(null);
+      const d = 20 - S.stocks[0].price;
+      if (d >= 5 && d <= 7.5) falls++;
+    }
+    S.stocks[0] = { price: 4, trend: 50, hist: [4], crashed: false }; S.shares[0] = 10; S.shareCost[0] = 50;
+    updateStocks(null);
+    const crashed = S.stocks[0].crashed && S.stocks[0].price === 0 && S.shares[0] === 0;
+    updateStocks(null);
+    c.stockCrash = falls >= 38 && crashed && !S.stocks[0].crashed && S.stocks[0].price === 100 && S.stocks[0].trend === 50;
+    // Beursnieuws: een sprong van 25 tot 50% en trend 50, alleen boven € 25. Pas vanaf week 4, met 15% kans per week.
+    S.stocks[2] = { price: 100, trend: 80, hist: [100], crashed: false };
+    S.events = []; S.next = [{ type: 'beursop', p: 2, weeks: 1 }]; activateEvents();
+    const jump = S.stocks[2].price;
+    let early = 0, later = 0;
+    for (let k = 0; k < 400; k++) {
+      S.events = [];
+      S.week = 1; early += genEvents().filter((e) => e.type.startsWith('beurs')).length;
+      S.week = 5; later += genEvents().filter((e) => e.type.startsWith('beurs')).length;
+    }
+    c.stockNews = jump >= 125 && jump <= 150 && S.stocks[2].trend === 50 && early === 0 && later / 400 > 0.1 && later / 400 < 0.2;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
