@@ -51,30 +51,56 @@ Oefent een leerling vrij, dan kiest de leerling deze instellingen zelf.
 
 ## Hoe vaak win je?
 
-Testspelers speelden telkens 40 spellen (`npm run bench`). De **goede speler** leent om zijn ruim te vullen en lost zijn schulden snel af. De **zwakke speler** koopt alleen wat hij meteen kan betalen. Een echte leerling speelt meestal ergens tussenin. Een (!) betekent: nog te moeilijk. Dat sturen we later bij.
+Testspelers speelden telkens 40 spellen (`npm run bench`). Een (!) betekent: nog te moeilijk. Dat sturen we later bij.
+
+- **Zwakke speler**: koopt per reis één goed dat hij meteen kan betalen en verzekert altijd.
+- **Gemiddelde speler**: vult zijn ruim met de beste goederen voor één bestemming. Hij leent nooit en verzekert altijd.
+- **Goede speler**: doet hetzelfde, maar leent om zijn ruim te vullen. Hij verzekert alleen als het goedkoop is en lost zijn schulden snel af.
+- **Speler met groter schip**: speelt zoals de goede speler en koopt een groter schip met eigen geld, tot 10 weken voor het einde. In een spel van 10 weken koopt hij dus geen schip.
 
 ### Kapitein
 
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
-| Goede speler, 10 weken | 20% (!) | 10% (!) | 8% (!) |
-| Goede speler, 20 weken | 55% | 33% | 8% (!) |
-| Goede speler, 30 weken | 75% | 48% | 18% |
-| Zwakke speler | 3 tot 8% | 3 tot 18% | 0 tot 10% |
+| **10 weken** | | | |
+| Zwakke speler | 5% | 3% | 0% |
+| Gemiddelde speler | 5% (!) | 3% (!) | 3% (!) |
+| Goede speler | 20% | 10% (!) | 8% (!) |
+| **20 weken** | | | |
+| Zwakke speler | 8% | 18% | 0% |
+| Gemiddelde speler | 10% (!) | 3% (!) | 0% (!) |
+| Goede speler | 55% | 33% | 8% (!) |
+| Speler met groter schip | 28% | 23% | 5% (!) |
+| **30 weken** | | | |
+| Zwakke speler | 3% | 13% | 10% |
+| Gemiddelde speler | 40% | 10% (!) | 3% (!) |
+| Goede speler | 75% | 48% | 18% |
+| Speler met groter schip | 45% | 43% | 18% |
 
-(!) In 10 weken is een leerling vooral bezig met zijn schuld bij Flitskrediet af te betalen.
+- (!) In 10 weken is een leerling vooral bezig met zijn schuld bij Flitskrediet af te betalen.
+- (!) Wie altijd verzekert, verliest bijna altijd. De premie verandert elke week en ligt tussen € 9 en € 9.000, zoals in het origineel. Gemiddeld is dat veel meer dan de schade die je kunt verwachten.
 
 ### Kadet
 
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
-| Goede speler, 10 weken | 70% | 55% | 50% |
-| Goede speler, 20 weken | 65% | 60% | 55% |
-| Goede speler, 30 weken | 73% | 60% | 63% |
-| Zwakke speler | 13 tot 20% (!) | 5 tot 10% (!) | 5 tot 8% (!) |
+| **10 weken** | | | |
+| Zwakke speler | 63% | 38% | 30% |
+| Gemiddelde speler | 73% | 53% | 45% |
+| Goede speler | 73% | 60% | 53% |
+| **20 weken** | | | |
+| Zwakke speler | 55% | 43% | 40% |
+| Gemiddelde speler | 70% | 70% | 58% |
+| Goede speler | 68% | 65% | 55% |
+| Speler met groter schip | 100% | 100% | 93% |
+| **30 weken** | | | |
+| Zwakke speler | 75% | 58% | 68% |
+| Gemiddelde speler | 80% | 70% | 73% |
+| Goede speler | 80% | 60% | 68% |
+| Speler met groter schip | 100% | 100% | 93% |
 
-- (!) Kadet is bedoeld voor leerlingen die het moeilijker hebben. Toch wint de zwakke speler zelden.
-- (!) Leen je in Kadet om een groter schip te kopen, dan ga je vaak failliet. Je leenlimiet is 80% van je nettowaarde. Een schip telt maar voor 70% van zijn prijs mee in je nettowaarde. Na de koop zijn je nettowaarde en je limiet dus lager. Ligt je lening dan boven de limiet, dan ben je meteen failliet. Een testspeler die zo speelde, ging in een spel van 30 weken op normaal 24 van de 40 keer failliet. Met eigen geld won hij 39 van de 40 spellen.
+- In Kadet maakt lenen weinig verschil. Een groter schip kopen maakt het grootste verschil.
+- (!) Leen je in Kadet om een groter schip te kopen, dan ga je vaak failliet. Je leenlimiet is 80% van je nettowaarde. Een schip telt maar voor 70% van zijn prijs mee in je nettowaarde. Na de koop zijn je nettowaarde en je limiet dus lager. Ligt je lening dan boven de limiet, dan ben je meteen failliet. Een testspeler die zo speelde, ging in een spel van 30 weken op normaal 24 van de 40 keer failliet. Met eigen geld won hij 40 van de 40 spellen.
 
 ### Vrij spel
 
