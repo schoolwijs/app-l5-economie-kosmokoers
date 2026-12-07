@@ -44,10 +44,48 @@ Hoe het originele spel precies werkt, staat in de documentatie van [calibancode/
 ## Instellingen voor de leerkracht
 
 - **Aantal weken**: 10, 20 (standaard) of 30. Reken op ongeveer 2,5 minuut per week.
-- **Sterkte van de concurrenten**: makkelijk, normaal (standaard) of moeilijk. In Kapitein zijn dat de niveaus Tutorial, Novice en Beginner van het origineel: ze bepalen ook je startgeld, je schuld bij de start, de laagste prijzen en je geluk onderweg. Een testspeler die goed handelt, wint in Kapitein na 20 weken ongeveer de helft van de spellen op makkelijk, een derde op normaal en zelden op moeilijk. Na 30 weken is dat drie kwart, de helft en een vijfde. Na 10 weken wint hij zelden: dan is hij nog bezig met zijn schuld af te betalen.
+- **Sterkte van de concurrenten**: makkelijk, normaal (standaard) of moeilijk. In Kapitein zijn dat de niveaus Tutorial, Novice en Beginner van het origineel: ze bepalen ook je startgeld, je schuld bij de start, de laagste prijzen en je geluk onderweg. Hoe vaak je wint, staat bij [Hoe vaak win je?](#hoe-vaak-win-je).
 - **Versie**: Kadet (eenvoudig), Kapitein (volledig) of Leerling kiest (standaard). Kies je Kadet of Kapitein, dan ziet de leerling geen keuze. Kies je Kadet, kies dan best ook 10 weken en makkelijke concurrenten: de leerling kan die bij een opdracht niet zelf aanpassen.
 
 Oefent een leerling vrij, dan kiest de leerling deze instellingen zelf.
+
+## Hoe vaak win je?
+
+Testspelers speelden telkens 40 spellen (`npm run bench`). De **goede speler** leent om zijn ruim te vullen en lost zijn schulden snel af. De **zwakke speler** koopt alleen wat hij meteen kan betalen. Een echte leerling speelt meestal ergens tussenin. Een (!) betekent: nog te moeilijk. Dat sturen we later bij.
+
+### Kapitein
+
+| | makkelijk | normaal | moeilijk |
+|---|---|---|---|
+| Goede speler, 10 weken | 20% (!) | 10% (!) | 8% (!) |
+| Goede speler, 20 weken | 55% | 33% | 8% (!) |
+| Goede speler, 30 weken | 75% | 48% | 18% |
+| Zwakke speler | 3 tot 8% | 3 tot 18% | 0 tot 10% |
+
+(!) In 10 weken is een leerling vooral bezig met zijn schuld bij Flitskrediet af te betalen.
+
+### Kadet
+
+| | makkelijk | normaal | moeilijk |
+|---|---|---|---|
+| Goede speler, 10 weken | 70% | 55% | 50% |
+| Goede speler, 20 weken | 65% | 60% | 55% |
+| Goede speler, 30 weken | 73% | 60% | 63% |
+| Zwakke speler | 13 tot 20% (!) | 5 tot 10% (!) | 5 tot 8% (!) |
+
+- (!) Kadet is bedoeld voor leerlingen die het moeilijker hebben. Toch wint de zwakke speler zelden.
+- (!) Leen je in Kadet om een groter schip te kopen, dan ga je vaak failliet. Je leenlimiet is 80% van je nettowaarde. Een schip telt maar voor 70% van zijn prijs mee in je nettowaarde. Na de koop zijn je nettowaarde en je limiet dus lager. Ligt je lening dan boven de limiet, dan ben je meteen failliet. Een testspeler die zo speelde, ging in een spel van 30 weken op normaal 24 van de 40 keer failliet. Met eigen geld won hij 39 van de 40 spellen.
+
+### Vrij spel
+
+Testspelers speelden vrij spel vanaf week 1, zoals in het origineel, telkens 20 spellen. Wie haalt als eerste € 3 miljoen?
+
+| | makkelijk | normaal | moeilijk |
+|---|---|---|---|
+| Speler die alleen handelt | nooit | nooit | nooit |
+| Speler die ook belegt | 75%, rond week 80 | 55%, rond week 80 | 20%, rond week 90 |
+
+Wie alleen handelt, verliest altijd: vanaf week 50 groeit het geld van de concurrenten elke week. Investeringen helpen het meest. Elk ander schip dat op die planeet landt, betaalt je. Ook in het origineel betalen de concurrenten voor jouw investeringen. De belegger had op het einde 14 tot 17 investeringen en maar € 30.000 tot € 65.000 aan aandelen.
 
 ## Lokaal bekijken
 
