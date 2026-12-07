@@ -563,16 +563,33 @@ function insuranceTopUp() {
   return Math.max(1, Math.round(0.01 * extra * (1 + 0.15 * S.claims) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
 }
 const adsBase = () => 60 * (S.ship + 1);
-function paxBonus() {
-  const k = 0.6 * (1 - Math.exp(-S.adsPax / (ship().seats * 12)));
-  return PLANETS[S.planet].special === 'reclame' ? k * 1.5 : k;
+// Passagiers zoals in het origineel (OPERATIONS). De vraag is toeval tot je aantal plaatsen, plus reclame: het budget / 12,5
+// (origineel budget / 125 kubar). Op Velora werkt reclame 50% beter (nieuw). Er gaan mee: vraag × 100 / (prijs × straf),
+// hoogstens je aantal plaatsen. Tot € 400 is de straf 1; daarboven stijgt ze in treden, boven € 1.000 wil niemand mee.
+// De afstand speelt geen rol.
+const PAX_PENALTY = [[400, 1], [500, 1.5], [600, 2.25], [700, 3.25], [800, 4.75], [900, 7], [1000, 10]];
+const paxPenalty = (t) => { for (const [max, k] of PAX_PENALTY) if (t <= max) return k; return Infinity; };
+const paxAds = () => S.adsPax / 12.5 * (PLANETS[S.planet].special === 'reclame' ? 1.5 : 1);
+const paxFor = (demand, ticket) => Math.min(ship().seats, Math.floor(demand * 100 / (ticket * paxPenalty(ticket))));
+// Een worp zoals rnd(a, b) in het origineel: floor(a + toeval × (b − a + 1)).
+const rnd = (a, b) => Math.floor(a + rand() * (b - a + 1));
+function drawPax(ticket) {
+  const a = paxAds();
+  return paxFor(rint(0, ship().seats) + (a > 0 ? rnd(a / 4, a) : 0), ticket);
+}
+// Hoeveel passagiers je gemiddeld verwacht: het gemiddelde over alle mogelijke worpen.
+function expectedPaxAt(ticket) {
+  const a = paxAds(), seats = ship().seats;
+  const ads = a > 0 ? Array.from({ length: 12 }, (_, k) => Math.floor(a / 4 + (k + 0.5) / 12 * (a - a / 4 + 1))) : [0];
+  let sum = 0;
+  for (let base = 0; base <= seats; base++) for (const ad of ads) sum += paxFor(base + ad, ticket);
+  return sum / ((seats + 1) * ads.length);
 }
 function goodsAdsMult(amount, from) {
   const k = 1 - Math.exp(-amount / (ship().cargo * 6));
   return 1 + 0.8 * (PLANETS[from].special === 'reclame' ? Math.min(1, k * 1.5) : k);
 }
-function paxFrac(ticket, d) { return clamp(1.25 - 0.75 * ticket / p0(d), 0, 1) * (1 + paxBonus()); }
-const expectedPax = (d) => Math.min(ship().seats, Math.round(ship().seats * paxFrac(S.ticket, d)));
+const expectedPax = () => Math.round(expectedPaxAt(S.ticket));
 
 function aiNetWorth(ai) {
   const cargo = ai.cargo ? ai.cargo.qty * ai.cargo.avg : 0;
@@ -1082,7 +1099,7 @@ function depart(dest) {
 
   // Passagiers stappen in en betalen hun ticket.
   const d = dist(from, dest);
-  const pax = Math.min(ship().seats, Math.round(ship().seats * paxFrac(S.ticket, d) * (0.85 + rand() * 0.3)));
+  const pax = drawPax(S.ticket);
   const rev = pax * S.ticket;
   const ptax = Math.floor(rev * paxTax() / 100);
   S.cash += rev; S.taxDue = (S.taxDue || 0) + ptax; report.tax.pax = ptax;
@@ -1974,7 +1991,7 @@ function viewTravelKadet() {
 // Ticketprijs en reclame (onderaan bij Reizen).
 function paxBox() {
   const cur = S.planet;
-  const maxP = Math.round(p0(80) * 1.8);
+  const maxP = 1000;
   const adsSeg = (kind, current) => [0, 1, 2, 4].map((m) => {
     const a = m * adsBase();
     return `<button data-ads="${kind}" data-amount="${a}" aria-pressed="${current === a}">${a ? fmt(a) : 'Geen'}</button>`;
@@ -1985,7 +2002,7 @@ function paxBox() {
       <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen${kadet() ? '' : ' · belasting ' + paxTax() + '%'}</label>
       <input id="ticket" type="range" min="${MIN_TICKET}" max="${maxP}" step="5" value="${S.ticket}">
       <p class="small" id="ticket-summary" style="margin:.1rem 0 .45rem">${ticketSummaryHTML()}</p>
-      <p class="small muted">Een hogere prijs geeft minder passagiers, maar meer opbrengst per ticket.</p>
+      <p class="small muted">Een hogere prijs geeft minder passagiers, maar meer opbrengst per ticket.${kadet() ? '' : ' Boven ' + fmt(400) + ' haken veel meer mensen af. Boven ' + fmt(1000) + ' wil niemand mee.'} Reclame brengt meer passagiers.</p>
       <div class="small">Reclame voor passagiers (deze reis)</div>
       <div class="seg" role="group" aria-label="Reclame voor passagiers">${adsSeg('pax', S.adsPax)}</div>
       <div class="small" style="margin-top:.4rem">Reclame voor goederen (meer te koop op je volgende planeet)</div>
@@ -3155,6 +3172,14 @@ function origTest(errors) {
     let earlyRate = 0;
     for (let k = 0; k < 300; k++) { S.week = 3; earlyRate += genEvents().filter((e) => e.type === 'belasting').length; }
     c.rateNews = PLANETS.every((_, p) => tariff(p) === 4) && S.rates.ex === 1 && S.rates.pax === 15 && earlyRate === 0;
+    // Passagiers (OPERATIONS): vraag = toeval 0 tot je plaatsen + reclame. Mee: vraag × 100 / (prijs × straf), hoogstens je plaatsen.
+    // De afstand speelt geen rol. Boven € 400 een straf in treden, boven € 1.000 niemand.
+    newGame(10, 'normaal', 23); S.planet = 0; S.adsPax = 0;
+    let sum = 0; for (let k = 0; k < 700; k++) sum += drawPax(100);
+    const noAds = expectedPaxAt(100) === 3 && Math.abs(sum / 700 - 3) < 0.3 && Math.abs(expectedPaxAt(300) - 5 / 7) < 1e-9;
+    const steps2 = expectedPaxAt(450) === 0 && expectedPaxAt(1001) === 0 && expectedPax(5) === expectedPax(80);
+    S.adsPax = 125;
+    c.paxDemand = noAds && steps2 && expectedPaxAt(100) > 5;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
