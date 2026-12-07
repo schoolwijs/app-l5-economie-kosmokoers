@@ -376,9 +376,9 @@ const pct = (r) => nf.format(Math.round(r * 1000) / 10) + '%';
 // cash = startgeld, zinn = schuld bij Flitskrediet bij de start (bedragen gedeeld door 10).
 // ai: startgeld van de concurrenten (Kapitein), iq: hoeveel van hun laadruim ze vullen (in %).
 const ORIG = {
-  makkelijk: { name: 'Tutorial', d: 0, cash: 5000, zinn: 10000, ai: -5000, iq: 50 },
-  normaal: { name: 'Novice', d: 0, cash: 2500, zinn: 11000, ai: -8500, iq: 75 },
-  moeilijk: { name: 'Beginner', d: 1, cash: 0, zinn: 12000, ai: -12000, iq: 100 },
+  makkelijk: { name: 'Tutorial', d: 0, cash: 5000, zinn: 10000, ai: -5000, iq: 50, rate: 35 },
+  normaal: { name: 'Novice', d: 0, cash: 2500, zinn: 11000, ai: -8500, iq: 75, rate: 35 },
+  moeilijk: { name: 'Beginner', d: 1, cash: 0, zinn: 12000, ai: -12000, iq: 100, rate: 30 },
 };
 const orig = () => ORIG[S.level] || ORIG.normaal;
 
@@ -753,6 +753,27 @@ function activateEvents() {
 }
 
 // ---------- concurrenten ----------
+// Inhaalregels (Kapitein). In het origineel starten ze na beurt 15. Een spel hier duurt 10 tot 30 weken,
+// daarom starten ze hier na week 15 of na de helft van het spel als dat eerder is.
+const catchWeek = () => Math.min(15, Math.ceil(S.weeks / 2));
+// Basis voor vaste bedragen: rate × tonnage / 4 (origineel), gedeeld door 10. Kruimel op normaal: € 350.
+const aiBase = (ai) => Math.floor(orig().rate * SHIPS[ai.ship].tons / 4) / 10;
+// Wie voorstaat, betaalt een deel van de prijs (origineel per bedrijf: 70, 70, 90, 90, 65 of 60 tot 100%).
+const AI_DISCOUNT = [70, 70, 90, 90, 65, 60];
+// Vaste verkoopopbrengst voor wie achterstaat: basis × een worp. N = nettowaarde concurrent, H = jouw nettowaarde.
+// Met één speler is de armste speler ook de rijkste, dus de regels met 'armste < rijkste' vallen weg.
+function aiPayoutMult(i, N, H) {
+  const draw = (p, a, b, c, d) => (rand() < p ? rint(a, b) : rint(c, d));
+  switch (i) {
+    case 0: return N < 0.7 * H ? draw(1 / 3, 5, 20, 6, 18) : rint(5, 18);
+    case 1: return N < 0.6 * H ? draw(1 / 3, 5, 20, 6, 18) : rint(6, 17);
+    case 2: return N < 0.5 * H ? rint(4, 18) : rint(3, 18);
+    case 3: return N < 0.4 * H ? rint(3, 18) : rint(1, 18);
+    case 4: return N < 0.8 * H ? draw(1 / 4, 8, 22, 8, 19) : rint(8, 18);
+    default: return N < 0.85 * H ? draw(1 / 4, 10, 22, 10, 19) : rint(8, 18);
+  }
+}
+
 // Zoals in het origineel (OPPONENTS): een concurrent verkoopt eerst zijn lading tegen de prijs van de planeet.
 // Dan kiest hij het goed met de grootste marge tot het plafond: de prijs moet onder 90% van het plafond liggen
 // en er moet meer dan laadruim / 16 kratten te koop zijn. Hij koopt laadruim × iQ / 100 kratten (iQ 50, 75 of 100),
@@ -762,10 +783,14 @@ function activateEvents() {
 function aiTrade(ai, report) {
   const p = ai.planet;
   const here = report && p === S.planet;
+  const catchUp = !kadet() && S.week > catchWeek();
+  const N = aiNetWorth(ai), H = netWorth();
   let soldGood = -1, soldText = null, boughtText = null;
   if (ai.cargo) {
     const { g, qty } = ai.cargo;
-    ai.cash += qty * price(p, g);
+    // Inhalen: wie achterstaat, krijgt een vast bedrag in plaats van de opbrengst (vanaf week 50 iedereen).
+    if (catchUp && (N < H || S.week >= 50)) ai.cash += Math.floor(aiBase(ai) * aiPayoutMult(ai.i, N, H));
+    else ai.cash += qty * price(p, g);
     S.avail[p][g] += qty;
     ai.cargo = null;
     soldGood = g;
@@ -786,7 +811,9 @@ function aiTrade(ai, report) {
   if (best >= 0) {
     const qty = Math.min(S.avail[p][best], Math.floor(cap * orig().iq / 100));
     const pr = price(p, best);
-    ai.cash -= qty * pr;
+    // Inhalen: wie achterstaat, krijgt zijn lading gratis. Wie voorstaat, krijgt korting.
+    if (!catchUp) ai.cash -= qty * pr;
+    else if (N > H) ai.cash -= Math.floor(qty * pr * rint(AI_DISCOUNT[ai.i], 100) / 100);
     S.avail[p][best] -= qty;
     ai.cargo = { g: best, qty, avg: pr };
     ai.tag = best;
@@ -3303,6 +3330,29 @@ function origTest(errors) {
     const starts = ['makkelijk', 'normaal', 'moeilijk'].map((l) => { newGame(10, l, 31); return startCash(S.ais[0]); });
     newGame(10, 'makkelijk', 31, 'kadet'); const kadetStart = startCash(S.ais[0]);
     c.opponents = choiceOk && noCosts && JSON.stringify(starts) === '[-5000,-8500,-12000]' && kadetStart === START_CASH;
+    // Inhalen (OPPONENTS): na de inhaalweek krijgt een concurrent die achterstaat zijn lading gratis, en wie voorstaat
+    // betaalt 60 tot 100% (Max Marge: 70 tot 100%). Wie achterstaat, krijgt bij verkoop een vast bedrag:
+    // basis × 5 tot 20 (basis = 35 × tonnage / 4, gedeeld door 10), los van wat hij verkoopt.
+    const aiSetup = (week, rich, seed) => {
+      newGame(10, 'normaal', seed); S.week = week; S.cash = rich ? 1e6 : -1e6;
+      const a = S.ais[0]; a.cargo = null; a.planet = 0; a.cash = 0; S.avail = S.avail.map((r) => r.map(() => 999)); return a;
+    };
+    let a = aiSetup(2, true, 40); aiTrade(a, null);
+    const paidEarly = a.cargo && -a.cash === a.cargo.qty * a.cargo.avg;
+    a = aiSetup(catchWeek() + 1, true, 41); aiTrade(a, null);
+    const freeLate = a.cargo && a.cargo.qty > 0 && a.cash === 0;
+    let discOk = true, discounted = false;
+    for (let k = 0; k < 40; k++) {
+      a = aiSetup(catchWeek() + 1, false, 50 + k); aiTrade(a, null);
+      const full = a.cargo.qty * a.cargo.avg;
+      if (-a.cash > full || -a.cash < Math.floor(0.7 * full)) discOk = false;
+      if (-a.cash < full) discounted = true;
+    }
+    a = aiSetup(catchWeek() + 1, true, 60); a.cargo = { g: 3, qty: 7, avg: 10 }; aiTrade(a, null);
+    const B = aiBase(a), payout = a.cash;
+    a = aiSetup(catchWeek() + 1, false, 61); a.cargo = { g: 3, qty: 7, avg: 10 }; S.avail = S.avail.map((r) => r.map(() => 0));
+    const sale = 7 * price(0, 3); aiTrade(a, null);
+    c.catchUp = paidEarly && freeLate && discOk && discounted && B === 350 && payout % B === 0 && payout >= 5 * B && payout <= 20 * B && a.cash === sale;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
