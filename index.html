@@ -506,14 +506,19 @@ const unitPrice = (p, g, s) => GOODS[g].base * (1.45 - 0.9 * s) * S.noise[p][g] 
 const price = (p, g) => Math.max(1, Math.round(unitPrice(p, g, S.supply[p][g])));
 const range = (g) => [Math.round(GOODS[g].base * 0.568 * 0.94), Math.round(GOODS[g].base * 1.432 * 1.06)];
 
-// Prijs voor q kratten. Elke krat die je koopt, maakt het aanbod kleiner en de prijs hoger (en omgekeerd).
+// Hoeveel het aanbod per krat verandert. Kapitein: elke krat die je koopt, maakt het aanbod kleiner en de prijs hoger
+// (en omgekeerd). Kadet doet zoals het origineel: kopen en verkopen veranderen de prijs niet, alleen wat er te koop is.
+// Waar de regels van het origineel staan: zie README.md.
+const supplyStep = (g) => (kadet() ? 0 : 1 / (GOODS[g].depth * 2));
+
+// Prijs voor q kratten. Kadet: prijs per krat × q, zodat leerlingen het zelf kunnen narekenen.
 function quote(p, g, q, dir, start) {
   let s = start ?? S.supply[p][g];
+  if (kadet()) return { total: q * Math.max(1, Math.round(unitPrice(p, g, s))), s };
   let total = 0;
-  const d = GOODS[g].depth * 2;
   for (let i = 0; i < q; i++) {
     total += unitPrice(p, g, s);
-    s = clamp(s - dir / d, 0.02, 0.98);
+    s = clamp(s - dir * supplyStep(g), 0.02, 0.98);
   }
   return { total: Math.round(total), s };
 }
@@ -756,8 +761,7 @@ function sellQuote(g, q) {
   const refundQty = b && b.qty > 0 ? Math.min(q, b.qty) : 0;
   const refund = refundQty ? Math.round(b.total / b.qty * refundQty) : 0;
   const rest = q - refundQty;
-  const d = GOODS[g].depth * 2;
-  const start = clamp(S.supply[p][g] + refundQty / d, 0.02, 0.98);
+  const start = clamp(S.supply[p][g] + refundQty * supplyStep(g), 0.02, 0.98);
   const qq = rest > 0 ? quote(p, g, rest, -1, start) : { total: 0, s: start };
   return { total: refund + qq.total, refundQty, refund, rest, s: qq.s };
 }
@@ -1740,7 +1744,7 @@ function viewMarket() {
         <button class="btn tomato" data-sell="${g}" ${own ? '' : 'disabled'}>Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}</button>
         <span id="trade-gain" class="small ${sq ? (gain >= 0 ? 'good' : 'bad') : ''}">${sq ? (sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))) : ''}</span>
       </div>
-      <p class="muted small hint" style="margin:0">Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.</p>
+      <p class="muted small hint" style="margin:0">${kadet() ? 'De prijs per krat blijft deze week gelijk, hoeveel je ook koopt of verkoopt. Je betaalt: prijs × aantal kratten.' : 'Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.'}</p>
     </div>`;
   }
   const kd = kadet();
@@ -2987,6 +2991,24 @@ async function kadetTest(errors) {
     const preEnd = pressed('#overlay [data-mode="kadet"]') && pressed('#overlay [data-weeks="10"]');
     closeDialog();
     c.again = preSaved && newKadet && preEnd;
+    // Zoals het origineel: de prijs per krat blijft de hele week gelijk, hoeveel je ook koopt of verkoopt.
+    newGame(10, 'makkelijk', 4346, 'kadet'); render();
+    const pr0 = price(0, 0), s0 = S.supply[0][0], cashA = S.cash;
+    buy(0, 20);
+    const buyFixed = S.cash === cashA - 20 * pr0 && price(0, 0) === pr0 && S.supply[0][0] === s0;
+    ui.sel = 0; ui.tab = 'markt'; render();
+    const hint = textOf('#view');
+    const hintOk = hint.includes('blijft deze week gelijk') && !hint.includes('stijgt de prijs per krat');
+    ui.sel = null;
+    depart(1); closeDialog();
+    const pr1 = price(1, 0), cashB = S.cash;
+    sell(0, 20);
+    const sellFixed = S.cash === cashB + 20 * pr1 && price(1, 0) === pr1;
+    // Ook de concurrenten veranderen de prijzen niet.
+    const ai = S.ais[0], before = JSON.stringify(S.supply);
+    ai.planet = 1; ai.cash = 1e6; ai.cargo = { g: 0, qty: 30, avg: 1 };
+    aiTrade(ai, null, 1);
+    c.fixedPrice = buyFixed && sellFixed && hintOk && JSON.stringify(S.supply) === before;
     // Een eenvoudige speler speelt een Kadet-spel uit.
     newGame(10, 'makkelijk', 4345, 'kadet'); render();
     let guard = 0;
