@@ -506,10 +506,12 @@ const unitPrice = (p, g, s) => GOODS[g].base * (1.45 - 0.9 * s) * S.noise[p][g] 
 const price = (p, g) => Math.max(1, Math.round(unitPrice(p, g, S.supply[p][g])));
 const range = (g) => [Math.round(GOODS[g].base * 0.568 * 0.94), Math.round(GOODS[g].base * 1.432 * 1.06)];
 
-// Hoeveel het aanbod per krat verandert. Kapitein: elke krat die je koopt, maakt het aanbod kleiner en de prijs hoger
-// (en omgekeerd). Kadet doet zoals het origineel: kopen en verkopen veranderen de prijs niet, alleen wat er te koop is.
+// Hoeveel het aanbod per krat verandert. Kapitein: elke krat die je koopt, maakt het aanbod 1/(4 × depth) kleiner en de prijs
+// hoger (en omgekeerd). Koop je een volle Kruimel (40 kratten) op de goedkoopste planeet, dan wordt een goed 10 tot 28% duurder.
+// Kadet doet zoals het origineel: kopen en verkopen veranderen de prijs niet, alleen wat er te koop is.
 // Waar de regels van het origineel staan: zie README.md.
-const supplyStep = (g) => (kadet() ? 0 : 1 / (GOODS[g].depth * 2));
+const SUPPLY_STEP = 4;
+const supplyStep = (g) => (kadet() ? 0 : 1 / (GOODS[g].depth * SUPPLY_STEP));
 
 // Prijs voor q kratten. Kadet: prijs per krat × q, zodat leerlingen het zelf kunnen narekenen.
 function quote(p, g, q, dir, start) {
@@ -2895,6 +2897,18 @@ function measureMechanics() {
   return out;
 }
 
+// Kapitein: elke krat maakt het aanbod 1/(4 × depth) kleiner. De prijs stijgt dus als je veel koopt, maar half zo snel als vroeger (1/(2 × depth)).
+function marketTest() {
+  newGame(10, 'normaal', 4347);
+  const p = S.planet, g = 0;
+  S.events = []; S.noise[p][g] = 1; S.supply[p][g] = 0.5; S.avail[p][g] = 999; S.cash = 1e6;
+  const pr0 = price(p, g);
+  buy(g, 40);
+  const drop = 0.5 - S.supply[p][g], want = 40 / (4 * GOODS[g].depth);
+  const passed = Math.abs(drop - want) < 1e-9 && price(p, g) > pr0;
+  return { step: 'market', passed, detail: '40 kratten ' + GOODS[g].name + ': aanbod ' + nf.format(Math.round(drop * 1000) / 1000) + ' kleiner (verwacht ' + nf.format(Math.round(want * 1000) / 1000) + '), prijs per krat van ' + fmt(pr0) + ' naar ' + fmt(price(p, g)) };
+}
+
 // Kadet: de eenvoudige versie voor het 5e en 6e leerjaar.
 async function kadetTest(errors) {
   const c = {};
@@ -3117,6 +3131,7 @@ async function selfTest() {
   const ranking = [netWorth(), ...S.ais.map(aiNetWorth)];
   steps.push({ step: 'bank', passed: flitsOk, detail: 'flitskrediet geleend en terugbetaald: ' + flitsOk + '; faciliteiten gekocht door speler: ' + facBought + ', door concurrenten: ' + S.facs.filter((f) => f.owner !== -1).length + ', verdiend: ' + fmt(S.facs.filter((f) => f.owner === -1).reduce((a, f) => a + f.earned, 0)) });
   steps.push({ step: 'playthrough', passed: !!S.over && errors.length === 0, detail: 'einde: ' + S.over + ', week ' + S.week + ', nettowaarde speler ' + fmt(netWorth()) + ', concurrenten ' + S.ais.map((a) => fmt(aiNetWorth(a))).join(' / ') + ', plaats ' + (ranking.filter((v) => v > ranking[0]).length + 1) + ', fouten: ' + (errors.join('; ') || 'geen'), log: /[?&]log/.test(location.search) ? log : undefined });
+  steps.push(marketTest());
   steps.push(await kadetTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
