@@ -351,9 +351,10 @@ const CREDIT_BASE = 10000;   // kredietlimiet bij de start (origineel 100.000 ku
 const SAVE_MAX = 10000;      // hoogstens zoveel spaarrente per week (origineel 100.000 kubar, FINANCE)
 const COMMISSION = 0.01;     // makelaarsloon op de beurs (1%, origineel 89:281a)
 const START_CASH = 5000;     // startgeld in Kadet (origineel Tutorial 50.000 kubar, 11:027e). Kapitein: per niveau, zie ORIG.
-const IMPORT_TAX = 3;        // invoerheffing in % bij aankomst (origineel 82:31a4)
-const EXPORT_TAX = 2;        // uitvoerheffing in % op wat je kocht, bij vertrek (origineel 82:30ec)
-const PAX_TAX = 15;          // belasting op ticketgeld in % (origineel 82:3864)
+const IMPORT_TAX = 3;        // invoerheffing in % bij aankomst, bij de start (origineel 82:31a4)
+const EXPORT_TAX = 2;        // uitvoerheffing in % op je lading, bij vertrek, bij de start (origineel 82:30ec)
+const PAX_TAX = 15;          // belasting op ticketgeld in %, bij de start (origineel 82:3864)
+const RATE_RANGE = { pax: [0, 50], ex: [1, 15], im: [1, 15] }; // nieuws verandert de tarieven binnen deze grenzen (EVENTS)
 const UNION_RAISE = 50;      // staking: het loon stijgt met €50 per persoon (origineel 500 kubar, FINANCE)
 const MIN_TICKET = 10;
 // Flitskrediet speelt de rol van Mr. Zinn (FINANCE): het betaalde je schip, dus je start met een schuld (zie ORIG).
@@ -437,10 +438,11 @@ function applyMode(mode) {
 }
 
 const SHIPS = [
-  { name: 'Kruimel', cargo: 40, seats: 6, tank: 120, speed: 6, fuelRate: 1.0, crew: 2, price: 6000 },
-  { name: 'Komeet', cargo: 90, seats: 14, tank: 200, speed: 7, fuelRate: 1.7, crew: 4, price: 26000 },
-  { name: 'Nevel', cargo: 180, seats: 28, tank: 340, speed: 8, fuelRate: 2.8, crew: 7, price: 65000 },
-  { name: 'Titaan', cargo: 350, seats: 50, tank: 560, speed: 9, fuelRate: 4.5, crew: 12, price: 150000 },
+  // tons: de tonnage van het schip. In het origineel start elk schip op 400 ton; een uitbreiding geeft +200 ton.
+  { name: 'Kruimel', cargo: 40, seats: 6, tank: 120, speed: 6, fuelRate: 1.0, crew: 2, price: 6000, tons: 400 },
+  { name: 'Komeet', cargo: 90, seats: 14, tank: 200, speed: 7, fuelRate: 1.7, crew: 4, price: 26000, tons: 600 },
+  { name: 'Nevel', cargo: 180, seats: 28, tank: 340, speed: 8, fuelRate: 2.8, crew: 7, price: 65000, tons: 800 },
+  { name: 'Titaan', cargo: 350, seats: 50, tank: 560, speed: 9, fuelRate: 4.5, crew: 12, price: 150000, tons: 1000 },
 ];
 
 const COMPANIES = [
@@ -493,11 +495,17 @@ const safeLoanRoom = () => Math.max(0, Math.floor(creditLimit() / (1 + loanRate(
 const kadet = () => !!S && S.mode === 'kadet';
 const about = (p) => (kadet() ? PLANETS[p].kid : PLANETS[p].about);
 const hasEvent = (type, p, g) => S.events.some((e) => e.type === type && (p === undefined || e.p === p) && (g === undefined || e.g === g));
-// Eén invoerheffing voor alle planeten. Nieuws kan ze op één planeet 1 punt hoger maken (origineel 45:333a).
-// Kadet kent geen heffingen, ook niet voor de concurrenten.
-const tariff = (p) => (kadet() ? 0 : IMPORT_TAX + (hasEvent('belasting', p) ? 1 : 0));
-const paxTax = () => (kadet() ? 0 : PAX_TAX);
-const exportTax = () => kadet() ? 0 : Math.round(Object.values(S.bought).reduce((a, b) => a + Math.max(0, b.total), 0) * EXPORT_TAX / 100);
+// Heffingen zoals in het origineel (FINANCE). Ze gelden op alle planeten. Nieuws kan een tarief blijvend 1 punt hoger
+// of lager maken. Heffingen komen bij je belastingschuld; die betaal je zelf. Kadet kent geen heffingen, ook niet voor de concurrenten.
+const rates = () => S.rates || (S.rates = { pax: PAX_TAX, ex: EXPORT_TAX, im: IMPORT_TAX });
+const tariff = (p) => (kadet() ? 0 : rates().im);
+const paxTax = () => (kadet() ? 0 : rates().pax);
+// Per goed: aantal × prijs × tarief, naar beneden afgerond. Uitvoer tegen de prijs op de vertrekplaneet, invoer op de bestemming.
+const cargoTax = (p, rate) => Object.entries(S.cargo).reduce((a, [g, c]) => a + Math.floor(c.qty * price(p, +g) * rate / 100), 0);
+const exportTax = () => (kadet() ? 0 : cargoTax(S.planet, rates().ex));
+const importTax = (p) => (kadet() ? 0 : cargoTax(p, rates().im));
+// Belastingcontrole vanaf 35 × de tonnage van je schip (origineel in kubar, hier gedeeld door 10).
+const auditLimit = () => 35 * ship().tons / 10;
 const fuelNeed = (a, b) => Math.ceil(dist(a, b) * ship().fuelRate * (hasEvent('zonnestorm', b) ? 1.5 : 1));
 const fuelPriceAt = (p) => round2(FUEL_BASE * PLANETS[p].fuel * S.fuelNoise);
 const fuelPrice = () => fuelPriceAt(S.planet);
@@ -586,6 +594,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
     stocks: PLANETS.map((_, i) => 170 - 10 * i).map((p) => ({ price: p, trend: 50, hist: [p], crashed: false })),
     supply: SUPPLY0.map((r) => r.slice()), avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: mode === 'kadet' ? 0 : o.zinn, facs: [], offer: null,
     events: [], next: [], ais: [], late: [], hist: [], trendPaid: 0,
+    rates: { pax: PAX_TAX, ex: EXPORT_TAX, im: IMPORT_TAX }, taxDue: 0,
     q: { asked: 0, right: 0, again: [], seen: {}, count: {}, rightBy: {}, missed: [] },
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
   };
@@ -649,7 +658,11 @@ function genEvents() {
     const p = rint(0, PLANETS.length - 1);
     const g = rint(0, GOODS.length - 1);
     if (type === 'hype' && (S.events.some((e) => e.type === 'hype') || list.some((e) => e.type === 'hype'))) continue;
-    list.push({ type, p, g, weeks: type === 'hype' || type === 'belasting' ? 3 : type === 'staking' ? 2 : 1 });
+    // Zoals in het origineel (EVENTS 9 tot 14): één tarief gaat blijvend 1 punt omhoog of omlaag, op alle planeten.
+    // Pas na week 4, net als de andere wereldgebeurtenissen in het origineel.
+    if (type === 'belasting' && S.week + 1 <= 4) continue;
+    if (type === 'belasting') { list.push({ type, kind: pick(['pax', 'ex', 'im']), dir: pick([1, -1]), weeks: 1 }); continue; }
+    list.push({ type, p, g, weeks: type === 'hype' ? 3 : type === 'staking' ? 2 : 1 });
   }
   // Beursnieuws zoals in het origineel (ECONOMY): vanaf week 4, met 15% kans per week. Niet in Kadet.
   if (!kadet() && S.week + 1 >= 4 && rand() < 0.15) list.push({ type: pick(['beursop', 'beursneer']), p: rint(0, PLANETS.length - 1), weeks: 1 });
@@ -668,9 +681,11 @@ function eventText(e) {
     case 'tekort': return ['Tekort aan ' + G + ' op ' + P + '.', 'Er is bijna geen aanbod. Verkopers vragen een hoge prijs.'];
     case 'overschot': return ['Te veel ' + G + ' op ' + P + '.', 'Er is heel veel aanbod. De prijs op ' + P + ' is laag.'];
     case 'belasting': {
-      const w = e.weeks || 3;
-      const dur = w === 1 ? 'deze week nog' : 'nog ' + w + ' weken';
-      return [P + ' verhoogt de heffingen.', 'De invoerheffing op ' + P + ' is ' + dur + ' ' + (IMPORT_TAX + 1) + '% in plaats van ' + IMPORT_TAX + '%.'];
+      if (!e.kind) return ['De heffingen veranderen.', ''];
+      const name = { pax: 'belasting op ticketgeld', ex: 'uitvoerheffing', im: 'invoerheffing' }[e.kind];
+      const [lo, hi] = RATE_RANGE[e.kind];
+      const from = e.from ?? rates()[e.kind], to = e.to ?? clamp(from + e.dir, lo, hi);
+      return ['De Planetenraad ' + (e.dir > 0 ? 'verhoogt' : 'verlaagt') + ' de ' + name + '.', 'Op alle planeten: ' + to + '% in plaats van ' + from + '%. Dat blijft zo.'];
     }
     case 'beursop': return ['Goed nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' maken meer winst dan verwacht.'];
     case 'beursneer': return ['Slecht nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' verkopen minder dan verwacht.'];
@@ -685,6 +700,10 @@ const isWeather = (e) => ['piraten', 'meteoren', 'zonnestorm'].includes(e.type);
 function activateEvents() {
   S.events = S.events.filter((e) => !isWeather(e)).map((e) => ({ ...e, weeks: e.weeks - 1 })).filter((e) => e.weeks > 0);
   for (const e of S.next) {
+    if (e.type === 'belasting' && e.kind) {
+      const [lo, hi] = RATE_RANGE[e.kind];
+      e.from = rates()[e.kind]; e.to = clamp(e.from + e.dir, lo, hi); rates()[e.kind] = e.to;
+    }
     if (e.type === 'tekort') S.supply[e.p][e.g] = 0.03;
     if (e.type === 'overschot') S.supply[e.p][e.g] = 0.97;
     // Beursnieuws: de koers springt 25 tot 50% en de trend wordt 50. Alleen boven € 25 (origineel 250 kubar).
@@ -855,6 +874,15 @@ function buyFuel(liters) {
   save(); render();
 }
 
+// Belasting betalen: alles in één keer, alleen met cash (FINANCE).
+function payTax() {
+  if (!(S.taxDue > 0)) return;
+  if (S.taxDue > S.cash) return toast('Je hebt niet genoeg geld om je belasting te betalen.');
+  S.cash -= S.taxDue; S.taxDue = 0;
+  toast('Je betaalde je belasting. Een controle kan je nu niets maken.');
+  save(); render();
+}
+
 function payCrew() {
   if (S.wageDue <= 0) return;
   if (S.wageDue > S.cash) return toast('Je hebt niet genoeg geld om het loon te betalen.');
@@ -1018,7 +1046,7 @@ function depart(dest) {
   const need = fuelNeed(from, dest);
   if (!kadet() && S.fuel < need) return toast('Je hebt te weinig brandstof. Tank eerst bij.');
   if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop iets of neem een lening.');
-  const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false };
+  const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false, tax: { ex: 0, pax: 0, im: 0 } };
 
   // Concurrenten die na jou aankwamen, handelen nu.
   for (const item of S.late) {
@@ -1039,18 +1067,27 @@ function depart(dest) {
     report.lines.push(['De vakbond eist ' + fmt(UNION_RAISE) + ' meer loon per persoon. Het loon is nu ' + fmt(WAGE + S.wageAdd) + ' per persoon per week.', null]);
   }
 
-  // Uitvoerheffing op wat je hier kocht.
+  // Belastingcontrole zoals in het origineel (FINANCE): is je belastingschuld groot, dan 1 kans op 3 op een controle.
+  // Je betaalt dan 3 keer je schuld (cash, dan spaargeld, dan lening). De controle komt voor de uitvoerheffing van deze reis.
+  if (!kadet() && S.taxDue >= auditLimit() && rand() < 1 / 3) {
+    const due = S.taxDue * 3;
+    const onLoan = payFrom(due);
+    report.lines.push(['Belastingcontrole! Je had ' + fmt(S.taxDue) + ' belasting niet betaald. Je moest 3 keer zoveel betalen' + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -due]);
+    S.taxDue = 0;
+  }
+
+  // Uitvoerheffing op je hele lading, tegen de prijs van hier. Ze komt bij je belastingschuld.
   const ex = exportTax();
-  if (ex) { S.cash -= ex; report.lines.push(['Uitvoerheffing ' + PLANETS[from].name + ' (' + EXPORT_TAX + '% van wat je hier kocht)', -ex]); }
+  if (ex) { S.taxDue += ex; report.tax.ex = ex; report.lines.push(['Uitvoerheffing ' + PLANETS[from].name + ' (' + rates().ex + '% van je lading): ' + fmt(ex) + ' bij je belastingschuld', null]); }
 
   // Passagiers stappen in en betalen hun ticket.
   const d = dist(from, dest);
   const pax = Math.min(ship().seats, Math.round(ship().seats * paxFrac(S.ticket, d) * (0.85 + rand() * 0.3)));
   const rev = pax * S.ticket;
-  const ptax = Math.round(rev * paxTax() / 100);
-  S.cash += rev - ptax;
+  const ptax = Math.floor(rev * paxTax() / 100);
+  S.cash += rev; S.taxDue = (S.taxDue || 0) + ptax; report.tax.pax = ptax;
   report.lines.push([pax + ' passagiers betaalden ' + fmt(S.ticket) + ' per ticket', rev]);
-  if (ptax) report.lines.push(['Belasting op passagiers (' + PAX_TAX + '%)', -ptax]);
+  if (ptax) report.lines.push(['Belasting op ticketgeld (' + paxTax() + '%): ' + fmt(ptax) + ' bij je belastingschuld', null]);
 
   if (kadet()) {
     // Kadet: loon en brandstof voor de reis gaan vanzelf. Te weinig geld? Dan komt het tekort op je lening.
@@ -1134,7 +1171,6 @@ function endWeek(dest, report, myTime) {
 
   // Het aanbod verandert.
   updateSupply();
-  const tariffBefore = tariff(dest);
   rollNoise();
   activateEvents();
   S.next = genEvents();
@@ -1186,16 +1222,12 @@ function endWeek(dest, report, myTime) {
     }
   }
 
-  // Invoerheffing
-  if (!report.stayed) {
-    const impRate = tariff(dest);
-    const imp = Math.round(cargoValue() * impRate / 100);
-    if (imp) {
-      S.cash -= imp;
-      report.lines.push(['Invoerheffing ' + PLANETS[dest].name + ' (' + impRate + '%)', -imp]);
-      if (impRate > tariffBefore) report.lines.push(['Nieuws onderweg: ' + PLANETS[dest].name + ' verhoogde net de invoerheffing naar ' + impRate + '%.', null]);
-    }
+  // Invoerheffing tegen de prijs op je bestemming. Net zoals in het origineel alleen als je al een belastingschuld hebt.
+  if (!report.stayed && !kadet() && S.taxDue > 0) {
+    const imp = importTax(dest);
+    if (imp) { S.taxDue += imp; report.tax.im = imp; report.lines.push(['Invoerheffing ' + PLANETS[dest].name + ' (' + rates().im + '% van je lading): ' + fmt(imp) + ' bij je belastingschuld', null]); }
   }
+  if (!kadet() && S.taxDue >= auditLimit()) report.lines.push(['Je belastingschuld is ' + fmt(S.taxDue) + '. Betaal ze snel: bij een controle betaal je 3 keer zoveel.', null]);
 
   // Nieuwe week
   S.insured = false; S.insuredValue = 0; S.adsPax = 0; S.adsGoods = 0; S.bought = {};
@@ -1360,9 +1392,9 @@ function makeQuestion(type) {
     }
     case 'belasting': {
       const [kind, r, what] = pick([
-        ['invoerheffing', IMPORT_TAX, 'Je lading is %V waard als je aankomt.'],
-        ['uitvoerheffing', EXPORT_TAX, 'Je kocht op deze planeet voor %V goederen.'],
-        ['passagiersbelasting', PAX_TAX, 'Je passagiers betaalden samen %V voor hun tickets.'],
+        ['invoerheffing', Math.max(1, rates().im), 'Je lading is %V waard op de planeet waar je aankomt.'],
+        ['uitvoerheffing', Math.max(1, rates().ex), 'Je lading is %V waard op de planeet waar je vertrekt.'],
+        ['passagiersbelasting', Math.max(1, rates().pax), 'Je passagiers betaalden samen %V voor hun tickets.'],
       ]);
       const V = rint(1, 6) * 1000;
       const correct = Math.round(V * r / 100);
@@ -1675,6 +1707,8 @@ function renderSide() {
       <h3>Voor je vertrekt</h3>
       ${kadet() ? '' : `<div class="srow"><div><div class="lbl">Loon bemanning</div><div class="val ${S.wageDue ? 'bad' : 'good'}">${S.wageDue ? fmt(S.wageDue) + ' te betalen' : '✓ Betaald'}</div></div>
         ${S.wageDue ? '<button class="btn small" data-act="pay">Betaal</button>' : ''}</div>
+      <div class="srow"><div><div class="lbl">Belasting</div><div class="val ${S.taxDue >= auditLimit() ? 'bad' : S.taxDue ? '' : 'good'}">${S.taxDue ? fmt(S.taxDue) + ' te betalen' : '✓ Betaald'}</div></div>
+        ${S.taxDue ? '<button class="btn small" data-act="tax">Betaal</button>' : ''}</div>
       <div class="srow"><div><div class="lbl">Brandstof</div><div class="val">${S.fuel} / ${sh.tank} l <span class="muted small">· ${fmt2(fuelPrice())} per l</span></div></div>
         ${S.fuel < sh.tank ? `<button class="btn small" data-act="fill" aria-label="Tank vol voor ${fmt(fillCost)}">Tank vol</button>` : ''}
         <div class="gauge ${fuelK < 0.35 ? 'low' : ''}" aria-hidden="true"><i style="width:${Math.round(fuelK * 100)}%"></i></div>
@@ -1864,6 +1898,7 @@ function viewTravel() {
   } else if (S.fuel < maxNeed) {
     warn.push('Met ' + S.fuel + ' l brandstof kun je niet alle planeten bereiken. Tank bij onder "Voor je vertrekt" voor verre planeten.');
   }
+  if (S.taxDue >= auditLimit()) warn.push('Je belastingschuld is ' + fmt(S.taxDue) + '. Bij vertrek kan er een controle komen: dan betaal je 3 keer zoveel.');
   const wageWeeks = Math.floor(S.wageDue / wage());
   if (wageWeeks >= 4) warn.push('Je bemanning wacht al ' + wageWeeks + ' weken op loon. Vanaf 5 weken kan ze staken: dan betaal je alles meteen en stijgt het loon.');
   else if (S.wageDue) warn.push('Je loon is nog niet betaald (zie "Voor je vertrekt"). Wacht je bemanning 5 weken op loon, dan kan ze staken.');
@@ -1881,7 +1916,7 @@ function viewTravel() {
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Kies een bestemming</h2>
     <button class="btn small plain" data-act="supply" aria-pressed="${ui.showSupply}">${ui.showSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
   ${warn.length ? `<p class="small bad" style="margin:0"><b>Let op:</b> ${warn.join(' ')}</p>` : ''}
-  ${ex > 0 ? `<p class="small muted" style="margin:0">Uitvoerheffing bij vertrek: <b>${fmt(ex)}</b> (${EXPORT_TAX}% van wat je op ${PLANETS[cur].name} kocht).</p>` : ''}
+  ${ex > 0 ? `<p class="small muted" style="margin:0">Uitvoerheffing bij vertrek: <b>${fmt(ex)}</b> (${rates().ex}% van je lading). Ze komt bij je belastingschuld.</p>` : ''}
   <div class="travel">
     <div><div class="map" id="map" role="group" aria-label="Kaart van het planetenstelsel"></div>
       <div class="map-key"><span><i style="background:#fbf8f1"></i>Jouw schip</span><span><i style="background:#ff6a48"></i>Concurrenten</span><span><i style="background:#ff6a48;border-radius:3px"></i>Waarschuwing</span>${S.offer ? '<span><i style="background:#2fc79a;border-radius:3px"></i>Faciliteit te koop</span>' : ''}${(S.facs || []).some((f) => f.owner === -1) ? '<span><i style="background:#ffc642;border-radius:3px"></i>Jouw faciliteit</span>' : ''}</div></div>
@@ -1947,7 +1982,7 @@ function paxBox() {
   return `<div class="split">
     <div class="box">
       <h3>Passagiers en reclame</h3>
-      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen${kadet() ? '' : ' · belasting ' + PAX_TAX + '%'}</label>
+      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen${kadet() ? '' : ' · belasting ' + paxTax() + '%'}</label>
       <input id="ticket" type="range" min="${MIN_TICKET}" max="${maxP}" step="5" value="${S.ticket}">
       <p class="small" id="ticket-summary" style="margin:.1rem 0 .45rem">${ticketSummaryHTML()}</p>
       <p class="small muted">Een hogere prijs geeft minder passagiers, maar meer opbrengst per ticket.</p>
@@ -2026,7 +2061,7 @@ function planetOverview(i) {
       <dt>Passagiers (geschat)</dt><dd>± <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> van ${ship().seats} (netto ± <span data-paxrev="${i}">${fmt(Math.round(expectedPax(dist(cur, i)) * S.ticket * (1 - PAX_TAX / 100)))}</span>)</dd>
       <dt>Invoerheffing</dt><dd>${tariff(i)}%</dd>
       ${(S.facs || []).filter((f) => f.p === i && f.owner !== -1).map((f) => `<dt>${f.name} (${COMPANIES[f.owner].name})</dt><dd class="bad">− ${fmt(f.fee)} gebruiksvergoeding bij aankomst</dd>`).join('')}
-      ${exportTax() > 0 ? `<dt>Uitvoerheffing (${EXPORT_TAX}%)</dt><dd>${fmt(exportTax())} bij vertrek</dd>` : ''}
+      ${exportTax() > 0 ? `<dt>Uitvoerheffing (${rates().ex}%)</dt><dd>${fmt(exportTax())} bij vertrek</dd>` : ''}
       ${cargoUsed() ? `<dt>Je lading brengt daar op</dt><dd>± ${fmt(cargoWorthAt(i))} <span class="${cargoProfitAt(i) >= 0 ? 'good' : 'bad'}">(${cargoProfitAt(i) >= 0 ? 'winst' : 'verlies'} ± ${fmt(Math.abs(cargoProfitAt(i)))})</span></dd>` : ''}
     </dl>
     <p class="small" style="margin:.5rem 0 0">${fuelTip} De goedkoopste brandstof is nu op ${PLANETS[cheapest].name} (${fmt2(all[cheapest])} per liter).</p>
@@ -2054,7 +2089,7 @@ function planetOverviewKadet(i) {
 // Wat je lading opbrengt op een planeet (na invoerheffing), met de prijzen van deze week.
 function cargoWorthAt(p) {
   const gross = Object.entries(S.cargo).reduce((a, [g, c]) => a + c.qty * price(p, +g), 0);
-  return Math.round(gross - cargoValue() * tariff(p) / 100);
+  return Math.round(gross - importTax(p));
 }
 const cargoProfitAt = (p) => Math.round(cargoWorthAt(p) - cargoValue());
 
@@ -2383,6 +2418,7 @@ document.addEventListener('click', (ev) => {
   if (d.shareset) { ui.buyShares = Math.max(1, +d.shareset); render(); return; }
   if (d.ship) { buyShip(+d.ship); return; }
   if (d.act === 'pay') return payCrew();
+  if (d.act === 'tax') return payTax();
   if (d.act === 'fill') return buyFuel(9999);
   if (d.act === 'insure') return buyInsurance();
   if (d.act === 'engine') return buyEngine();
@@ -2841,15 +2877,13 @@ function measureMechanics() {
     m('flitskrediet limit blocks departure', S.week === wk && !S.over, 'vertrekken met een schuld net boven de limiet');
 
     // Heffingen
-    fresh(); payCrew(); fill(g0, 30); const boughtTotal = S.bought[g0].total;
+    fresh(); payCrew(); fill(g0, 30); const exBase = S.cargo[g0].qty * price(S.planet, g0);
     let rep = trip(3, false);
-    m('export tax', r(-line(rep, 'Uitvoerheffing') / boughtTotal * 100, 1), 'uitvoerheffing / wat je kocht');
-    const impPct = -line(rep, 'Invoerheffing') / cargoValue() * 100;
-    m('import tax', r(impPct, 1), 'invoerheffing / waarde van de lading bij aankomst');
-    const rev = line(rep, 'passagiers betaalden'), ptax = -line(rep, 'Belasting op passagiers');
-    m('passenger tax', r(ptax / rev * 100, 0), 'belasting op passagiers / ticketgeld');
-    fresh(); payCrew(); fill(g0, 30); S.fuel = ship().tank; S.next = [{ type: 'belasting', p: 3, g: 0, weeks: 3 }]; S.events = []; lastReport = null; depart(3);
-    m('tax raise by news', r(-line(lastReport, 'Invoerheffing') / cargoValue() * 100 - impPct, 1), 'invoerheffing met nieuws min zonder nieuws');
+    m('export tax', r(rep.tax.ex / exBase * 100, 1), 'uitvoerheffing / waarde van de lading op de vertrekplaneet');
+    m('import tax', r(rep.tax.im / ((S.cargo[g0] ? S.cargo[g0].qty : 0) * price(3, g0)) * 100, 1), 'invoerheffing / waarde van de lading op de bestemming');
+    const rev = line(rep, 'passagiers betaalden');
+    m('passenger tax', r(rep.tax.pax / rev * 100, 0), 'belasting op ticketgeld / ticketgeld');
+    m('audit threshold', auditLimit(), 'belastingschuld vanaf waar een controle kan komen (Kruimel)');
 
     // Bemanning: staking als het loon niet betaald is
     let strikes = 0, raise = null; const N = 200;
@@ -3093,6 +3127,34 @@ function origTest(errors) {
       strikeOk = strikeOk && a.ok && b.ok;
     }
     c.strike = strikeOk && four === 0 && five / 150 > 0.22 && five / 150 < 0.45;
+    // Heffingen (FINANCE): ze komen bij een belastingschuld die je zelf betaalt. Uitvoer: 2% van je hele lading tegen de prijs
+    // op de vertrekplaneet. Invoer: 3% tegen de prijs op de bestemming. Ticketgeld: 15%.
+    newGame(10, 'normaal', 21); S.cash = 1e5; S.avail[0][1] = 999; buy(1, 20); S.avail[0][3] = 999; buy(3, 10);
+    const exWant = [1, 3].reduce((a, g) => a + Math.floor(S.cargo[g].qty * price(0, g) * 2 / 100), 0);
+    let rep = trip(4);
+    const imWant = [1, 3].reduce((a, g) => a + Math.floor((S.cargo[g] ? S.cargo[g].qty : 0) * price(4, g) * 3 / 100), 0);
+    const noCash = !rep.lines.some((l) => /heffing|Belasting/i.test(l[0]) && l[1] !== null);
+    c.taxBalance = rep.tax.ex === exWant && rep.tax.im === imWant && S.taxDue === rep.tax.ex + rep.tax.pax + rep.tax.im && rep.tax.pax > 0 && noCash;
+    // Betalen kan alleen met genoeg cash, en dan betaal je alles in één keer.
+    S.taxDue = 500; S.cash = 100; payTax(); const notYet = S.taxDue === 500;
+    S.cash = 1000; payTax();
+    c.taxPay = notYet && S.taxDue === 0 && S.cash === 500;
+    // Belastingcontrole: vanaf 35 × de tonnage van je schip (€ 1.400 voor de Kruimel) 1 kans op 3. Je betaalt 3 keer je schuld.
+    let audits = 0, below = 0, auditOk = true;
+    for (let k = 0; k < 150; k++) {
+      newGame(10, 'normaal', 900 + k); S.cash = 1e5; S.taxDue = 1400; rep = trip(1);
+      const l = rep.lines.find((x) => /Belastingcontrole/.test(x[0]));
+      if (l) { audits++; if (l[1] !== -4200 || S.taxDue !== rep.tax.ex + rep.tax.pax + rep.tax.im) auditOk = false; }
+      newGame(10, 'normaal', 900 + k); S.cash = 1e5; S.taxDue = 1399; rep = trip(1);
+      if (rep.lines.some((x) => /Belastingcontrole/.test(x[0]))) below++;
+    }
+    c.audit = auditOk && below === 0 && audits / 150 > 0.22 && audits / 150 < 0.45;
+    // Nieuws over heffingen verandert een tarief blijvend, voor alle planeten (EVENTS 9 tot 14).
+    newGame(10, 'normaal', 22); S.events = []; S.next = [{ type: 'belasting', kind: 'im', dir: 1, weeks: 1 }]; activateEvents();
+    S.events = []; S.next = [{ type: 'belasting', kind: 'ex', dir: -1, weeks: 1 }]; activateEvents();
+    let earlyRate = 0;
+    for (let k = 0; k < 300; k++) { S.week = 3; earlyRate += genEvents().filter((e) => e.type === 'belasting').length; }
+    c.rateNews = PLANETS.every((_, p) => tariff(p) === 4) && S.rates.ex === 1 && S.rates.pax === 15 && earlyRate === 0;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
