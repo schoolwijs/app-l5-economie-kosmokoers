@@ -354,7 +354,7 @@ const START_CASH = 5000;     // startgeld in Kadet (origineel Tutorial 50.000 ku
 const IMPORT_TAX = 3;        // invoerheffing in % bij aankomst (origineel 82:31a4)
 const EXPORT_TAX = 2;        // uitvoerheffing in % op wat je kocht, bij vertrek (origineel 82:30ec)
 const PAX_TAX = 15;          // belasting op ticketgeld in % (origineel 82:3864)
-const UNION_RAISE = 10;      // staking: de vakbond eist €10 meer loon per persoon (origineel 60:1ea6, 62:5616)
+const UNION_RAISE = 50;      // staking: het loon stijgt met €50 per persoon (origineel 500 kubar, FINANCE)
 const MIN_TICKET = 10;
 // Flitskrediet speelt de rol van Mr. Zinn (FINANCE): het betaalde je schip, dus je start met een schuld (zie ORIG).
 // Rente 4% per week (82:2b56), limiet €20.000 (origineel 200.000 kubar, 82:2b46). Bijlenen kan niet, terugbetalen wel.
@@ -1028,15 +1028,15 @@ function depart(dest) {
   }
   S.late = [];
 
-  // Geen loon betaald? Dan kan de bemanning staken. (In Kadet gaat het loon vanzelf.)
-  if (!kadet() && S.wageDue > 0 && rand() < 0.4) {
-    report.stayed = true;
-    report.to = from;
-    report.lines.push(['Je bemanning kreeg geen loon en staakt. Je blijft deze week op ' + PLANETS[from].name + '.', null]);
-    // Zoals in het origineel: na een staking eist de vakbond meer loon.
+  // Zoals in het origineel (FINANCE): wacht je bemanning 5 weken of langer op loon, dan staakt ze met 1 kans op 3.
+  // Je moet dan alles meteen betalen (cash, dan spaargeld, dan lening) en het loon stijgt. (In Kadet gaat het loon vanzelf.)
+  if (!kadet() && S.wageDue >= 5 * wage() && rand() < 1 / 3) {
+    const owed = S.wageDue;
+    const onLoan = payFrom(owed);
+    S.wageDue = 0;
     S.wageAdd = (S.wageAdd || 0) + UNION_RAISE;
+    report.lines.push(['Je bemanning staakte: ze wachtte te lang op loon. Je moest alles meteen betalen' + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -owed]);
     report.lines.push(['De vakbond eist ' + fmt(UNION_RAISE) + ' meer loon per persoon. Het loon is nu ' + fmt(WAGE + S.wageAdd) + ' per persoon per week.', null]);
-    return endWeek(from, report, 0);
   }
 
   // Uitvoerheffing op wat je hier kocht.
@@ -1864,7 +1864,9 @@ function viewTravel() {
   } else if (S.fuel < maxNeed) {
     warn.push('Met ' + S.fuel + ' l brandstof kun je niet alle planeten bereiken. Tank bij onder "Voor je vertrekt" voor verre planeten.');
   }
-  if (S.wageDue) warn.push('Je loon is nog niet betaald (zie "Voor je vertrekt"). Zonder loon kan je bemanning staken.');
+  const wageWeeks = Math.floor(S.wageDue / wage());
+  if (wageWeeks >= 4) warn.push('Je bemanning wacht al ' + wageWeeks + ' weken op loon. Vanaf 5 weken kan ze staken: dan betaal je alles meteen en stijgt het loon.');
+  else if (S.wageDue) warn.push('Je loon is nog niet betaald (zie "Voor je vertrekt"). Wacht je bemanning 5 weken op loon, dan kan ze staken.');
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd (zie "Voor je vertrekt").');
   else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd (zie "Voor je vertrekt").');
   if (overLimit()) warn.push('Je schuld is hoger dan je limiet. Je kunt pas vertrekken als je genoeg terugbetaalt bij Bank.');
@@ -2852,10 +2854,10 @@ function measureMechanics() {
     // Bemanning: staking als het loon niet betaald is
     let strikes = 0, raise = null; const N = 200;
     for (let i = 0; i < N; i++) {
-      fresh(5000 + i); const owed = S.wageDue; rep = trip(1, false);
-      if (rep && rep.stayed) { strikes++; if (raise === null) raise = (S.wageDue - owed) / ship().crew - perPerson; }
+      fresh(5000 + i); S.cash = 1e5; S.wageDue = 5 * wage(); rep = trip(1, false);
+      if (rep && rep.lines.some((l) => /staakte/.test(l[0]))) { strikes++; if (raise === null) raise = S.wageAdd; }
     }
-    m('strike chance with unpaid wages', r(strikes / N, 3), N + ' reizen zonder loon te betalen', 0.08);
+    m('strike chance with unpaid wages', r(strikes / N, 3), N + ' reizen met 5 weken loon achterstand', 0.08);
     if (raise !== null) m('union raise after strike', raise, 'loon per persoon na een staking min ervoor');
 
     // Verzekering
@@ -3076,6 +3078,21 @@ function origTest(errors) {
     const zinn = ['makkelijk', 'normaal', 'moeilijk'].map((l) => { newGame(10, l, 20); return [S.cash, S.flits]; });
     newGame(10, 'normaal', 20); const f0 = S.flits; bank('flitsleen', 1000); const noBorrow = S.flits === f0; trip(1);
     c.zinnStart = JSON.stringify(zinn) === JSON.stringify([[5000, 10000], [2500, 11000], [0, 12000]]) && noBorrow && S.flits === Math.round(f0 * 1.04);
+    // Staking (FINANCE): pas als de bemanning 5 weken op loon wacht, met 1 kans op 3. De staking dwingt de betaling af,
+    // het loon stijgt met € 50 per persoon (origineel 500 kubar) en je schip vertrekt gewoon.
+    const strikeRun = (weeks, seed) => {
+      newGame(10, 'normaal', seed); S.cash = 1e5; S.fuel = ship().tank; S.next = []; S.events = [];
+      S.wageDue = weeks * wage(); const owed = S.wageDue; lastReport = null; depart(1);
+      const line = lastReport && lastReport.lines.find((l) => /staakte/.test(l[0]));
+      return { hit: !!line, ok: S.planet === 1 && (!line || (S.wageAdd === 50 && S.wageDue === wage() && line[1] === -owed)) };
+    };
+    let four = 0, five = 0, strikeOk = true;
+    for (let k = 0; k < 150; k++) {
+      const a = strikeRun(4, 300 + k), b = strikeRun(5, 600 + k);
+      if (a.hit) four++; if (b.hit) five++;
+      strikeOk = strikeOk && a.ok && b.ok;
+    }
+    c.strike = strikeOk && four === 0 && five / 150 > 0.22 && five / 150 < 0.45;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
