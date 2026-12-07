@@ -355,8 +355,10 @@ const kub = (k) => Math.round(k * KUBAR);
 // verlaagt het loon alleen boven 1.000 kubar, dus we nemen 1.000 kubar (een schatting).
 const WAGE = kub(1000);
 const FUEL_BASE = 5.5;       // Kadet: euro per liter, ongeveer het gemiddelde van Kapitein
-// Kapitein (OPERATIONS): het bereik is 5 kubar per eenheid brandstof. Eén eenheid is hier ongeveer 3 liter (een tank
-// van zo'n 40 eenheden tegenover 120 liter), dus € 1 per liter. De prijs ligt elke week tussen € 1 en € 10.
+// Kapitein: de prijs wordt elke week per planeet geloot tussen het bereik en 10 × het bereik (OPERATIONS).
+// Hoe groot het bereik bij de start is, staat niet in de docs. We nemen 5 kubar per eenheid brandstof (een schatting).
+// Eén eenheid is hier ongeveer 3 liter (een tank van zo'n 40 eenheden tegenover 120 liter), dus € 1 per liter.
+// De prijs ligt elke week tussen € 1 en € 10.
 const FUEL_RANGE = 1;
 // Uit de code van het origineel (GAZ2.EXE, p-code):
 const SAVE_RATE = 0.01;      // spaarrente per week (origineel 82:29f8)
@@ -603,8 +605,10 @@ function quote(p, g, q, dir, start) {
 }
 
 // Verzekering zoals in het origineel (OPERATIONS): elke week een nieuwe premie, een veelvoud van het bereik.
-// Het bereik is 15 kubar voor het kleinste schip en groeit met het schip (+6 per klasse).
-// Je lading speelt geen rol. Een verzekering dekt het hele verlies.
+// Je lading speelt geen rol. Hoe groot het bereik bij de start is, staat niet in de docs: we nemen 15 kubar (een schatting).
+// In het origineel groeit het per uitbreiding met 2 tot 10, afhankelijk van het schip; hier +6 per klasse.
+// Een verzekering is geen schild tegen elk verlies (OPERATIONS). Ze voorkomt schade en ladingverlies onderweg,
+// maar een staking, een controle, de sleepboot of een hogere rente betaal je ook als je verzekerd bent.
 // Nieuw: op Kaskado is de premie 30% lager.
 // Bewust anders: tussen 10 en 200 × het bereik (€ 90 tot € 1.800 voor de Kruimel) in plaats van 1 tot 1.000 ×.
 // Gemiddeld is dat ongeveer de verwachte schade per reis. In het origineel is de premie gemiddeld 4 tot 9 keer
@@ -644,7 +648,9 @@ function goodsAdsMult(amount, from) {
 }
 const expectedPax = () => Math.round(expectedPaxAt(S.ticket));
 
-// Kapitein, zoals in het origineel: een concurrent telt alleen zijn geld (hij heeft geen aandelen). Kadet: ook lading en schip.
+// Kapitein: een concurrent telt alleen zijn geld. In het origineel telt hij geld + aandelen (TURNS), want vanaf
+// ronde 15 handelt hij ook in aandelen (OPPONENTS). Bewust anders: hier handelt een concurrent niet in aandelen.
+// Kadet: ook lading en schip.
 function aiNetWorth(ai) {
   if (!kadet()) return Math.round(ai.cash);
   const cargo = ai.cargo ? ai.cargo.qty * ai.cargo.avg : 0;
@@ -911,7 +917,9 @@ function aiUpgrade(ai) {
 }
 // Nieuws over de concurrenten zoals in het origineel (EVENTS): vanaf week 5 elke week één verhaal over één concurrent.
 // Goed nieuws: + 2 × (25 tot 75) × tonnage kubar, slecht nieuws: − (25 tot 75) × tonnage kubar. 2 van de 108 verhalen
-// geven een snellere motor. Welke verhalen goed of slecht zijn, staat niet in de documentatie: hier is de helft goed.
+// geven een snellere motor. In het origineel tonen de andere verhalen alleen een bericht, zonder gevolg (EVENTS).
+// Welke verhalen goed, slecht of zonder gevolg zijn, staat niet in de docs. Bewust anders: hier verandert elk verhaal
+// het geld, en de helft is goed.
 // Kadet heeft dit nieuws niet.
 const AI_NEWS = {
   goed: ['sluit een groot contract met een fabriek op {p}.', 'wint een prijs voor de snelste levering van het jaar.', 'krijgt een gift van een rijke klant op {p}.', 'verkoopt een oude loods op {p} met veel winst.'],
@@ -1395,7 +1403,9 @@ function travelEvent(from, dest, r) {
   if (S.luck === undefined) S.luck = 50;
   const allowed = (list) => Object.keys(list).filter((id) => list[id].ok() && (!kadet() || KADET_EVENTS.includes(id)));
   let id = null, good = false;
-  // Gevaar door het ruimteweer bij je bestemming (zoals de nieuws- en weergebeurtenissen −10 en −11 in het origineel).
+  // Gevaar door het ruimteweer bij je bestemming. Dit lijkt op −10 en −11 in het origineel, maar werkt bewust anders.
+  // Daar horen ze bij de reeks met slecht nieuws (dus pas na een slechte geluksworp), en −10 is een herstelling,
+  // ladingverlies of allebei. Hier komen piraten en meteoren vóór de geluksworp, en piraten nemen je hele lading (zoals −16).
   if (hasEvent('piraten', dest) && rand() < 0.3) id = 'piraten';
   else if (hasEvent('meteoren', dest) && rand() < 0.25) id = 'schade';
   else if (rint(1, 100) <= S.luck) { if (rand() < GOOD_CHANCE) { id = pick(allowed(GOOD_EVENTS)); good = true; } }
