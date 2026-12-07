@@ -270,6 +270,7 @@ table.supply tr.fuelrow th, table.supply tr.fuelrow td { border-top: 2px solid v
 .opt.wrong { background: #ffd5cb; }
 .feedback { border-left: 5px solid var(--good); padding: .35rem .7rem; background: #eefaf4; border-radius: 0 10px 10px 0; font-size: .93rem; }
 .feedback.no { border-color: var(--bad); background: #fff0ec; }
+.feedback.info { border-color: var(--sky); background: #eef3ff; }
 .actions { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; }
 .title-art { width: 100%; height: auto; max-height: 11rem; border-radius: 12px; border: 2px solid var(--ink); background: var(--night); display: block; }
 .logo { font-size: 2.3rem; font-weight: 850; letter-spacing: -.04em; line-height: 1; margin: 0; }
@@ -857,7 +858,7 @@ function eventText(e) {
     }
     case 'beursop': return ['Goed nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' maken meer winst dan verwacht.'];
     case 'beursneer': return ['Slecht nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' verkopen minder dan verwacht.'];
-    case 'piraten': return ['Piraten bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan is de kans op een overval groot.'];
+    case 'piraten': return ['Piraten bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan ' + (kadet() ? 'is de kans op een overval groot' : 'kun je overvallen worden') + '.'];
     case 'meteoren': return ['Meteorenregen bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan kan je schip schade krijgen.'];
     case 'zonnestorm': return ['Zonnestorm bij ' + P + '.', 'Een reis naar ' + P + ' kost ' + (kadet() ? 'meer' : '50% meer') + ' brandstof.'];
   }
@@ -1852,7 +1853,6 @@ function depart(dest) {
   const from = S.planet;
   if (dest === from || S.over) return;
   if (overLimit()) return toast('Je schuld is hoger dan je limiet. Betaal eerst iets terug bij Bank. Lukt dat niet? Dan kun je daar failliet gaan.');
-  const need = fuelNeed(from, dest);
   if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop iets of neem een lening.');
   const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false, tax: { ex: 0, pax: 0, im: 0 } };
 
@@ -1861,6 +1861,16 @@ function depart(dest) {
     aiTurn(S.ais[typeof item === 'number' ? item : item.i], null);
   }
   S.late = [];
+
+  // Kapitein, zoals in het origineel (TURNS): eerst de gebeurtenissen onderweg (zie eventScan), dan de staking, de controle,
+  // de heffing, de passagiers en de brandstof. Zo verbruik je brandstof voor de planeet waar je echt heen vliegt.
+  // Wacht een aanbod op je antwoord, dan gaat het vertrek daarna verder.
+  if (!kadet()) return eventScan(report, () => departRest(report, report.to));
+  departRest(report, dest);
+}
+function departRest(report, dest) {
+  const from = report.from;
+  const need = fuelNeed(from, dest);
 
   // Zoals in het origineel (FINANCE): wacht je bemanning 5 weken of langer op loon, dan staakt ze met 1 kans op 3.
   // Je moet dan alles meteen betalen (cash, dan spaargeld, dan lening) en het loon stijgt. (In Kadet gaat het loon vanzelf.)
@@ -1917,7 +1927,7 @@ function depart(dest) {
       const cost = rescueCost();
       const onLoan = payFrom(cost);
       S.fuel = ship().tank;
-      report.delayed = true;
+      report.delay += 1; // zoals in het origineel: travelDelayed + 1
       report.lines.push(['Je brandstof raakte op. Een sleepboot bracht je naar ' + PLANETS[dest].name + ' en vulde je tank. Je kwam later aan' + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -cost]);
     } else {
       S.fuel -= used;
@@ -1925,33 +1935,30 @@ function depart(dest) {
     }
   }
 
-  // Onderweg kan er iets gebeuren: goed of slecht nieuws (vanaf week 4). Soms moet je naar een andere planeet.
-  const to = travelEvent(from, dest, report);
+  // Kadet: onderweg kan er iets gebeuren: goed of slecht nieuws (vanaf week 4, zie travelEvent). Kapitein: zie eventScan.
+  const to = kadet() ? travelEvent(from, dest, report) : dest;
   report.to = to;
-  endWeek(to, report, dist(from, to) / speed() * (report.delayed ? 2 : 1) * (report.fast ? 0.5 : 1));
+  // Kapitein: de vertraging vermenigvuldigt de reistijd (travelDelayed in het origineel). Ze beslist wie eerst aankomt en handelt.
+  // Zoals −19 in het origineel staat de vertraging in je reisverslag.
+  if (report.delay > 1) report.lines.push(['Door vertraging duurde je reis ' + nf.format(report.delay) + ' keer zo lang als gewoon. Wie eerder aankwam, handelde eerst.', null]);
+  else if (report.delay < 1) report.lines.push(['Je reis duurde maar half zo lang als gewoon. Je was eerder dan anders.', null]);
+  endWeek(to, report, dist(from, to) / speed() * (report.delay ?? (report.delayed ? 2 : 1) * (report.fast ? 0.5 : 1)));
 }
 
 // ---------- gebeurtenissen op reis ----------
-// Zoals in het origineel (EVENTS): pas vanaf week 4. Een geluksmeter beslist: een worp van 1 tot 100 niet boven je geluk
-// geeft goed nieuws, anders slecht nieuws. Goed nieuws komt dan in 75% van de reizen, slecht nieuws in 43%: zo vaak als de
-// reeks kansen van het origineel samen geeft. Het geluk start op 85, 75 of 65 (Tutorial, Novice, Beginner) en heeft
-// op makkelijk en normaal een ondergrens (45 en 35).
+// Het geluk (S.luck) start op 85, 75 of 65 (Tutorial, Novice, Beginner) en heeft op makkelijk en normaal een ondergrens
+// (45 en 35), zoals in het origineel (EVENTS). Een worp van 1 tot 100 niet boven je geluk geeft goed nieuws, anders slecht nieuws.
 // Bedragen: 25 tot 75 × de tonnage van je schip in kubar (€ 6.000 tot € 18.000 voor de Kruimel).
-// Kadet heeft alleen de eenvoudige gebeurtenissen.
+// Kadet (travelEvent): pas vanaf week 4. Na de geluksworp komt goed nieuws in 75% van de reizen, slecht nieuws in 43%:
+// zo vaak als de reeks kansen van het origineel samen geeft. Kadet heeft alleen de eenvoudige gebeurtenissen.
+// Kapitein: de reeks van het origineel zelf, met alle gebeurtenissen (zie eventScan).
 const LUCK = { makkelijk: [85, 45], normaal: [75, 35], moeilijk: [65, 0] };
 const GOOD_CHANCE = 0.75, BAD_CHANCE = 0.43;
 const KADET_EVENTS = ['geld', 'sneller', 'premie', 'diefstal', 'schade', 'brand', 'piraten', 'vertraging'];
 const tonsMoney = () => kub(rint(25, 75) * ship().tons);
-// Goed nieuws (de nummers verwijzen naar EVENTS.md).
+// Kadet: goed nieuws (de nummers verwijzen naar EVENTS.md).
 const GOOD_EVENTS = {
   geld: { ok: () => true, run: (r) => { const a = tonsMoney(); S.cash += a; r.lines.push(['Een klant betaalde je extra voor een snelle levering', a]); return 'Een klant was blij met je snelle levering.'; } }, // 14/15
-  loon: { ok: () => !kadet() && S.wageDue > 0, run: () => { const w = S.wageDue; S.wageDue = 0; return 'Een sponsor betaalde het loon van je bemanning (' + fmt(w) + ').'; } }, // 4
-  belasting: { ok: () => !kadet() && S.taxDue > 0, run: () => { const t = S.taxDue; S.taxDue = 0; return 'De Planetenraad schrapte je belastingschuld (' + fmt(t) + ').'; } }, // 5
-  motor: { ok: () => !kadet(), run: () => { S.engine++; return 'Een monteur onderweg maakte je motor sneller (+1).'; } }, // 6
-  leenrente: { ok: () => !kadet() && loanRate() > 0.01, run: () => { S.loanRate = round2(loanRate() - 0.01); return 'De bank verlaagt je leenrente naar ' + pct(S.loanRate) + ' per week.'; } }, // 9
-  spaarrente: { ok: () => !kadet() && saveRate() < 0.03, run: () => { S.saveRate = round2(saveRate() + 0.01); return 'De bank verhoogt je spaarrente naar ' + pct(S.saveRate) + ' per week.'; } }, // 10
-  krediet: { ok: () => !kadet(), run: () => { S.loanMax = creditLimit() + kub(50000); return 'De bank verhoogt je kredietlimiet naar ' + fmt(S.loanMax) + '.'; } }, // 13
-  flitsrente: { ok: () => !kadet() && S.flits > 0 && flitsRate() > 0.01, run: () => { S.flitsRate = round2(flitsRate() - 0.01); return 'Flitskrediet verlaagt zijn rente naar ' + pct(S.flitsRate) + ' per week.'; } }, // 8
   sneller: { ok: () => true, run: (r) => { r.fast = true; return 'Je vond een kortere route. Je komt sneller aan.'; } }, // 43
 };
 // Slecht nieuws. Met een verzekering betaal je geen schade en verlies je geen lading.
@@ -1973,17 +1980,13 @@ function payDamage(r, amount) {
   const onLoan = payFrom(amount);
   if (onLoan) r.lines.push(['Je had te weinig geld. ' + fmt(onLoan) + ' staat nu op je lening.', null]);
 }
+// Kadet: slecht nieuws.
 const BAD_EVENTS = {
   premie: { ok: () => true, run: () => { S.insAdd = (S.insAdd || 0) + 5; return { text: 'Verzekeraars vinden de ruimte gevaarlijker. Je premie wordt voortaan hoger.' }; } }, // -4
-  flitsrente: { ok: () => !kadet() && S.flits > 0, run: () => { S.flitsRate = round2(flitsRate() + 0.01); return { text: 'Flitskrediet verhoogt zijn rente naar ' + pct(S.flitsRate) + ' per week.' }; } }, // -5
-  leenrente: { ok: () => !kadet(), run: () => { S.loanRate = round2(loanRate() + 0.01); return { text: 'De bank verhoogt je leenrente naar ' + pct(S.loanRate) + ' per week.' }; } }, // -6
   diefstal: { ok: () => true, run: (r) => { const a = tonsMoney(); payDamage(r, a); return { text: 'Een bemanningslid ging ervandoor met ' + fmt(a) + ' uit de kas.', loss: a }; } }, // -7
-  loon: { ok: () => !kadet(), run: () => { S.wageAdd = (S.wageAdd || 0) + kub(100); return { text: 'Je bemanning eist meer loon: ' + fmt(kub(100)) + ' meer per persoon per week.' }; } }, // -8
   schade: { ok: () => true, run: (r) => { const a = tonsMoney(); payDamage(r, a); r.delayed = true; return { text: 'Een meteoriet raakte je schip. De herstelling kost ' + fmt(a) + ' en je komt later aan.', loss: a }; } }, // -13/-15
   brand: { ok: () => cargoUsed() > 0, run: () => ({ text: 'Er was brand in je laadruim. De helft van één goed ging verloren.', loss: cargoLoss(0.5, false) }) }, // -12
   piraten: { ok: () => true, run: (r) => { r.delayed = true; const l = cargoLoss(1, true); return { text: 'Piraten overvielen je schip en namen je hele lading mee. Je komt later aan.' + (l ? '' : ' Gelukkig had je geen lading.'), loss: l }; } }, // -16
-  lek: { ok: () => !kadet() && S.fuel > 1, run: (r) => { r.delayed = true; const f = Math.floor(S.fuel / 2); if (!S.insured) S.fuel -= f; return { text: 'Een lek in je tank. Je verloor ' + f + ' liter brandstof en komt later aan.', loss: Math.round(f * fuelPrice()) }; } }, // -14
-  omleiding: { ok: () => !kadet(), run: () => ({ text: 'Een ruimtestorm dwong je om te keren.', reroute: true }) }, // -17
   vertraging: { ok: () => true, run: (r) => { r.delayed = true; return { text: 'Je motor haperde. Je komt later aan.' }; } }, // -18
 };
 function updateLuck(good) {
@@ -1992,14 +1995,16 @@ function updateLuck(good) {
   S.lastGood = good;
   S.luck = Math.max(S.luck, (LUCK[S.level] || LUCK.normaal)[1]);
 }
+// Kadet: hoogstens één gebeurtenis per reis.
 function travelEvent(from, dest, r) {
   if (S.week < 4) return dest;
   if (S.luck === undefined) S.luck = 50;
   const allowed = (list) => Object.keys(list).filter((id) => list[id].ok() && (!kadet() || KADET_EVENTS.includes(id)));
   let id = null, good = false;
-  // Gevaar door het ruimteweer bij je bestemming. Dit lijkt op −10 en −11 in het origineel, maar werkt bewust anders.
-  // Daar horen ze bij de reeks met slecht nieuws (dus pas na een slechte geluksworp), en −10 is een herstelling,
-  // ladingverlies of allebei. Hier komen piraten en meteoren vóór de geluksworp, en piraten nemen je hele lading (zoals −16).
+  // Gevaar door het ruimteweer bij je bestemming. Dit lijkt op −10 en −11 in het origineel, maar werkt bewust anders
+  // (eenvoudiger voor Kadet). Daar horen ze bij de reeks met slecht nieuws (dus pas na een slechte geluksworp, zoals in
+  // Kapitein), en −10 is een herstelling, ladingverlies of allebei. Hier komen piraten en meteoren vóór de geluksworp,
+  // en piraten nemen je hele lading (zoals −16).
   if (hasEvent('piraten', dest) && rand() < 0.3) id = 'piraten';
   else if (hasEvent('meteoren', dest) && rand() < 0.25) id = 'schade';
   else if (rint(1, 100) <= S.luck) { if (rand() < GOOD_CHANCE) { id = pick(allowed(GOOD_EVENTS)); good = true; } }
@@ -2019,6 +2024,136 @@ function travelEvent(from, dest, r) {
   }
   updateLuck(good);
   return to;
+}
+
+// ---------- gebeurtenissen op reis (Kapitein) ----------
+// Zoals in het origineel (EVENTS, "Departure event selection"), vanaf week 4 en bij het begin van je vertrek:
+// 1. Met 1 kans op 40 een tip om naar een andere planeet te vliegen, door het toeval gekozen. Is dat je bestemming,
+//    dan is er geen tip. Ja: je geluk wordt 85 en je vliegt erheen. Nee: je geluk wordt 15. Er komt dan geen ander
+//    nieuws ("otherwise it chooses the good or bad event scan"). Kleine afwijking: ook geen tip voor de planeet waar
+//    je nu bent (daar kun je niet heen vliegen).
+// 2. Anders beslist de geluksworp: goed of slecht nieuws.
+// 3. Het spel overloopt dan de gebeurtenissen van die soort in een vaste volgorde (GOOD_SCAN, BAD_SCAN). Het zijn geen
+//    trekkingen uit een lijst: elke gebeurtenis die kan, krijgt haar eigen kans (goed nieuws 2 tot 5: 1 op 10, ander
+//    goed nieuws 1 op 40, slecht nieuws 1 op 35, een hogere premie 1 op 8). De eerste die lukt, gebeurt.
+//    Bij een aanbod (ja of nee) gaat de reeks na je antwoord verder met de volgende gebeurtenis. Zo kan er bij één
+//    vertrek meer dan één ding gebeuren.
+// 4. Gebeurde er iets, dan schuift je geluk (updateLuck). Legt een gebeurtenis je geluk zelf vast (r.luck), dan geldt dat.
+// Een vertraging telt op, zoals travelDelayed in het origineel: elk gevaar +1, −18 verdubbelt, 43 halveert (zie departRest).
+// Een gebeurtenis geeft { text, tone, loss } terug (loss: schade die een verzekering betaalt), of een aanbod
+// { ask: true, kind, cost, title, text, yes, no }. kind en cost zijn voor de testspelers (zie benchAnswer).
+let answerOffer = null; // zelftest en testspelers: (aanbod) => true of false, zonder venster
+const setLuck = (v, good) => { S.luck = Math.max(v, (LUCK[S.level] || LUCK.normaal)[1]); if (good !== undefined) S.lastGood = good; };
+const hazard = (r) => { r.delay += 1; }; // een gevaar onderweg: travelDelayed + 1
+const repair = (r, text) => { const a = tonsMoney(); payDamage(r, a); hazard(r); return { text: text + ' De herstelling kost ' + fmt(a) + ' en je komt later aan.', loss: a }; };
+// Een andere planeet dan waar je bent en waar je heen vliegt.
+const otherPlanet = (r) => pick(PLANETS.map((_, i) => i).filter((i) => i !== r.from && i !== r.to));
+// Goed nieuws, in de volgorde van het origineel (de nummers zijn die van EVENTS.md).
+const GOOD_SCAN = [
+  { id: 4, p: 1 / 10, ok: () => S.wageDue > 0, run: () => { const w = S.wageDue; S.wageDue = 0; return { text: 'Een sponsor betaalde het loon van je bemanning (' + fmt(w) + ').' }; } },
+  { id: 5, p: 1 / 10, ok: () => S.taxDue > 0, run: () => { const t = S.taxDue; S.taxDue = 0; return { text: 'De Planetenraad schrapte je belastingschuld (' + fmt(t) + ').' }; } },
+  { id: 6, p: 1 / 40, ok: () => true, run: () => { S.engine++; return { text: 'Een monteur onderweg maakte je motor sneller (+1).' }; } },
+  { id: 8, p: 1 / 40, ok: () => S.flits > 0 && flitsRate() > 0.01, run: () => { S.flitsRate = round2(flitsRate() - 0.01); return { text: 'Flitskrediet verlaagt zijn rente naar ' + pct(S.flitsRate) + ' per week.' }; } },
+  { id: 9, p: 1 / 40, ok: () => loanRate() > 0.01, run: () => { S.loanRate = round2(loanRate() - 0.01); return { text: 'De bank verlaagt je leenrente naar ' + pct(S.loanRate) + ' per week.' }; } },
+  { id: 10, p: 1 / 40, ok: () => saveRate() < 0.03, run: () => { S.saveRate = round2(saveRate() + 0.01); return { text: 'De bank verhoogt je spaarrente naar ' + pct(S.saveRate) + ' per week.' }; } },
+  { id: 13, p: 1 / 40, ok: () => true, run: () => { S.loanMax = creditLimit() + kub(50000); return { text: 'De bank verhoogt je kredietlimiet naar ' + fmt(S.loanMax) + '.' }; } },
+  { id: 14, p: 1 / 40, ok: () => true, run: (r) => { const a = tonsMoney(); S.cash += a; r.lines.push(['Een klant betaalde je extra voor een snelle levering', a]); return { text: 'Een klant was blij met je snelle levering.' }; } },
+  { id: 15, p: 1 / 40, ok: () => true, run: (r) => { const a = tonsMoney(); S.cash += a; r.lines.push(['Beloning voor een verloren lading die je terugbracht', a]); return { text: 'Je vond onderweg een verloren lading en bracht ze terug. De eigenaar gaf je een beloning.' }; } },
+  { id: 43, p: 1 / 40, ok: () => true, run: (r) => { r.delay /= 2; return { text: 'Je vond een kortere route. Je komt sneller aan.' }; } },
+];
+// Slecht nieuws, in de volgorde van het origineel. Met een verzekering betaal je geen schade en verlies je geen lading.
+// Een vertraging, een hogere rente of een omweg krijg je ook met een verzekering (OPERATIONS).
+const BAD_SCAN = [
+  { id: -4, p: 1 / 8, ok: () => true, run: () => { S.insAdd = (S.insAdd || 0) + 5; return { text: 'Verzekeraars vinden de ruimte gevaarlijker. Je premie wordt voortaan hoger.' }; } },
+  { id: -5, p: 1 / 35, ok: () => S.flits > 0, run: () => { S.flitsRate = round2(flitsRate() + 0.01); return { text: 'Flitskrediet verhoogt zijn rente naar ' + pct(S.flitsRate) + ' per week.' }; } },
+  { id: -6, p: 1 / 35, ok: () => true, run: () => { S.loanRate = round2(loanRate() + 0.01); return { text: 'De bank verhoogt je leenrente naar ' + pct(S.loanRate) + ' per week.' }; } },
+  { id: -7, p: 1 / 35, ok: () => true, run: (r) => { const a = tonsMoney(); payDamage(r, a); return { text: 'Een bemanningslid ging ervandoor met ' + fmt(a) + ' uit de kas.', loss: a }; } },
+  { id: -8, p: 1 / 35, ok: () => true, run: () => { S.wageAdd = (S.wageAdd || 0) + kub(100); return { text: 'Je bemanning eist meer loon: ' + fmt(kub(100)) + ' meer per persoon per week.' }; } },
+  // −10 en −11: gevaren die bij het nieuws en het ruimteweer van je bestemming horen. Hoe groot de kans is, staat niet
+  // in de docs: 30% bij piraten en 25% bij meteoren (een schatting, zoals vroeger in Kosmokoers).
+  { id: -10, p: 0.3, ok: (r) => hasEvent('piraten', r.to), run: (r) => { hazard(r); const l = cargoLoss(1, true); return { text: 'Piraten overvielen je schip en namen je hele lading mee. Je komt later aan.' + (l ? '' : ' Gelukkig had je geen lading.'), loss: l }; } },
+  { id: -11, p: 0.25, ok: (r) => hasEvent('meteoren', r.to), run: (r) => repair(r, 'Een meteorenregen beschadigde je schip.') },
+  { id: -12, p: 1 / 35, ok: () => cargoUsed() > 0, run: () => ({ text: 'Er was brand in je laadruim. De helft van één goed ging verloren.', loss: cargoLoss(0.5, false) }) },
+  { id: -13, p: 1 / 35, ok: () => true, run: (r) => repair(r, 'Je botste tegen ruimteafval.') },
+  { id: -14, p: 1 / 35, ok: () => S.fuel > 1, run: (r) => { hazard(r); const f = Math.floor(S.fuel / 2); if (!S.insured) S.fuel -= f; return { text: 'Een lek in je tank. Je verloor ' + f + ' liter brandstof en komt later aan.', loss: Math.round(f * fuelPrice()) }; } },
+  { id: -15, p: 1 / 35, ok: () => true, run: (r) => repair(r, 'Je motor ging stuk.') },
+  { id: -16, p: 1 / 35, ok: () => true, run: (r) => { hazard(r); const l = cargoLoss(1, true); return { text: 'Je kwam te dicht bij een zwart gat. Om te ontsnappen gooide je je hele lading overboord. Je komt later aan.' + (l ? '' : ' Gelukkig had je geen lading.'), loss: l }; } },
+  // −17: een omweg. Je reclame voor passagiers was voor niets (in het origineel: de reclame vervalt en de vraag wordt
+  // opnieuw berekend, ook met een verzekering). Hier stappen de passagiers pas daarna in (zie departRest).
+  { id: -17, p: 1 / 35, ok: () => true, run: (r) => {
+    const was = r.to, ads = S.adsPax > 0; r.to = otherPlanet(r); S.adsPax = 0;
+    return { text: 'Een ruimtestorm dwong je om te keren. Je vloog naar ' + PLANETS[r.to].name + ' in plaats van ' + PLANETS[was].name + '.' + (ads ? ' Je reclame voor passagiers was voor niets.' : '') };
+  } },
+  { id: -18, p: 1 / 35, ok: () => true, run: (r) => { r.delay *= 2; return { text: 'Je motor haperde. Je komt veel later aan.' }; } },
+];
+// Wat er gebeurde, komt in je reisverslag (zie showArrival).
+function addNews(r, res, good) {
+  if (!res) return;
+  const n = { tone: res.tone || (good ? 'good' : 'bad'), text: res.text, loss: res.loss || 0 };
+  if (n.tone === 'bad') { n.insured = S.insured; n.paid = S.insured ? n.loss : 0; }
+  r.news.push(n);
+  if (n.tone === 'bad' && !r.incident) r.incident = n;
+  if (n.tone === 'good' && !r.good) r.good = n.text;
+}
+// Een aanbod: de haak antwoordt meteen (zelftest, testspelers), anders een venster met Ja en Nee.
+function askOffer(o, then) {
+  if (answerOffer) return then(!!answerOffer(o));
+  openDialog(`<div class="kicker">Onderweg</div>
+    <h2 id="dlg-title">${o.title}</h2>
+    <p style="margin:0">${o.text}</p>
+    <div class="actions"><button class="btn plain" data-offer="nee" data-dismiss>Nee</button><button class="btn mint" data-offer="ja">Ja</button></div>`);
+  $('#overlay').onclick = (ev) => {
+    const b = ev.target.closest('[data-offer]');
+    if (!b) return;
+    closeDialog();
+    then(b.dataset.offer === 'ja');
+  };
+}
+function routeOffer(r, p) {
+  const was = PLANETS[r.to].name, to = PLANETS[p].name;
+  return { ask: true, kind: 'route', planet: p, title: 'Een tip over de radio',
+    text: `Een oude piloot roept je op. Hij zegt: "Vlieg niet naar ${was}, maar naar ${to}. Daar wacht het geluk op je." Vlieg je naar ${to}?`,
+    yes: () => { r.to = p; setLuck(85); return { tone: 'good', text: 'Je volgde de tip van de oude piloot en vloog naar ' + to + '. Je voelt dat het geluk aan jouw kant staat.' }; },
+    no: () => { setLuck(15); return { tone: 'bad', text: 'Je vloog toch naar ' + was + '. De oude piloot riep nog dat dat ongeluk brengt.' }; } };
+}
+// De reeks van goed of slecht nieuws. done() gaat verder met het vertrek.
+function runScan(r, list, good, done) {
+  let i = 0, hit = false;
+  const finish = () => {
+    if (hit) { updateLuck(good); if (r.luck !== undefined) setLuck(r.luck, r.luckGood); }
+    done();
+  };
+  const step = () => {
+    while (i < list.length) {
+      const ev = list[i++];
+      if (!ev.ok(r) || rand() >= ev.p) continue;
+      hit = true; r.ids.push(ev.id);
+      if (r.eventId === undefined) r.eventId = ev.id;
+      const res = ev.run(r);
+      if (res && res.ask) return askOffer(res, (yes) => { addNews(r, yes ? res.yes(r) : res.no(r), good); step(); });
+      addNews(r, res, good);
+      return finish();
+    }
+    finish();
+  };
+  step();
+}
+function eventScan(r, done) {
+  r.news = []; r.ids = []; r.delay = 1;
+  if (S.week < 4) return done();
+  if (S.luck === undefined) S.luck = 50;
+  // Een aanbod wacht op je antwoord. Bewaar het spel van vóór het vertrek, zodat herladen geen nieuwe kans geeft.
+  flushSave();
+  if (rint(1, 40) === 1) {
+    const p = rint(0, PLANETS.length - 1);
+    if (p !== r.to && p !== r.from) {
+      r.ids.push('route'); r.eventId = 'route';
+      const o = routeOffer(r, p);
+      return askOffer(o, (yes) => { addNews(r, yes ? o.yes() : o.no(), yes); done(); });
+    }
+  }
+  const good = rint(1, 100) <= S.luck;
+  runScan(r, good ? GOOD_SCAN : BAD_SCAN, good, done);
 }
 
 let lastReport = null;
@@ -3655,13 +3790,16 @@ function showShipChoice(choice, saved) {
 
 function showArrival(r) {
   const lines = r.lines.map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'} ${fmt(Math.abs(v))}</span></li>`).join('');
-  const inc = r.incident ? `<div class="feedback no"><b>Onderweg:</b> ${r.incident.text} ${r.incident.insured ? (r.incident.loss ? 'Je verzekering betaalt alle schade (' + fmt(r.incident.paid) + ').' : '') : (r.incident.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : '')}</div>` : '';
-  const good = r.good ? `<div class="feedback"><b>Meevaller:</b> ${r.good}</div>` : '';
+  // Wat er onderweg gebeurde: Kapitein kan meer dan één gebeurtenis hebben (r.news), Kadet hoogstens één.
+  const items = r.news || [r.good && { tone: 'good', text: r.good }, r.incident && { ...r.incident, tone: 'bad' }].filter(Boolean);
+  const insText = (n) => (n.insured ? (n.loss ? 'Je verzekering betaalt alle schade (' + fmt(n.paid) + ').' : '') : (n.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : ''));
+  const news = items.map((n) => (n.tone === 'good' ? `<div class="feedback"><b>Meevaller:</b> ${n.text}</div>`
+    : `<div class="feedback ${n.tone === 'bad' ? 'no' : 'info'}"><b>Onderweg:</b> ${n.text}${n.tone === 'bad' ? ' ' + insText(n) : ''}</div>`)).join('');
   const rivals = (r.rivals.length ? `<p class="small" style="margin:0"><b>Concurrentie:</b> ${r.rivals.slice(0, 3).join(' ')}</p>` : '')
     + (r.aiNews ? `<p class="small" style="margin:.3rem 0 0"><b>Nieuws over de concurrenten:</b> ${r.aiNews}</p>` : '');
   openDialog(`<div class="kicker">Week ${r.week} is voorbij</div>
     <h2 id="dlg-title">${r.stayed ? 'Je bleef op ' + PLANETS[r.from].name : 'Aangekomen op ' + PLANETS[r.to].name}</h2>
-    ${good}${inc}
+    ${news}
     <ul class="lines">${lines}</ul>
     ${rivals}
     <div class="actions"><button class="btn big" data-autofocus id="arr-next">${S.over ? 'Bekijk het resultaat' : S.free ? 'Verder' : 'Naar de vraag van de week'}</button></div>`);
@@ -3895,7 +4033,24 @@ function benchTurn(bot, F) {
       if (n > 0) me('beurs', () => buyShares(n));
     }
   }
+  answerOffer = (o) => benchAnswer(bot, o);
   depart(dest);
+}
+// Hoe de testspelers op een aanbod onderweg antwoorden (zie answerOffer en de soort, kind, van het aanbod):
+// - de tip om naar een andere planeet te vliegen: altijd ja, want nee kost geluk;
+// - een veilig aanbod (kind 'veilig'): ja als ze het met eigen geld kunnen betalen (cost);
+// - een uitbreiding van het schip: alleen invest en belegger, met eigen geld;
+// - aandelen met korting: alleen de belegger, zonder schulden;
+// - geld om naar een andere planeet te vliegen: alleen met een leeg laadruim;
+// - gokken, sabotage en betalen zonder iets terug: nee.
+function benchAnswer(bot, o) {
+  const spare = S.cash - 3 * wage() - 2000;
+  if (o.kind === 'route') return true;
+  if (o.kind === 'veilig') return (o.cost || 0) <= spare;
+  if (o.kind === 'schip') return (bot === 'invest' || bot === 'belegger') && o.cost <= spare;
+  if (o.kind === 'aandelen') return bot === 'belegger' && !S.loan && !S.flits && o.cost <= spare;
+  if (o.kind === 'omweg') return !cargoUsed();
+  return false;
 }
 // Wat er in het reisverslag staat, per soort.
 const benchKind = (t) => (/passagiers/.test(t) ? 'passagiers' : /[Rr]ente/.test(t) ? 'rente' : /staakte/.test(t) ? 'loon'
@@ -4365,7 +4520,7 @@ function origTest(errors) {
     }
     newGame(10, 'normaal', 25); S.cash = 1e5; S.wageDue = 0; S.next = []; S.events = []; S.fuel = 0; lastReport = null; depart(2);
     const resc = lastReport && lastReport.lines.find((l) => /sleepboot/.test(l[0]));
-    c.fuelRescue = umin < need0 && umax > need0 && umin >= need0 / 2 - 1 && umax <= need0 * 1.5 + 1 && S.week === 2 && !!resc && resc[1] === -(ship().tank * 10 + 6000) && S.fuel === ship().tank && lastReport.delayed === true;
+    c.fuelRescue = umin < need0 && umax > need0 && umin >= need0 / 2 - 1 && umax <= need0 * 1.5 + 1 && S.week === 2 && !!resc && resc[1] === -(ship().tank * 10 + 6000) && S.fuel === ship().tank && lastReport.delay === 2;
     // Nordra (Nosh): per bezoek 10,5 tot 60% korting op brandstof, maar 1 keer op 5 is het depot dicht.
     newGame(10, 'normaal', 26); S.specials = null; S.planet = 6;
     let shut = 0, cutOk = true;
@@ -4391,6 +4546,7 @@ function origTest(errors) {
     }
     c.insurance = premOk && !!insured && insured.qty === 30 && insured.inc.paid === insured.inc.loss;
     // Gebeurtenissen op reis (EVENTS): pas vanaf week 4. Een worp van 1 tot 100 niet boven je geluk = goed nieuws.
+    // Kadet: dan in 75% van de reizen goed nieuws, anders in 43% slecht nieuws. Kapitein: zie eventTest.
     const evRun = (week, luck, mode, seed, weather) => {
       newGame(10, 'moeilijk', seed, mode); S.week = week; S.luck = luck; S.cash = 1e5; S.wageDue = 0; S.fuel = ship().tank;
       S.next = []; S.events = weather ? [{ type: 'piraten', p: 2, weeks: 1 }] : []; lastReport = null; depart(2);
@@ -4398,7 +4554,7 @@ function origTest(errors) {
     };
     let early2 = 0;
     for (let k = 0; k < 100; k++) if (evRun(1 + (k % 3), 85, 'kapitein', 1600 + k, true)) early2++;
-    const rate = (luck) => { let g = 0, b = 0; for (let k = 0; k < 300; k++) { const e = evRun(5, luck, 'kapitein', 2000 + k + luck); if (e && e.good) g++; else if (e) b++; } return [g / 300, b / 300]; };
+    const rate = (luck) => { let g = 0, b = 0; for (let k = 0; k < 300; k++) { const e = evRun(5, luck, 'kadet', 2000 + k + luck); if (e && e.good) g++; else if (e) b++; } return [g / 300, b / 300]; };
     const [g85, b85] = rate(85), [g15, b15] = rate(15);
     c.travelEvents = early2 === 0 && Math.abs(g85 - 0.85 * 0.75) < 0.08 && Math.abs(b85 - 0.15 * 0.43) < 0.05 && Math.abs(g15 - 0.15 * 0.75) < 0.06 && Math.abs(b15 - 0.85 * 0.43) < 0.08;
     // Het geluk schuift: goed na slecht = 50, goed na goed +5 (boven 95 terug naar 85), slecht na goed = 50, slecht na slecht −5 (niet onder 15).
@@ -5101,6 +5257,129 @@ function storeTest(errors) {
   return { step: 'opslag', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Gebeurtenissen op reis (EVENTS). Kadet: een vingerafdruk van 300 keer travelEvent met een vaste toestand.
+// Die moet gelijk blijven: Kadet houdt precies zijn gebeurtenissen en zijn keuze.
+function kadetEventPrint() {
+  newGame(10, 'makkelijk', 4400, 'kadet'); S.week = 5; S.cash = 1e5; S.cargo = { 0: { qty: 10, avg: 50 } };
+  S.events = [{ type: 'piraten', p: 2, weeks: 1 }, { type: 'meteoren', p: 3, weeks: 1 }];
+  let out = '';
+  for (let k = 0; k < 300; k++) {
+    S.insured = k % 3 === 0;
+    const r = { lines: [] };
+    const to = travelEvent(0, 1 + (k % 6), r);
+    out += (r.eventId || '-') + to + (r.delayed ? 'd' : '') + (r.fast ? 'f' : '') + (r.incident ? r.incident.loss : '') + ',';
+    if (!S.cargo[0]) S.cargo[0] = { qty: 10, avg: 50 };
+  }
+  out += S.luck + '|' + S.cash + '|' + S.insAdd + '|' + S.rng;
+  let h = 5381;
+  for (let i = 0; i < out.length; i++) h = (h * 33 + out.charCodeAt(i)) >>> 0;
+  return h.toString(16);
+}
+function eventTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep, endWeek, answerOffer };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  let print = '';
+  const fresh = (seed, level = 'moeilijk') => {
+    newGame(20, level, seed); S.week = 5; S.cash = 1e5; S.wageDue = 0; S.taxDue = 0; S.fuel = ship().tank; S.next = []; S.events = [];
+  };
+  const blank = () => ({ from: 0, to: 1, lines: [], news: [], ids: [], delay: 1 });
+  try {
+    // Kadet: precies dezelfde gebeurtenissen en dezelfde keuze als vroeger, en geen aanbod.
+    print = kadetEventPrint();
+    let kadetAsked = 0, kadetNew = 0;
+    answerOffer = () => { kadetAsked++; return true; };
+    for (let k = 0; k < 60; k++) {
+      newGame(10, 'makkelijk', 4500 + k, 'kadet'); S.week = 5; S.cash = 1e5; lastReport = null; depart(1 + (k % 6));
+      if (!lastReport || lastReport.news || lastReport.delay !== undefined) kadetNew++;
+    }
+    c.kadetSame = print === 'c5eeaaf8' && kadetAsked === 0 && kadetNew === 0;
+    // De volgorde: wie niet kan, wordt overgeslagen. Elke tak krijgt zijn eigen kans. De eerste die lukt, gebeurt.
+    // Na een aanbod gaat de reeks verder, dus er kan meer dan één gebeurtenis zijn.
+    const log = [], asked = [];
+    const offerB = { ask: true, kind: 'test', title: 'Test', text: 'Doe je mee?', yes: () => ({ text: 'b-ja' }), no: () => ({ text: 'b-nee', tone: 'info' }) };
+    const list = [
+      { id: 'a', p: 1, ok: () => false, run: () => { log.push('a'); return { text: 'a' }; } },
+      { id: 'b', p: 1, ok: () => true, run: () => { log.push('b'); return offerB; } },
+      { id: 'c', p: 0, ok: () => true, run: () => { log.push('c'); return { text: 'c' }; } },
+      { id: 'd', p: 1, ok: () => true, run: (r) => { log.push('d'); r.luck = 45; return { text: 'd' }; } },
+      { id: 'e', p: 1, ok: () => true, run: () => { log.push('e'); return { text: 'e' }; } },
+    ];
+    fresh(900); answerOffer = (o) => { asked.push(o.kind + ':' + o.text); return true; };
+    let r = blank(), doneN = 0; S.luck = 60; S.lastGood = true;
+    runScan(r, list, true, () => doneN++);
+    c.scanOrder = log.join('') === 'bd' && r.news.map((n) => n.text + n.tone).join('|') === 'b-jagood|dgood' && r.ids.join() === 'b,d' && doneN === 1;
+    // Het geluk schuift na de reeks; een gebeurtenis die het geluk vastlegt (hier d: 45), gaat voor.
+    c.luckOverride = S.luck === 45 && S.lastGood === true;
+    r = blank(); S.luck = 60; S.lastGood = true;
+    runScan(r, list.filter((x) => x.id !== 'd'), true, () => doneN++);
+    const plusFive = S.luck === 65;
+    r = blank(); S.luck = 60; S.lastGood = true;
+    runScan(r, [list[0], list[2]], true, () => doneN++);
+    c.luckUpdate = plusFive && S.luck === 60 && doneN === 3;
+    // Het aanbod via de haak: het spel vraagt en gaat meteen verder met nee.
+    answerOffer = (o) => { asked.push(o.kind + ':' + o.text); return false; };
+    asked.length = 0; r = blank(); runScan(r, list, false, () => doneN++);
+    c.hook = asked.join('|') === 'test:Doe je mee?' && r.news[0].text === 'b-nee' && r.news[0].tone === 'info' && r.news[1].tone === 'bad' && doneN === 4;
+    // Zonder haak: een venster met Ja en Nee. Het vertrek wacht op je antwoord.
+    answerOffer = null; r = blank();
+    runScan(r, list, true, () => doneN++);
+    const ja = $('#overlay [data-offer="ja"]'), nee = $('#overlay [data-offer="nee"]');
+    const waits = doneN === 4 && !$('#overlay').hidden && !!ja && !!nee && ja.textContent === 'Ja' && nee.textContent === 'Nee' && $('#overlay').textContent.includes('Doe je mee?');
+    if (ja) ja.click();
+    c.dialog = waits && doneN === 5 && $('#overlay').hidden && r.news.map((n) => n.text).join() === 'b-ja,d';
+    answerOffer = keep.answerOffer;
+    // Elke tak zijn eigen kans: hoe vaak er goed of slecht nieuws is, volgt uit alle kansen samen (1 − het product van 1 − p).
+    const chance = (list2) => 1 - list2.filter((x) => x.ok(blank())).reduce((a, x) => a * (1 - x.p), 1);
+    const rate = (luck, seed0) => {
+      let hits = 0, want = 0; const N = 400;
+      for (let k = 0; k < N; k++) {
+        fresh(seed0 + k); S.luck = luck; S.cargo = { 0: { qty: 10, avg: 50 } }; S.wageDue = wage();
+        want += chance(luck ? GOOD_SCAN : BAD_SCAN) / N;
+        const rr = blank(); eventScan(rr, () => {});
+        if (rr.ids.length && rr.ids[0] !== 'route') hits++;
+      }
+      return [hits / N, want * (1 - 1 / 40 * 5 / 7)];
+    };
+    answerOffer = () => false;
+    const [gHit, gWant] = rate(100, 9100), [bHit, bWant] = rate(0, 9600);
+    c.scanChance = Math.abs(gHit - gWant) < 0.07 && Math.abs(bHit - bWant) < 0.07 && gWant > 0.2 && bWant > 0.3;
+    // De tip om naar een andere planeet te vliegen (1 kans op 40): eerst, vóór de staking, controle, heffing, passagiers en
+    // brandstof. Ja: geluk 85 en je vliegt erheen. Nee: geluk 15 en je vliegt naar je bestemming. Dan geen goed of slecht nieuws.
+    const route = (yes) => {
+      for (let k = 0; k < 400; k++) {
+        fresh(9900 + k); S.luck = 50; S.cargo = { 0: { qty: 10, avg: 50 } };
+        let seen = null; const cash0 = S.cash, fuel0 = S.fuel, tax0 = S.taxDue;
+        answerOffer = (o) => { if (o.kind === 'route') seen = { o, first: S.cash === cash0 && S.fuel === fuel0 && S.taxDue === tax0 }; return o.kind === 'route' ? yes : false; };
+        lastReport = null; depart(1);
+        if (seen) return { ...seen, rep: lastReport };
+      }
+      return null;
+    };
+    const ry = route(true), rn = route(false);
+    c.routeOffer = !!ry && !!rn && ry.first && rn.first && ry.o.planet !== 1 && ry.o.planet !== 0 && ry.rep.to === ry.o.planet && S.week === 6
+      && ry.rep.ids.join() === 'route' && rn.rep.to === 1 && rn.rep.ids.join() === 'route';
+    c.routeLuck = (() => { const a = route(true); const la = S.luck; const b = route(false); return !!a && !!b && la === 85 && S.luck === 15; })();
+    // Vertraging: elk gevaar +1, −18 verdubbelt, 43 halveert. De reistijd naar endWeek wordt ermee vermenigvuldigd.
+    fresh(950); r = blank(); S.insured = true;
+    const ev = (id) => [...GOOD_SCAN, ...BAD_SCAN].find((x) => x.id === id);
+    ev(-13).run(r); const d1 = r.delay; ev(-18).run(r); const d2 = r.delay; ev(43).run(r);
+    let time = null; endWeek = (d, rep, t) => { time = t; keep.endWeek(d, rep, t); };
+    fresh(951); const rep = { from: 0, to: 2, week: S.week, lines: [], rivals: [], incident: null, stayed: false, tax: { ex: 0, pax: 0, im: 0 }, news: [], ids: [], delay: 3 };
+    const sp = speed(); departRest(rep, 2);
+    endWeek = keep.endWeek;
+    c.delay = d1 === 2 && d2 === 4 && r.delay === 2 && Math.abs(time - dist(0, 2) / sp * 3) < 1e-9 && rep.lines.some(([t]) => /3 keer zo lang/.test(t));
+    // Gewoon vertrekken blijft meteen klaar (zonder venster), ook met de haak.
+    answerOffer = keep.answerOffer; fresh(952); lastReport = null; depart(3);
+    c.sync = S.week === 6 && S.planet === (lastReport ? lastReport.to : -1);
+  } catch (e) { errors.push('gebeurtenissen: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; endWeek = keep.endWeek; answerOffer = keep.answerOffer; closeDialog(); }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'gebeurtenissen', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', Kadet ' + print + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 function spanningTest(errors) {
   const c = {};
   const errors0 = errors.length;
@@ -5219,6 +5498,8 @@ async function freeTest(errors) {
 
 async function selfTest() {
   const steps = [];
+  // Een aanbod onderweg krijgt meteen een antwoord, zoals bij de slimme testspeler (zie benchAnswer).
+  answerOffer = (o) => benchAnswer('slim', o);
   newGame(10, 'normaal', 4242);
   render();
   let g = 0;
@@ -5304,6 +5585,7 @@ async function selfTest() {
   steps.push(serviceTest(errors));
   steps.push(visitTest(errors));
   steps.push(storeTest(errors));
+  steps.push(eventTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
