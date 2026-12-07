@@ -771,7 +771,7 @@ function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
   // Kapitein: elk spel een andere dienst per planeet (zie SPECIAL_POOL). Kadet houdt de vaste diensten.
   if (mode !== 'kadet') S.specials = shuffle(SPECIAL_POOL.slice()).slice(0, PLANETS.length);
   // De diensten van je startplaneet, zoals bij elke aankomst.
-  rollFuelDeal(); rollMotorDeal(); rollYardDeal();
+  rollFuelDeal(); rollMotorDeal(); rollYardDeal(); rollSpecial();
   S.startNW = netWorth();
   S.hist.push(snapshot());
   ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.qty = 1;
@@ -1374,6 +1374,149 @@ function stockTrendText(st) {
   return (st.trend >= 60 ? 'stijgt waarschijnlijk' : st.trend <= 40 ? 'daalt waarschijnlijk' : 'kan alle kanten op') + ' (' + up + '% kans op stijgen)';
 }
 
+// ---------- planeetdiensten (Kapitein) ----------
+// Zoals in het origineel (PLANET_SPECIALS): één actie per bezoek. De vlag gaat weg als je vertrekt. De meeste acties
+// gebruiken je bezoek, ook als er alleen een bericht komt. De worpen liggen vast bij aankomst, zodat opnieuw kijken
+// niets verandert: r speelt 'random' (je eigen worp van 1 tot 100), n speelt 'newsData' (de nieuwsworp van 1 tot 100)
+// en k is de eigen worp van de dienst (bv. 1 tot 31 bij de bank en Flitskrediet).
+// Betalen gaat zoals subtract_cash in het origineel (FINANCE): cash, dan spaargeld, dan je lening (zie payFrom).
+// Pyke (motor), Bass (trend), Nosh (brandstof), de werf, de prijstip en het reclamebureau hebben hun eigen regels.
+const pts = (rate) => Math.round(rate * 100); // een rente in procentpunten
+const TAX_NAME = { pax: 'belasting op ticketgeld', ex: 'uitvoerheffing', im: 'invoerheffing' };
+function rollSpecial() {
+  const id = special(S.planet), s = SERVICES[id];
+  if (kadet() || !s) { S.visit = null; return; }
+  const [a, b] = s.roll || [1, 100];
+  S.visit = { p: S.planet, id, r: rint(1, 100), n: rint(1, 100), k: rint(a, b), done: false, text: '' };
+}
+// De bezoeken van deze planeet die nog kunnen (of al gebeurden).
+const visitHere = (id) => (S.visit && S.visit.p === S.planet && S.visit.id === id ? S.visit : null);
+// Langsgaan: je weet vooraf niet wat er gebeurt. Het resultaat blijft staan tot je vertrekt.
+function visitSpecial() {
+  const v = S.visit, s = v && SERVICES[v.id];
+  if (kadet() || !s || !s.run || v.done || v.p !== S.planet) return;
+  v.done = true;
+  v.text = s.run(v);
+  toast(v.text);
+  save(); render();
+}
+// Spaarrente die rond 2% schuift: onder 2% gaat ze 1 punt omhoog, anders 1 punt omlaag.
+function saveToggle() {
+  const s = pts(saveRate());
+  S.saveRate = (s >= 2 ? s - 1 : s + 1) / 100;
+  return 'De bank ' + (s >= 2 ? 'verlaagt' : 'verhoogt') + ' je spaarrente naar ' + pct(S.saveRate) + ' per week.';
+}
+// Bankkantoor (Stye), zoals in het origineel: een worp van 1 tot 31. 7 en 22: kredietlimiet +50.000 en +75.000 kubar.
+// 8, 23 en 24: leenrente 1 punt lager als ze minstens 4% is, of minstens 2% als geld + spaargeld − leningen boven
+// 5 miljoen kubar ligt. Anders 1 punt hoger. 10 en 26: een derde of een kwart van je lening geschrapt, als die boven
+// 20 kubar ligt (wat overblijft, naar beneden afgerond). Anders verandert de spaarrente. 11 en 27: spaarrente 1 punt lager
+// als ze boven 1% ligt, anders leenrente 1 punt hoger. 9 en 25: de spaarrente schuift rond 2% (welke worpen dat doen,
+// staat niet in de docs: een schatting). Alle andere worpen geven alleen een bericht.
+function styeVisit(v) {
+  const k = v.k;
+  if (k === 7 || k === 22) {
+    const add = kub(k === 7 ? 50000 : 75000);
+    S.loanMax = creditLimit() + add;
+    return 'De bank verhoogt je kredietlimiet met ' + fmt(add) + '. Je kunt nu tot ' + fmt(S.loanMax) + ' lenen.';
+  }
+  if (k === 8 || k === 23 || k === 24) {
+    const lr = pts(loanRate()), rich = S.cash + S.savings - S.loan - (S.flits || 0) > kub(5e6);
+    const down = lr >= 4 || (lr >= 2 && rich);
+    S.loanRate = (lr + (down ? -1 : 1)) / 100;
+    return 'De bank ' + (down ? 'verlaagt' : 'verhoogt') + ' je leenrente naar ' + pct(S.loanRate) + ' per week.';
+  }
+  if (k === 10 || k === 26) {
+    if (!(S.loan > kub(20))) return saveToggle();
+    const old = S.loan;
+    S.loan = Math.floor(old * (k === 10 ? 2 / 3 : 3 / 4));
+    return 'De bank schrapt ' + (k === 10 ? 'een derde' : 'een kwart') + ' van je lening: ' + fmt(old - S.loan) + '. Je lening is nu ' + fmt(S.loan) + '.';
+  }
+  if (k === 9 || k === 25) return saveToggle();
+  if (k === 11 || k === 27) {
+    const sr = pts(saveRate());
+    if (sr > 1) { S.saveRate = (sr - 1) / 100; return 'De bank verlaagt je spaarrente naar ' + pct(S.saveRate) + ' per week.'; }
+    S.loanRate = (pts(loanRate()) + 1) / 100;
+    return 'De bank verhoogt je leenrente naar ' + pct(S.loanRate) + ' per week.';
+  }
+  return ['De bankdirecteur heeft het druk. Je drinkt een kop koffie, maar er verandert niets.',
+    'De bank kijkt je rekeningen na. Alles is in orde. Er verandert niets.',
+    'De bankdirecteur legt uit: hoe groter je lening, hoe meer rente je elke week betaalt. Er verandert niets.'][v.n % 3];
+}
+// Kantoor van Flitskrediet (Zile, Mr. Zinn), zoals in het origineel: een worp van 1 tot 31. 7, 22 en 23: rente 1 punt
+// lager als ze minstens 2% is, anders wordt ze 2%. 8 en 24: limiet +50.000 en +75.000 kubar. 9 en 25: een derde of een
+// kwart van je schuld geschrapt, als die boven 20 kubar ligt. 10: een voorschot van 50.000 kubar (meer geld en meer schuld)
+// en limiet +75.000. 26: een voorschot van 40.000 en limiet +60.000. Alle andere worpen geven alleen een bericht.
+function zileVisit(v) {
+  const k = v.k;
+  if (k === 7 || k === 22 || k === 23) {
+    const fr = pts(flitsRate());
+    S.flitsRate = (fr >= 2 ? fr - 1 : 2) / 100;
+    return 'Flitskrediet ' + (fr >= 2 ? 'verlaagt' : 'verhoogt') + ' zijn rente naar ' + pct(S.flitsRate) + ' per week.';
+  }
+  if (k === 8 || k === 24) {
+    const add = kub(k === 8 ? 50000 : 75000);
+    S.flitsMax = flitsLimit() + add;
+    return 'Flitskrediet verhoogt je limiet met ' + fmt(add) + ' naar ' + fmt(S.flitsMax) + '.';
+  }
+  if (k === 9 || k === 25) {
+    if (!((S.flits || 0) > kub(20))) return 'Flitskrediet wil een deel van je schuld schrappen. Maar je hebt geen schuld meer. Er verandert niets.';
+    const old = S.flits;
+    S.flits = Math.floor(old * (k === 9 ? 2 / 3 : 3 / 4));
+    return 'Flitskrediet schrapt ' + (k === 9 ? 'een derde' : 'een kwart') + ' van je schuld: ' + fmt(old - S.flits) + '. Je schuld is nu ' + fmt(S.flits) + '.';
+  }
+  if (k === 10 || k === 26) {
+    const adv = kub(k === 10 ? 50000 : 40000), add = kub(k === 10 ? 75000 : 60000);
+    S.flits = (S.flits || 0) + adv; S.cash += adv; S.flitsMax = flitsLimit() + add;
+    return 'Flitskrediet geeft je een voorschot van ' + fmt(adv) + '. Je hebt meer geld, maar ook meer schuld (' + fmt(S.flits) + '). Je limiet stijgt naar ' + fmt(S.flitsMax) + '.';
+  }
+  return ['De baas van Flitskrediet is op vakantie. Er verandert niets.',
+    'Flitskrediet controleert je schuld. Er verandert niets.',
+    'Flitskrediet geeft je een pen met hun logo. Er verandert niets.'][v.n % 3];
+}
+// Belastingkantoor (Vexx): je belastingschuld geschrapt of een heffing die verandert. Vaak is het alleen een bericht.
+// Welke worp wat doet, staat niet in de docs (een schatting), met je eigen worp r: 1–20 je belastingschuld geschrapt,
+// 21–35 één heffing 1 punt lager, 36–45 één heffing 1 punt hoger, 46–100 alleen een bericht. De nieuwsworp n kiest
+// de heffing. Zoals het nieuws over heffingen (EVENTS) geldt dat blijvend en op alle planeten.
+function vexxVisit(v) {
+  if (v.r <= 20) {
+    if (!(S.taxDue > 0)) return 'De ambtenaar wil je belastingschuld schrappen. Maar je hebt geen belastingschuld. Er verandert niets.';
+    const t = S.taxDue;
+    S.taxDue = 0;
+    return 'De ambtenaar schrapt je belastingschuld van ' + fmt(t) + '. Die hoef je niet meer te betalen.';
+  }
+  if (v.r <= 45) {
+    const kind = ['pax', 'ex', 'im'][v.n % 3], dir = v.r <= 35 ? -1 : 1;
+    const [lo, hi] = RATE_RANGE[kind], from = rates()[kind], to = clamp(from + dir, lo, hi);
+    if (to === from) return 'De ambtenaar wil de ' + TAX_NAME[kind] + ' veranderen. Maar die staat al op ' + from + '%. Er verandert niets.';
+    rates()[kind] = to;
+    return 'Het kantoor ' + (dir < 0 ? 'verlaagt' : 'verhoogt') + ' de ' + TAX_NAME[kind] + ': ' + to + '% in plaats van ' + from + '%. Dat geldt op alle planeten en blijft zo.';
+  }
+  return ['De ambtenaar legt uit: met heffingen betaalt de Planetenraad havens en ruimtewegen. Er verandert niets.',
+    'Je vult een lang formulier in. Er verandert niets.',
+    'De ambtenaar zegt: betaal je belasting op tijd, dan maakt een controle je niets. Er verandert niets.'][v.n % 3];
+}
+// De nieuwe diensten. roll: het bereik van k. run: wat een bezoek doet (de tekst komt in je verslag).
+const SERVICES = {
+  bank: { roll: [1, 31], run: styeVisit, title: 'Bankkantoor',
+    intro: 'Ga langs bij de bankdirecteur. Misschien stijgt je kredietlimiet, zakt je rente of schrapt de bank een deel van je lening. Maar je rente kan ook stijgen. Vaak verandert er niets.' },
+  flits: { roll: [1, 31], run: zileVisit, title: 'Kantoor van Flitskrediet',
+    intro: 'Ga langs bij Flitskrediet. Misschien zakt je rente, stijgt je limiet of schrappen ze een deel van je schuld. Soms krijg je een voorschot: meer geld, maar ook meer schuld. Vaak verandert er niets.' },
+  belasting: { run: vexxVisit, title: 'Belastingkantoor',
+    intro: 'Ga langs bij de ambtenaar. Misschien schrapt hij je belastingschuld of verandert er een heffing, omhoog of omlaag. Vaak blijft alles zoals het is.' },
+};
+// Het blok van een dienst waar je langsgaat. Na je bezoek staat hier wat er gebeurde.
+function visitBox(id) {
+  const s = SERVICES[id], v = visitHere(id);
+  return `<div class="box"><h3>${s.title} van ${PLANETS[S.planet].name}</h3><p class="small">${s.intro}</p>
+    ${!v ? '' : v.done ? `<p class="small"><b>Je bezoek:</b> ${v.text}</p><p class="small muted" style="margin:0">Je kunt één keer langsgaan per keer dat je hier landt.</p>` : '<button class="btn" data-service="visit">Ga langs</button>'}</div>`;
+}
+const serviceBox = (id) => (SERVICES[id].box ? SERVICES[id].box() : visitBox(id));
+// De blokken van de nieuwe diensten van deze planeet die bij dit tabblad horen.
+const tabServices = (tab) => (kadet() ? '' : specialsOf(S.planet).filter((id) => SERVICES[id] && SPECIAL_TAB[id] === tab).map(serviceBox).join(''));
+function serviceAct(act) {
+  if (act === 'visit') return visitSpecial();
+}
+
 // ---------- een week vliegen ----------
 function depart(dest) {
   const from = S.planet;
@@ -1577,6 +1720,7 @@ function endWeek(dest, report, myTime) {
   rollFuelDeal();
   rollMotorDeal();
   rollYardDeal();
+  rollSpecial();
   computeAvail(adsMult);
 
   // Concurrenten komen aan. Wie sneller op jouw planeet is, handelt voor jou.
@@ -2120,7 +2264,7 @@ const SPECIAL_KADET = {
   brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip',
 };
 // In welk tabblad je de dienst gebruikt (de ★ links brengt je daarheen). Wat hier niet staat: Nieuws.
-const SPECIAL_TAB = { werf: 'schip', motor: 'schip' };
+const SPECIAL_TAB = { werf: 'schip', motor: 'schip', bank: 'bank', flits: 'bank', belasting: 'bank' };
 const specialLabel = (id) => (kadet() ? SPECIAL_KADET : SPECIAL_SHORT)[id] || '';
 const specialShort = (p) => specialsOf(p).map(specialLabel).filter(Boolean).join(' · ');
 
@@ -2651,13 +2795,14 @@ function viewBank() {
     <div class="box">
       <h2>Flitskrediet</h2>
       <dl class="kv"><dt>Je schuld</dt><dd>${fmt(S.flits || 0)}</dd><dt>Rente</dt><dd>${pct(flitsRate())} per week</dd><dt>Limiet</dt><dd>${fmt(flitsLimit())}</dd></dl>
-      <p class="small muted" style="margin:.3rem 0 .4rem">Flitskrediet betaalde je eerste schip. Daarom start je met een schuld. Elke week komt er ${pct(flitsRate())} rente bij. Bijlenen kan niet, terugbetalen wel. Is je schuld hoger dan ${fmt(FLITS_LIMIT)}? Dan kun je niet vertrekken. Het bedrag kies je hierboven.</p>
+      <p class="small muted" style="margin:.3rem 0 .4rem">Flitskrediet betaalde je eerste schip. Daarom start je met een schuld. Elke week komt er ${pct(flitsRate())} rente bij. Bijlenen kan niet, terugbetalen wel. Is je schuld hoger dan ${fmt(flitsLimit())}? Dan kun je niet vertrekken. Het bedrag kies je hierboven.</p>
       <div class="row">
         <button class="btn tomato" data-bank="flitsbetaal" ${S.flits > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal terug</button>
       </div>
     </div>
     ${facilityBox()}
-  </div>`}`;
+  </div>`}
+  ${tabServices('bank')}`;
 }
 
 function facilityBox() {
@@ -2745,6 +2890,7 @@ function fryTipBox() {
 function newsBox(id) {
   const name = PLANETS[S.planet].name;
   if (id === 'tip') return fryTipBox();
+  if (SERVICES[id] && !SPECIAL_TAB[id]) return serviceBox(id);
   if (id === 'trend') {
     return `<div class="box"><h3>Beursanalist van ${name}</h3><p class="small">De analist vertelt je gratis hoe de koers op elke beurs er nu voor staat. Hij weet het niet zeker.</p>
       <ul class="lines">${S.stocks.map((st, i) => `<li class="note"><b>${PLANETS[i].name}</b> (${fmt(st.price)}): ${stockTrendText(st)}</li>`).join('')}</ul></div>`;
@@ -2756,7 +2902,7 @@ function newsBox(id) {
     reclame: ['Reclamebureau van ' + name, 'Reclame die je op ' + name + ' koopt, werkt 50% beter.'],
     werf: ['Scheepswerf van ' + name, 'Hier koop je een groter schip. Kijk bij Schip.'],
     motor: ['Motorwerkplaats van ' + name, 'Hier koop je een snellere motor. Kijk bij Schip.'],
-  }[id] || [SPECIAL_SHORT[id], tab ? 'Kijk bij ' + tab[1] + '.' : ''];
+  }[id] || [SERVICES[id] ? SERVICES[id].title + ' van ' + name : SPECIAL_SHORT[id], tab ? 'Kijk bij ' + tab[1] + '.' : ''];
   return `<div class="box"><h3>${txt[0]}</h3>${txt[1] ? `<p class="small">${txt[1]}</p>` : ''}</div>`;
 }
 
@@ -2878,6 +3024,7 @@ document.addEventListener('click', (ev) => {
   if (d.shares) { if (d.shares === 'buy') buyShares(ui.buyShares); else sellShares(ui.buyShares); return; }
   if (d.shareset) { ui.buyShares = Math.max(1, +d.shareset); render(); return; }
   if (d.ship) { buyShip(+d.ship); return; }
+  if (d.service) return serviceAct(d.service, d.arg);
   if (d.act === 'expand') return buyExpansion();
   if (d.act === 'pay') return payCrew();
   if (d.act === 'tax') return payTax();
@@ -4320,6 +4467,95 @@ function serviceTest(errors) {
   return { step: 'diensten', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Bezoeken aan de planeetdiensten (Kapitein), zoals in het origineel (PLANET_SPECIALS): één actie per bezoek,
+// de worpen liggen vast bij aankomst, en elke dienst doet wat de docs zeggen (of een schatting waar de docs zwijgen).
+function visitTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  const textOf = (sel) => ($(sel) || {}).textContent || '';
+  // Een spel met een vaste verdeling. De dienst die je test, staat op de startplaneet (Frituria).
+  const game = (id, seed = 9900) => {
+    newGame(20, 'normaal', seed); S.events = []; S.next = [];
+    S.specials = [id].concat(SPECIAL_POOL.filter((x) => x !== id).slice(0, PLANETS.length - 1));
+    rollSpecial();
+  };
+  // Een bezoek met gekozen worpen: r = random, n = newsData, k = de eigen worp van de dienst.
+  const visit = (id, k, r = 50, n = 50) => { S.visit = { p: S.planet, id, r, n, k, done: false, text: '' }; visitSpecial(); return S.visit.text; };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  try {
+    // Eén bezoek per keer dat je landt. Opnieuw kijken verandert de worpen niet.
+    game('bank');
+    const v0 = JSON.parse(JSON.stringify(S.visit));
+    const drawsOk = v0 && v0.id === 'bank' && v0.p === 0 && v0.k >= 1 && v0.k <= 31 && v0.r >= 1 && v0.r <= 100 && v0.n >= 1 && v0.n <= 100 && !v0.done;
+    for (const t of ['bank', 'nieuws', 'markt', 'bank']) { ui.tab = t; render(); }
+    const noReroll = same(S.visit, v0);
+    S.visit.k = 7; visitSpecial(); const lim1 = S.loanMax; visitSpecial(); ui.tab = 'bank'; render();
+    const once = S.visit.done && lim1 === 60000 + 30000 && S.loanMax === lim1 && textOf('#view').includes(S.visit.text) && !$('#view [data-service="visit"]');
+    S.wageDue = 0; S.fuel = ship().tank; S.cash = 1e5; lastReport = null; depart(1);
+    const away = S.planet === 1 && (!S.visit || S.visit.p === 1);
+    S.wageDue = 0; S.fuel = ship().tank; lastReport = null; depart(0);
+    c.oncePerVisit = drawsOk && noReroll && once && away && S.planet === 0 && S.visit && S.visit.id === 'bank' && !S.visit.done;
+    newGame(10, 'makkelijk', 9901, 'kadet'); rollSpecial();
+    c.kadetNone = S.visit === null;
+    // Bankkantoor (Stye): een worp van 1 tot 31.
+    game('bank');
+    const st = {};
+    visit('bank', 7); st.lim7 = S.loanMax === 90000; S.loanMax = 60000; visit('bank', 22); st.lim22 = S.loanMax === 105000;
+    S.loanRate = 0.05; visit('bank', 8); st.down = S.loanRate === 0.04;
+    S.loanRate = 0.03; visit('bank', 23); st.up = S.loanRate === 0.04;
+    S.loanRate = 0.03; S.cash = kub(6e6); visit('bank', 24); st.rich = S.loanRate === 0.02; S.cash = 1000;
+    S.loan = 9000; visit('bank', 10); st.third = S.loan === 6000;
+    S.loan = 9001; visit('bank', 26); st.quarter = S.loan === 6750;
+    S.loan = 0; S.saveRate = 0.01; visit('bank', 10); st.noDebt = S.saveRate === 0.02;
+    visit('bank', 9); st.toggle = S.saveRate === 0.01;
+    S.saveRate = 0.02; visit('bank', 11); st.saveDown = S.saveRate === 0.01;
+    S.loanRate = 0.05; visit('bank', 27); st.loanUp = S.saveRate === 0.01 && S.loanRate === 0.06;
+    const b0 = [S.loanMax, S.loanRate, S.saveRate, S.loan, S.savings, S.cash]; const t1 = visit('bank', 1);
+    st.report = same(b0, [S.loanMax, S.loanRate, S.saveRate, S.loan, S.savings, S.cash]) && t1.length > 10 && S.visit.done;
+    c.stye = Object.values(st).every(Boolean) || 'stye: ' + Object.keys(st).filter((k) => !st[k]);
+    // Kantoor van Flitskrediet (Zile, Mr. Zinn): een worp van 1 tot 31.
+    game('flits');
+    const z = {};
+    S.flitsRate = 0.04; visit('flits', 7); z.down = S.flitsRate === 0.03;
+    S.flitsRate = 0.01; visit('flits', 22); z.two = S.flitsRate === 0.02;
+    const L0 = flitsLimit(); visit('flits', 8); z.lim8 = S.flitsMax === L0 + 30000; visit('flits', 24); z.lim24 = S.flitsMax === L0 + 75000;
+    S.flits = 60000; visit('flits', 9); z.third = S.flits === 40000;
+    S.flits = 60001; visit('flits', 25); z.quarter = S.flits === 45000;
+    S.flits = 10000; S.cash = 500; S.flitsMax = 120000; visit('flits', 10); z.adv10 = S.flits === 40000 && S.cash === 30500 && S.flitsMax === 165000;
+    visit('flits', 26); z.adv26 = S.flits === 64000 && S.cash === 54500 && S.flitsMax === 201000;
+    const f0 = [S.flits, S.flitsRate, S.flitsMax, S.cash]; visit('flits', 5);
+    z.report = same(f0, [S.flits, S.flitsRate, S.flitsMax, S.cash]) && S.visit.text.length > 10;
+    c.zile = Object.values(z).every(Boolean) || 'zile: ' + Object.keys(z).filter((k) => !z[k]);
+    // Belastingkantoor (Vexx): je belastingschuld geschrapt, een heffing 1 punt hoger of lager, of alleen een bericht.
+    game('belasting');
+    const x = {};
+    S.taxDue = 500; visit('belasting', 0, 10); x.cancel = S.taxDue === 0;
+    visit('belasting', 0, 30, 1); x.exDown = rates().ex === 1;
+    visit('belasting', 0, 40, 2); x.imUp = rates().im === 4;
+    visit('belasting', 0, 21, 3); x.paxDown = rates().pax === 14;
+    S.rates.ex = 1; visit('belasting', 0, 25, 4); x.floor = rates().ex === 1;
+    S.taxDue = 300; const r0 = JSON.stringify(S.rates); visit('belasting', 0, 80, 5);
+    x.report = JSON.stringify(S.rates) === r0 && S.taxDue === 300 && S.visit.text.length > 10;
+    c.vexx = Object.values(x).every(Boolean) || 'vexx: ' + Object.keys(x).filter((k) => !x[k]);
+    // In beeld: de dienst staat bij Bank, de ★ links brengt je daarheen, en Nieuws zegt waar ze staat.
+    let uiOk = true;
+    for (const id of ['bank', 'flits', 'belasting']) {
+      game(id); ui.tab = 'bank'; render();
+      const spec = $('#side .spec');
+      if (!$('#view [data-service="visit"]') || !spec || spec.dataset.tab !== 'bank') uiOk = false;
+      ui.tab = 'nieuws'; render();
+      if (!textOf('#view').includes('Kijk bij Bank')) uiOk = false;
+    }
+    c.moneyUI = uiOk;
+  } catch (e) { errors.push('bezoeken: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; ui.tab = 'markt'; }
+  const fails = Object.keys(c).filter((k) => c[k] !== true).map((k) => (typeof c[k] === 'string' ? c[k] : k));
+  const newErrors = errors.slice(errors0);
+  return { step: 'bezoeken', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 function spanningTest(errors) {
   const c = {};
   const errors0 = errors.length;
@@ -4521,6 +4757,7 @@ async function selfTest() {
   steps.push(spanningTest(errors));
   steps.push(shipTest(errors));
   steps.push(serviceTest(errors));
+  steps.push(visitTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
