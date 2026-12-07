@@ -55,32 +55,34 @@ Oefent een leerling vrij, dan kiest de leerling deze instellingen zelf.
 
 Testspelers speelden telkens 40 spellen (`npm run bench`). Een (!) betekent: nog te moeilijk. Dat sturen we later bij.
 
-- **Zwakke speler**: koopt per reis één goed dat hij meteen kan betalen en verzekert altijd.
+- **Zwakke speler**: koopt per reis één goed dat hij meteen kan betalen en verzekert altijd. Zijn schuld bij Flitskrediet betaalt hij pas af als hij anders niet kan vertrekken.
 - **Gemiddelde speler**: vult zijn ruim met de beste goederen voor één bestemming. Hij leent nooit en verzekert altijd.
 - **Goede speler**: doet hetzelfde, maar leent om zijn ruim te vullen. Hij verzekert alleen als het goedkoop is en lost zijn schulden snel af.
 - **Speler met groter schip**: speelt zoals de goede speler en koopt een groter schip met eigen geld, tot 10 weken voor het einde. In een spel van 10 weken koopt hij dus geen schip.
+
+Kan een speler door zijn schuld niet vertrekken, dan betaalt hij eerst terug wat nodig is. Lukt dat niet, of gaat hij failliet, dan telt het spel als verloren.
 
 ### Kapitein
 
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
 | **10 weken** | | | |
-| Zwakke speler | 5% | 3% | 0% |
-| Gemiddelde speler | 5% (!) | 3% (!) | 3% (!) |
-| Goede speler | 20% | 10% (!) | 8% (!) |
+| Zwakke speler | 8% | 5% | 8% |
+| Gemiddelde speler | 13% (!) | 13% (!) | 10% (!) |
+| Goede speler | 20% | 8% (!) | 5% (!) |
 | **20 weken** | | | |
-| Zwakke speler | 8% | 18% | 0% |
-| Gemiddelde speler | 10% (!) | 3% (!) | 0% (!) |
-| Goede speler | 55% | 33% | 8% (!) |
-| Speler met groter schip | 28% | 23% | 5% (!) |
+| Zwakke speler | 8% | 0% | 3% |
+| Gemiddelde speler | 58% | 15% | 5% (!) |
+| Goede speler | 58% | 28% | 10% (!) |
+| Speler met groter schip | 40% | 25% | 5% (!) |
 | **30 weken** | | | |
-| Zwakke speler | 3% | 13% | 10% |
-| Gemiddelde speler | 40% | 10% (!) | 3% (!) |
-| Goede speler | 75% | 48% | 18% |
-| Speler met groter schip | 45% | 43% | 18% |
+| Zwakke speler | 10% | 3% | 0% |
+| Gemiddelde speler | 80% | 58% | 3% (!) |
+| Goede speler | 85% | 58% | 23% |
+| Speler met groter schip | 60% | 58% | 30% |
 
 - (!) In 10 weken is een leerling vooral bezig met zijn schuld bij Flitskrediet af te betalen.
-- (!) Wie altijd verzekert, verliest bijna altijd. De premie verandert elke week en ligt tussen € 9 en € 9.000, zoals in het origineel. Gemiddeld is dat veel meer dan de schade die je kunt verwachten.
+- (!) De zwakke speler wint in Kapitein bijna nooit. Hij lost zijn schuld bij Flitskrediet pas af als het moet en betaalt dus veel rente.
 
 ### Kadet
 
@@ -111,9 +113,9 @@ Testspelers speelden vrij spel vanaf week 1, zoals in het origineel, telkens 20 
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
 | Speler die alleen handelt | nooit | nooit | nooit |
-| Speler die ook belegt | 75%, rond week 80 | 55%, rond week 80 | 20%, rond week 90 |
+| Speler die ook belegt | 85%, rond week 80 | 75%, rond week 80 | 30%, rond week 85 |
 
-Wie alleen handelt, verliest altijd: vanaf week 50 groeit het geld van de concurrenten elke week. Investeringen helpen het meest. Elk ander schip dat op die planeet landt, betaalt je. Ook in het origineel betalen de concurrenten voor jouw investeringen. De belegger had op het einde 14 tot 17 investeringen en maar € 30.000 tot € 65.000 aan aandelen.
+Wie alleen handelt, verliest altijd: vanaf week 50 groeit het geld van de concurrenten elke week. Investeringen helpen het meest. Elk ander schip dat op die planeet landt, betaalt je. Ook in het origineel betalen de concurrenten voor jouw investeringen. De belegger had op het einde 15 tot 17 investeringen en maar € 70.000 tot € 80.000 aan aandelen.
 
 ## Lokaal bekijken
 
