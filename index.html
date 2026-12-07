@@ -343,7 +343,8 @@ const round2 = (v) => Math.round(v * 100) / 100;
 
 // ---------- spelregels ----------
 const WAGE = 150;            // loon per bemanningslid per week
-const FUEL_BASE = 2.6;       // euro per liter brandstof
+const FUEL_BASE = 2.6;       // euro per liter brandstof (Kadet en de concurrenten)
+const FUEL_RANGE = 0.5;      // Kapitein: brandstof kost elke week per planeet tussen €0,50 en 10 × zoveel (OPERATIONS)
 // Uit de code van het origineel (GAZ2.EXE, p-code), bedragen gedeeld door 10:
 const SAVE_RATE = 0.01;      // spaarrente per week (origineel 82:29f8)
 const LOAN_RATE = 0.05;      // leenrente per week bij de start (origineel 82:288c)
@@ -507,7 +508,19 @@ const importTax = (p) => (kadet() ? 0 : cargoTax(p, rates().im));
 // Belastingcontrole vanaf 35 × de tonnage van je schip (origineel in kubar, hier gedeeld door 10).
 const auditLimit = () => 35 * ship().tons / 10;
 const fuelNeed = (a, b) => Math.ceil(dist(a, b) * ship().fuelRate * (hasEvent('zonnestorm', b) ? 1.5 : 1));
-const fuelPriceAt = (p) => round2(FUEL_BASE * PLANETS[p].fuel * S.fuelNoise);
+// Kapitein, zoals in het origineel (OPERATIONS): elke week per planeet geloot. Op Nordra soms korting (zie rollFuelDeal).
+// Kadet: een vaste prijs per planeet met een klein beetje toeval.
+const fuelPriceAt = (p) => {
+  if (kadet() || !S.fuelPrices) return round2(FUEL_BASE * PLANETS[p].fuel * S.fuelNoise);
+  const base = S.fuelPrices[p];
+  return p === S.planet && S.fuelDeal && S.fuelDeal.open ? round2(base * (1 - S.fuelDeal.cut)) : base;
+};
+// Redding als je brandstof op is: tank × bereik × 10 + 10.000 kubar (OPERATIONS), gedeeld door 10.
+const rescueCost = () => Math.round(ship().tank * FUEL_RANGE * 10 + 1000);
+// Nordra (Nosh in het origineel): per bezoek 10,5 tot 60% korting, maar 1 keer op 5 is het depot dicht.
+function rollFuelDeal() {
+  S.fuelDeal = !kadet() && PLANETS[S.planet].special === 'brandstof' ? { open: rand() >= 0.2, cut: (10 + rint(1, 100) / 2) / 100 } : null;
+}
 const fuelPrice = () => fuelPriceAt(S.planet);
 const p0 = (d) => 25 + 0.9 * d;
 // Kadet: wat een reis kost (loon en brandstof gaan vanzelf bij vertrek).
@@ -631,6 +644,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
 
 function rollNoise() {
   S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
+  S.fuelPrices = PLANETS.map(() => rint(FUEL_RANGE * 10, FUEL_RANGE * 100) / 10);
   S.insBase = rint(15, 1015) / 10;
 }
 
@@ -1061,7 +1075,6 @@ function depart(dest) {
   if (dest === from || S.over) return;
   if (overLimit()) return toast('Je schuld is hoger dan je limiet. Betaal eerst iets terug bij Bank. Lukt dat niet? Dan kun je daar failliet gaan.');
   const need = fuelNeed(from, dest);
-  if (!kadet() && S.fuel < need) return toast('Je hebt te weinig brandstof. Tank eerst bij.');
   if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop iets of neem een lening.');
   const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false, tax: { ex: 0, pax: 0, im: 0 } };
 
@@ -1121,8 +1134,19 @@ function depart(dest) {
       report.lines.push(['Je had te weinig geld. ' + fmt(short) + ' staat nu op je lening.', null]);
     }
   } else {
-    S.fuel -= need;
-    report.lines.push(['Je verbruikte ' + need + ' liter brandstof.', null]);
+    // Zoals in het origineel (OPERATIONS): het verbruik is toeval, hier tussen de helft en anderhalf keer het gewone verbruik.
+    // Raak je zonder brandstof, dan haalt een sleepboot je op. Dat is duur en je komt later aan.
+    const used = Math.round(need * (0.5 + rand()));
+    if (S.fuel - used < 0) {
+      const cost = rescueCost();
+      const onLoan = payFrom(cost);
+      S.fuel = ship().tank;
+      report.delayed = true;
+      report.lines.push(['Je brandstof raakte op. Een sleepboot bracht je naar ' + PLANETS[dest].name + ' en vulde je tank. Je kwam later aan' + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -cost]);
+    } else {
+      S.fuel -= used;
+      report.lines.push(['Je verbruikte ' + used + ' liter brandstof.', null]);
+    }
   }
 
   // Onderweg kan er iets misgaan.
@@ -1166,7 +1190,7 @@ function depart(dest) {
     }
     report.incident = { text, loss, paid, insured: S.insured };
   }
-  endWeek(dest, report, d / speed());
+  endWeek(dest, report, d / speed() * (report.delayed ? 2 : 1));
 }
 
 let lastReport = null;
@@ -1194,6 +1218,7 @@ function endWeek(dest, report, myTime) {
 
   const adsMult = report.stayed ? 1 : goodsAdsMult(S.adsGoods, from);
   S.planet = dest;
+  rollFuelDeal();
   computeAvail(adsMult);
 
   // Concurrenten komen aan. Wie sneller op jouw planeet is, handelt voor jou.
@@ -1691,7 +1716,7 @@ function renderHUD() {
 
 const SPECIAL_SHORT = {
   tip: 'Frituuruitbater met een prijstip', trend: 'Trendwatcher: nieuws van volgende week', verzekering: 'Verzekering 30% goedkoper',
-  brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt 50% beter', werf: 'Scheepswerf: groter schip', motor: 'Werkplaats: snellere motor',
+  brandstof: 'Brandstof met korting (soms dicht)', reclame: 'Reclame werkt 50% beter', werf: 'Scheepswerf: groter schip', motor: 'Werkplaats: snellere motor',
 };
 // Kadet: zonder motor en trendwatcher.
 const SPECIAL_KADET = {
@@ -1893,13 +1918,13 @@ function viewTravel() {
       + (S.offer && S.offer.p === i ? `<span class="flag" style="background:#c5f2df">Te koop: ${S.offer.name}</span>` : '')
       + ((S.facs || []).some((f) => f.p === i && f.owner === -1) ? `<span class="flag" style="background:#ffe9a8">Jouw faciliteit</span>` : '');
     const rivals = S.ais.filter((a) => a.dest === i).length;
-    const ok = S.fuel >= need;
+    const ok = true, short = S.fuel < need;
     const worth = cargoUsed() ? cargoWorthAt(i) : 0;
     const prof = cargoUsed() ? cargoProfitAt(i) : 0;
     return `<div class="dest ${ui.dest === i ? 'sel' : ''}">
       <svg class="pl" viewBox="-7 -7 14 14" aria-hidden="true">${planetSVG(i, 0, 0, 4.6, 'd')}</svg>
-      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ${need} l brandstof · brandstof daar ${fmt2(fuelPriceAt(i))} per liter · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${cargoUsed() ? ' · lading ± ' + fmt(worth) + ' (<span class="' + (prof >= 0 ? 'good' : 'bad') + '">' + (prof >= 0 ? 'winst' : 'verlies') + ' ± ' + fmt(Math.abs(prof)) + '</span>)' : ''}${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
-      <button class="btn ${ok ? '' : 'plain'}" data-go="${i}" ${ok ? '' : 'disabled'} aria-label="Vlieg naar ${pl.name}">${ok ? 'Vlieg' : 'Te weinig brandstof'}</button>
+      <div><b>${pl.name}</b>${flags}<div class="info">${d * 10} mln km · ± ${need} l brandstof · brandstof daar ${fmt2(fuelPriceAt(i))} per liter · ± <span data-pax="${i}">${expectedPax(d)}</span> passagiers · heffing ${tariff(i)}%${cargoUsed() ? ' · lading ± ' + fmt(worth) + ' (<span class="' + (prof >= 0 ? 'good' : 'bad') + '">' + (prof >= 0 ? 'winst' : 'verlies') + ' ± ' + fmt(Math.abs(prof)) + '</span>)' : ''}${rivals ? ' · ' + rivals + ' concurrent' + (rivals > 1 ? 'en' : '') + ' op weg' : ''}</div></div>
+      <button class="btn ${short ? 'plain' : ''}" data-go="${i}" ${ok ? '' : 'disabled'} aria-label="Vlieg naar ${pl.name}${short ? ' met te weinig brandstof' : ''}">${short ? 'Vlieg toch' : 'Vlieg'}</button>
     </div>`;
   }).join('');
   const overview = ui.dest !== null && ui.dest !== cur ? planetOverview(ui.dest) : '';
@@ -1911,9 +1936,10 @@ function viewTravel() {
     const needCost = Math.ceil((minNeed - S.fuel) * fuelPrice());
     warn.push(S.cash < needCost
       ? 'Je hebt te weinig brandstof voor elke planeet en te weinig geld om bij te tanken. Verkoop iets bij Markt of leen bij Bank.'
-      : 'Je hebt te weinig brandstof om te vertrekken. Tank eerst bij onder "Voor je vertrekt".');
+      : 'Je hebt te weinig brandstof. Tank eerst bij onder "Voor je vertrekt".');
+    warn.push('Vlieg je toch? Valt je brandstof op, dan haalt een sleepboot je op voor ' + fmt(rescueCost()) + ' en kom je later aan.');
   } else if (S.fuel < maxNeed) {
-    warn.push('Met ' + S.fuel + ' l brandstof kun je niet alle planeten bereiken. Tank bij onder "Voor je vertrekt" voor verre planeten.');
+    warn.push('Met ' + S.fuel + ' l brandstof kun je niet alle planeten zeker bereiken. Het verbruik verschilt per reis. Tank bij onder "Voor je vertrekt" voor verre planeten.');
   }
   if (S.taxDue >= auditLimit()) warn.push('Je belastingschuld is ' + fmt(S.taxDue) + '. Bij vertrek kan er een controle komen: dan betaal je 3 keer zoveel.');
   const wageWeeks = Math.floor(S.wageDue / wage());
@@ -2082,7 +2108,7 @@ function planetOverview(i) {
       ${cargoUsed() ? `<dt>Je lading brengt daar op</dt><dd>± ${fmt(cargoWorthAt(i))} <span class="${cargoProfitAt(i) >= 0 ? 'good' : 'bad'}">(${cargoProfitAt(i) >= 0 ? 'winst' : 'verlies'} ± ${fmt(Math.abs(cargoProfitAt(i)))})</span></dd>` : ''}
     </dl>
     <p class="small" style="margin:.5rem 0 0">${fuelTip} De goedkoopste brandstof is nu op ${PLANETS[cheapest].name} (${fmt2(all[cheapest])} per liter).</p>
-    <div class="row" style="margin-top:.5rem"><button class="btn" data-go="${i}" ${S.fuel >= need ? '' : 'disabled'}>${S.fuel >= need ? 'Vlieg naar ' + pl.name : 'Te weinig brandstof'}</button>${S.wageDue ? '<span class="small bad">Betaal eerst het loon.</span>' : ''}</div>
+    <div class="row" style="margin-top:.5rem"><button class="btn" data-go="${i}">${S.fuel >= need ? 'Vlieg naar ' + pl.name : 'Vlieg toch (te weinig brandstof)'}</button>${S.wageDue ? '<span class="small bad">Betaal eerst het loon.</span>' : ''}</div>
   </div>`;
 }
 
@@ -2315,7 +2341,7 @@ function viewNews() {
   } else {
     const txt = {
       verzekering: ['Verzekeraars van Kaskado', 'Op Kaskado is een verzekering 30% goedkoper dan op andere planeten.'],
-      brandstof: ['Brandstofdepot van Nordra', 'Nordra heeft de goedkoopste brandstof. Tank hier vol.'],
+      brandstof: ['Brandstofdepot van Nordra', S.fuelDeal && !S.fuelDeal.open ? 'Het depot is deze week dicht. Misschien bij je volgende bezoek.' : S.fuelDeal ? 'Deze week krijg je hier ' + pct(S.fuelDeal.cut) + ' korting op brandstof. Tank hier vol.' : 'Nordra heeft de goedkoopste brandstof. Tank hier vol.'],
       reclame: ['Reclamebureau van Velora', 'Reclame die je op Velora koopt, werkt 50% beter.'],
       werf: ['Scheepswerf van Grindel', 'Hier koop je een groter schip. Kijk bij Schip.'],
       motor: ['Motorwerkplaats van Pixelon', 'Hier koop je een snellere motor. Kijk bij Schip.'],
@@ -3180,6 +3206,30 @@ function origTest(errors) {
     const steps2 = expectedPaxAt(450) === 0 && expectedPaxAt(1001) === 0 && expectedPax(5) === expectedPax(80);
     S.adsPax = 125;
     c.paxDemand = noAds && steps2 && expectedPaxAt(100) > 5;
+    // Brandstof (OPERATIONS): elke week per planeet geloot tussen het bereik en 10 × het bereik (€ 0,50 tot € 5).
+    newGame(10, 'normaal', 24);
+    let fmin = Infinity, fmax = 0, differ = false;
+    for (let k = 0; k < 30; k++) { rollNoise(); S.fuelDeal = null; const fp = PLANETS.map((_, p) => fuelPriceAt(p)); fmin = Math.min(fmin, ...fp); fmax = Math.max(fmax, ...fp); if (new Set(fp).size > 1) differ = true; }
+    c.fuelPrice = fmin >= 0.5 && fmin < 1 && fmax <= 5 && fmax > 4 && differ;
+    // Het verbruik is toeval. Te weinig brandstof: je mag toch vertrekken. Raak je zonder, dan haalt een sleepboot je op:
+    // tank × bereik × 10 + 1.000 kubar (gedeeld door 10), een volle tank en je komt later aan.
+    let umin = Infinity, umax = 0, need0 = 0;
+    for (let k = 0; k < 60; k++) {
+      newGame(10, 'normaal', 1200 + k); need0 = fuelNeed(0, 2); trip(2);
+      const used = ship().tank - S.fuel; umin = Math.min(umin, used); umax = Math.max(umax, used);
+    }
+    newGame(10, 'normaal', 25); S.cash = 1e4; S.wageDue = 0; S.next = []; S.events = []; S.fuel = 0; lastReport = null; depart(2);
+    const resc = lastReport && lastReport.lines.find((l) => /sleepboot/.test(l[0]));
+    c.fuelRescue = umin < need0 && umax > need0 && umin >= need0 / 2 - 1 && umax <= need0 * 1.5 + 1 && S.week === 2 && !!resc && resc[1] === -(ship().tank * 5 + 1000) && S.fuel === ship().tank && lastReport.delayed === true;
+    // Nordra (Nosh): per bezoek 10,5 tot 60% korting op brandstof, maar 1 keer op 5 is het depot dicht.
+    newGame(10, 'normaal', 26); S.planet = 6;
+    let shut = 0, cutOk = true;
+    for (let k = 0; k < 300; k++) {
+      rollFuelDeal(); const base = S.fuelPrices[6];
+      if (!S.fuelDeal.open) { shut++; if (fuelPrice() !== base) cutOk = false; }
+      else if (S.fuelDeal.cut < 0.105 || S.fuelDeal.cut > 0.6 || fuelPrice() !== round2(base * (1 - S.fuelDeal.cut))) cutOk = false;
+    }
+    c.nordra = cutOk && shut / 300 > 0.13 && shut / 300 < 0.27;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
