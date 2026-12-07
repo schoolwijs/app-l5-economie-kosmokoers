@@ -1,6 +1,6 @@
 // Meet hoe winbaar het spel is: speelt index.html?bench in Chrome zonder venster (zie bench() in index.html).
 // Voorbeeld: npm run bench -- --weeks 30 --level normaal --bot slim,invest --games 20 --at 10,20 --detail --json uit.json
-// Opties: --weeks, --level (makkelijk/normaal/moeilijk), --mode (kapitein/kadet), --bot (simpel,slim,invest),
+// Opties: --weeks, --level (makkelijk/normaal/moeilijk), --mode (kapitein/kadet), --bot (simpel,slim,invest,belegger),
 // --games, --seed, --at (tussenstand na die weken), --detail (geld per week per soort), --json (bewaar de uitkomst),
 // --race 200 (vrij spel vanaf week 1 zoals in het origineel: wie haalt als eerste het doel, binnen hoogstens 200 weken?).
 // Chrome: zet CHROME=/pad/naar/chrome als het niet op de gewone plaats staat.
@@ -58,12 +58,12 @@ const eur = (v) => (v === null || v === undefined ? '–' : '€ ' + Math.round(
 const cols = (cells, widths) => cells.map((c, i) => String(c).padEnd(widths[i])).join('  ');
 const st = out.settings;
 console.log(`${st.race ? 'vrij spel tot het doel, hoogstens ' + st.race : st.weeks} weken · ${st.level} · ${st.mode} · ${st.games} spellen per testspeler (seed ${st.seed + 1} tot ${st.seed + st.games})\n`);
-const widths = [10, 9, 7, 13, 13, 13, 11, 5, 5];
-const head = ['speler', 'gewonnen', 'plaats', 'nettowaarde', 'gem. conc.', 'beste conc.', 'schuldvrij', 'vast', 'schip'];
+const widths = [10, 9, 7, 13, 13, 13, 11, 5, 9, 6, 13, 7];
+const head = ['speler', 'gewonnen', 'plaats', 'nettowaarde', 'gem. conc.', 'beste conc.', 'schuldvrij', 'vast', 'failliet', 'schip', 'aandelen', 'invest.'];
 console.log(cols(head, widths));
 for (const [bot, b] of Object.entries(out.bots)) {
   const free = b.debtFreeWeek === null ? 'nooit' : 'week ' + b.debtFreeWeek + (b.neverDebtFree ? ' (' + b.neverDebtFree + '×nooit)' : '');
-  console.log(cols([bot, b.wins + '/' + b.games, b.rank, eur(b.nw), eur(b.aiAvg), eur(b.aiBest), free, b.stuck, b.ship], widths));
+  console.log(cols([bot, b.wins + '/' + b.games, b.rank, eur(b.nw), eur(b.aiAvg), eur(b.aiBest), free, b.stuck, b.bankrupt, b.ship, eur(b.stocks), b.facs], widths));
   for (const [w, a] of Object.entries(b.at || {})) {
     console.log(cols(['  na ' + w, a.wins + '/' + b.games, a.rank, eur(a.nw), eur(a.aiAvg), eur(a.aiBest)], widths));
   }

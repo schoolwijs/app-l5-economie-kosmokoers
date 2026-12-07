@@ -59,7 +59,7 @@ Zelftest: `npx electron . --self-test verslag.json` speelt het spel automatisch 
 
 Voor een automatische test open je `index.html?selftest`. De uitkomst verschijnt als JSON op de pagina.
 
-Hoe winbaar is het spel? `npm run bench` laat testspelers telkens 20 spellen spelen en toont hoe vaak ze winnen en hoe rijk de concurrenten worden. Er zijn drie testspelers: `simpel` speelt zoals de zelftest, `slim` leent om zijn ruim te vullen en lost zijn schulden af, `invest` koopt ook grotere schepen. Bijvoorbeeld `npm run bench -- --weeks 30 --level normaal --bot slim --at 10,20 --detail`. Met `--detail` zie je per week waar het geld van jou en van de concurrenten vandaan komt. Met `--race 200` speel je vrij spel vanaf week 1, zoals in het origineel: elk spel loopt door tot iemand het doel haalt, hoogstens 200 weken. Het script gebruikt Chrome. Staat Chrome niet op de gewone plaats, geef dan het pad mee met `CHROME=/pad/naar/chrome`.
+Hoe winbaar is het spel? `npm run bench` laat testspelers telkens 20 spellen spelen en toont hoe vaak ze winnen en hoe rijk de concurrenten worden. Er zijn vier testspelers: `simpel` speelt zoals de zelftest, `slim` leent om zijn ruim te vullen en lost zijn schulden af, `invest` koopt ook grotere schepen met eigen geld, en `belegger` koopt daarnaast aandelen en investeringen. Bijvoorbeeld `npm run bench -- --weeks 30 --level normaal --bot slim --at 10,20 --detail`. Met `--detail` zie je per week waar het geld van jou en van de concurrenten vandaan komt. Met `--race 200` speel je vrij spel vanaf week 1, zoals in het origineel: elk spel loopt door tot iemand het doel haalt, hoogstens 200 weken. Het script gebruikt Chrome. Staat Chrome niet op de gewone plaats, geef dan het pad mee met `CHROME=/pad/naar/chrome`.
 
 ## Licentie
 

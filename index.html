@@ -3108,10 +3108,12 @@ function rememberMissed(type) {
 // - simpel: speelt zoals de zelftest. Koopt alleen wat hij meteen kan betalen, verzekert altijd, lost Flitskrediet nooit af.
 // - slim: leent om zijn ruim te vullen met de beste goederen voor één bestemming, verzekert als dat goedkoop is
 //   (premie onder 5% van de lading) en lost met wat overblijft eerst de bank en dan Flitskrediet af.
-// - invest: speelt zoals slim en koopt een groter schip zodra hij dat kan betalen, tot 10 weken voor het einde.
+// - invest: speelt zoals slim en koopt een groter schip zodra hij dat met eigen geld kan betalen, tot 10 weken voor het einde.
+// - belegger: speelt zoals invest. Zonder schulden koopt hij ook aandelen als de koers stijgt (trend 60 of meer)
+//   en verkoopt ze als de koers daalt. Hij koopt investeringen als er nog 20 weken of meer over zijn.
 // at: de tussenstand na die weken. detail: waar het geld van jou en van de concurrenten vandaan komt, per week.
 // race: vrij spel vanaf week 1, zoals in het origineel. Het spel loopt tot iemand het doel haalt (FREE_GOAL), hoogstens zoveel weken.
-const BOT_NAMES = ['simpel', 'slim', 'invest'];
+const BOT_NAMES = ['simpel', 'slim', 'invest', 'belegger'];
 function benchPlan(only) {
   let best = null;
   for (let d = 0; d < PLANETS.length; d++) {
@@ -3132,7 +3134,9 @@ function benchPlan(only) {
 function benchTurn(bot, F) {
   const me = (key, fn) => { const c = S.cash; fn(); if (F) F.me[key] = (F.me[key] || 0) + S.cash - c; };
   for (const k of Object.keys(S.cargo)) me('handel', () => sell(+k, S.cargo[k].qty));
-  const smart = bot !== 'simpel';
+  const smart = bot !== 'simpel', investor = bot === 'belegger';
+  // Belegger: aandelen hier verkopen zodra de koers daalt (trend 50 of lager).
+  if (investor && S.shares[S.planet] > 0 && S.stocks[S.planet].trend <= 50) me('beurs', () => sellShares(S.shares[S.planet]));
   if (smart && S.taxDue && S.cash > S.taxDue * 2) me('belasting', payTax);
   me('loon', payCrew);
   me('brandstof', () => buyFuel(9999));
@@ -3154,25 +3158,33 @@ function benchTurn(bot, F) {
   } else {
     const yard = PLANETS.findIndex((p) => p.special === 'werf');
     const room = () => creditLimit() - S.loan;
-    const nextShip = () => (bot === 'invest' && yardOpen() && S.ship < SHIPS.length - 1 && (S.free || S.weeks - S.week >= 10) ? SHIPS[S.ship + 1].price - shipValue() : null);
+    const nextShip = () => ((bot === 'invest' || investor) && yardOpen() && S.ship < SHIPS.length - 1 && (S.free || S.weeks - S.week >= 10) ? SHIPS[S.ship + 1].price - shipValue() : null);
+    const spare = () => S.cash - 3 * wage() - 2000;
     let cost = nextShip();
-    if (cost !== null && S.planet === yard && cost <= S.cash + room() - 3 * wage()) {
-      if (cost > S.cash) bank('leen', Math.min(room(), Math.ceil(cost - S.cash + 1)));
-      me('schip', () => buyShip(S.ship + 1));
-    }
+    if (cost !== null && S.planet === yard && cost <= spare()) me('schip', () => buyShip(S.ship + 1));
     cost = nextShip();
-    const toYard = cost !== null && S.planet !== yard && cost <= S.cash + room() * 0.5;
-    const plan = benchPlan(toYard ? yard : undefined);
-    if (plan && (plan.v > 0 || toYard)) {
+    const toYard = cost !== null && S.planet !== yard && cost <= spare();
+    // Belegger: een investering kopen als die hier te koop is, of erheen vliegen als hij ze kan betalen.
+    const longEnough = S.free || S.weeks - S.week >= 20;
+    const offer = investor && longEnough && S.offer && debtPaid() && !S.loan ? S.offer : null;
+    if (offer && offer.p === S.planet && offer.price <= spare()) me('investeringen', buyFacility);
+    const toOffer = !toYard && offer && S.offer && offer.p !== S.planet && offer.price <= spare();
+    const plan = benchPlan(toYard ? yard : toOffer ? offer.p : undefined);
+    if (plan && (plan.v > 0 || toYard || toOffer)) {
       const need = plan.picks.reduce((a, g) => a + Math.min(S.avail[S.planet][g], ship().cargo) * price(S.planet, g), 0) * 1.1 - S.cash;
       if (need > 0 && room() > 0) bank('leen', Math.min(room(), Math.ceil(need)));
       for (const g of plan.picks) { const n = maxBuyable(S.planet, g); if (n) me('handel', () => buy(g, n)); }
       dest = plan.d;
     }
     if (premium() < 0.05 * cargoValue()) me('verzekering', buyInsurance);
-    const spare = () => S.cash - 3 * wage() - 2000;
     if (spare() > 0 && S.loan) bank('betaal', Math.min(spare(), S.loan));
     if (spare() > 0 && S.flits) bank('flitsbetaal', Math.min(spare(), S.flits));
+    // Belegger: zonder schulden aandelen kopen als de koers hier stijgt, alleen met geld dat overblijft.
+    const st = S.stocks[S.planet];
+    if (investor && debtPaid() && !S.loan && !S.flits && S.stockWeek !== S.week && st.trend >= 60 && st.price > STOCK_LOW) {
+      const n = Math.min(stockMax(), Math.floor(spare() / (st.price * (1 + COMMISSION))));
+      if (n > 0) me('beurs', () => buyShares(n));
+    }
   }
   depart(dest);
 }
@@ -3199,7 +3211,7 @@ function benchGame(bot, o, seed, F) {
   }
   if (F) F.ai.totaal = (F.ai.totaal || 0) + aiCash() - ai0;
   if (o.race) r.race = S.free.winners.length ? { who: S.free.winners[0].who, week: S.free.winners[0].week } : null;
-  return { ...r, ...standing(), ship: S.ship, over: S.over || (o.race ? 'race' : 'vast') };
+  return { ...r, ...standing(), ship: S.ship, over: S.over || (o.race ? 'race' : 'vast'), stocks: Math.round(stockValue()), facs: (S.facs || []).filter((f) => f.owner === -1).length };
 }
 // Met detail: meet de geldstromen van de concurrenten per regel.
 function benchTrackAi(F) {
@@ -3232,7 +3244,8 @@ function bench() {
     const ok = games.filter((g) => !g.error);
     const b = { games: ok.length, errors: [...new Set(games.filter((g) => g.error).map((g) => g.error))].slice(0, 3), ...sumUp(ok),
       debtFreeWeek: med(ok.map((g) => g.debtFree)), neverDebtFree: ok.filter((g) => g.debtFree === null).length,
-      stuck: ok.filter((g) => g.stuck).length, bankrupt: ok.filter((g) => g.over === 'failliet').length, ship: med(ok.map((g) => g.ship)), at: {} };
+      stuck: ok.filter((g) => g.stuck).length, bankrupt: ok.filter((g) => g.over === 'failliet').length, ship: med(ok.map((g) => g.ship)), at: {},
+      stocks: med(ok.map((g) => g.stocks)), facs: med(ok.map((g) => g.facs)) };
     for (const w of o.at) b.at[w] = sumUp(ok.filter((g) => g.at[w]).map((g) => g.at[w]));
     if (o.race) {
       const won = ok.filter((g) => g.race);
