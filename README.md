@@ -60,7 +60,9 @@ Testspelers speelden telkens 40 spellen (`npm run bench`). Een (!) betekent: nog
 - **Zwakke speler**: koopt per reis één goed dat hij meteen kan betalen en verzekert altijd. Zijn schuld bij Flitskrediet betaalt hij pas af als hij anders niet kan vertrekken.
 - **Gemiddelde speler**: vult zijn ruim met de beste goederen voor één bestemming. Hij leent nooit en verzekert altijd.
 - **Goede speler**: doet hetzelfde, maar leent om zijn ruim te vullen. Hij verzekert alleen als het goedkoop is en lost zijn schulden snel af.
-- **Speler met groter schip**: speelt zoals de goede speler en koopt een groter schip met eigen geld, tot 10 weken voor het einde. In een spel van 10 weken koopt hij dus geen schip.
+- **Speler met groter schip**: speelt zoals de goede speler en maakt zijn schip groter met eigen geld, tot 10 weken voor het einde. In een spel van 10 weken doet hij dat dus niet. In Kapitein kan dat alleen als de werf van Grindel een plaats vrij heeft (gemiddeld om de 12 weken).
+
+Alle testspelers varen met de Kruimel. Onderweg zeggen ze ja tegen een andere route (als ze geen lading hebben), betalen ze een belastingvoorstel meteen en nemen ze een aanbod aan dat zeker iets oplevert. Gokjes en sabotage weigeren ze. De diensten op de planeten gebruiken ze niet.
 
 Kan een speler door zijn schuld niet vertrekken, dan betaalt hij eerst terug wat nodig is. Lukt dat niet, of gaat hij failliet, dan telt het spel als verloren.
 
@@ -69,22 +71,23 @@ Kan een speler door zijn schuld niet vertrekken, dan betaalt hij eerst terug wat
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
 | **10 weken** | | | |
-| Zwakke speler | 8% | 5% | 8% |
-| Gemiddelde speler | 13% (!) | 13% (!) | 10% (!) |
-| Goede speler | 20% | 8% (!) | 5% (!) |
+| Zwakke speler | 10% | 15% | 8% |
+| Gemiddelde speler | 15% | 10% (!) | 0% (!) |
+| Goede speler | 20% | 15% | 8% (!) |
 | **20 weken** | | | |
-| Zwakke speler | 8% | 0% | 3% |
-| Gemiddelde speler | 58% | 15% | 5% (!) |
-| Goede speler | 58% | 28% | 10% (!) |
-| Speler met groter schip | 40% | 25% | 5% (!) |
+| Zwakke speler | 5% | 13% | 5% |
+| Gemiddelde speler | 53% | 28% | 8% (!) |
+| Goede speler | 60% | 50% | 13% (!) |
+| Speler met groter schip | 45% | 33% | 13% (!) |
 | **30 weken** | | | |
-| Zwakke speler | 10% | 3% | 0% |
-| Gemiddelde speler | 80% | 58% | 3% (!) |
-| Goede speler | 85% | 58% | 23% |
-| Speler met groter schip | 60% | 58% | 30% |
+| Zwakke speler | 10% | 10% | 3% |
+| Gemiddelde speler | 80% | 45% | 10% (!) |
+| Goede speler | 85% | 68% | 35% |
+| Speler met groter schip | 60% | 58% | 20% |
 
 - (!) In 10 weken is een leerling vooral bezig met zijn schuld bij Flitskrediet af te betalen.
 - (!) De zwakke speler wint in Kapitein bijna nooit. Hij lost zijn schuld bij Flitskrediet pas af als het moet en betaalt dus veel rente.
+- (!) Op moeilijk raken de zwakke en de gemiddelde speler soms vast: hun schuld is hoger dan de limiet en ze kunnen niet genoeg terugbetalen om te vertrekken (in een spel van 30 weken 13 à 14 van de 40 keer).
 
 ### Kadet
 
@@ -115,9 +118,9 @@ Testspelers speelden vrij spel vanaf week 1, zoals in het origineel, telkens 20 
 | | makkelijk | normaal | moeilijk |
 |---|---|---|---|
 | Speler die alleen handelt | nooit | nooit | nooit |
-| Speler die ook belegt | 85%, rond week 80 | 75%, rond week 80 | 30%, rond week 85 |
+| Speler die ook belegt | 85%, rond week 70 | 65%, rond week 75 | 20%, rond week 85 |
 
-Wie alleen handelt, verliest altijd: vanaf week 50 groeit het geld van de concurrenten elke week. Investeringen helpen het meest. Elk ander schip dat op die planeet landt, betaalt je. Ook in het origineel betalen de concurrenten voor jouw investeringen. De belegger had op het einde 15 tot 17 investeringen en maar € 70.000 tot € 80.000 aan aandelen.
+Wie alleen handelt, verliest altijd: vanaf week 50 groeit het geld van de concurrenten elke week. Investeringen helpen het meest. Elk ander schip dat op die planeet landt, betaalt je. Ook in het origineel betalen de concurrenten voor jouw investeringen. De belegger had op het einde 16 tot 17 investeringen en € 70.000 tot € 150.000 aan aandelen.
 
 ## Lokaal bekijken
 
@@ -129,7 +132,7 @@ Zelftest: `npx electron . --self-test verslag.json` speelt het spel automatisch 
 
 Voor een automatische test open je `index.html?selftest`. De uitkomst verschijnt als JSON op de pagina.
 
-Hoe winbaar is het spel? `npm run bench` laat testspelers telkens 20 spellen spelen en toont hoe vaak ze winnen en hoe rijk de concurrenten worden. Er zijn vijf testspelers: `simpel` speelt zoals de zelftest, `gemiddeld` plant zoals `slim` maar leent nooit, `slim` leent om zijn ruim te vullen en lost zijn schulden af, `invest` koopt ook grotere schepen met eigen geld, en `belegger` koopt daarnaast aandelen en investeringen. Bijvoorbeeld `npm run bench -- --weeks 30 --level normaal --bot slim --at 10,20 --detail`. Met `--detail` zie je per week waar het geld van jou en van de concurrenten vandaan komt. Met `--race 200` speel je vrij spel vanaf week 1, zoals in het origineel: elk spel loopt door tot iemand het doel haalt, hoogstens 200 weken. Het script gebruikt Chrome. Staat Chrome niet op de gewone plaats, geef dan het pad mee met `CHROME=/pad/naar/chrome`.
+Hoe winbaar is het spel? `npm run bench` laat testspelers telkens 20 spellen spelen en toont hoe vaak ze winnen en hoe rijk de concurrenten worden. Er zijn vijf testspelers: `simpel` speelt zoals de zelftest, `gemiddeld` plant zoals `slim` maar leent nooit, `slim` leent om zijn ruim te vullen en lost zijn schulden af, `invest` maakt ook zijn schip groter met eigen geld, en `belegger` koopt daarnaast aandelen en investeringen. Bijvoorbeeld `npm run bench -- --weeks 30 --level normaal --bot slim --at 10,20 --detail`. Met `--detail` zie je per week waar het geld van jou en van de concurrenten vandaan komt. Met `--race 200` speel je vrij spel vanaf week 1, zoals in het origineel: elk spel loopt door tot iemand het doel haalt, hoogstens 200 weken. Het script gebruikt Chrome. Staat Chrome niet op de gewone plaats, geef dan het pad mee met `CHROME=/pad/naar/chrome`.
 
 ## Licentie
 
