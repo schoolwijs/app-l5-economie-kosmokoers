@@ -606,7 +606,11 @@ function quote(p, g, q, dir, start) {
 // Het bereik is 15 kubar voor het kleinste schip en groeit met het schip (+6 per klasse):
 // € 9 tot € 9.000 voor de Kruimel. Je lading speelt geen rol. Een verzekering dekt het hele verlies.
 // Nieuw: op Kaskado is de premie 30% lager.
+// Kadet: bewust anders, tussen 10 en 200 × het bereik (€ 90 tot € 1.800 voor de Kruimel). Gemiddeld is dat ongeveer
+// de verwachte schade per reis. In het origineel is de premie gemiddeld 4 tot 9 keer de verwachte schade: wie altijd
+// verzekert (en het spel waarschuwt als je dat niet doet), verloor in Kadet bijna altijd (npm run bench: 5 tot 20%).
 const insRange = () => 15 + 6 * S.ship + (S.insAdd || 0); // in kubar
+const INS_SPREAD = () => (kadet() ? [10, 200] : [1, 1000]);
 function premium() {
   return Math.max(1, Math.round((S.insBase ?? 50) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
 }
@@ -684,7 +688,8 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
 function rollNoise() {
   S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
   S.fuelPrices = PLANETS.map(() => rint(FUEL_RANGE * 10, FUEL_RANGE * 100) / 10);
-  S.insBase = kub(rint(insRange(), insRange() * 1000));
+  const [lo, hi] = INS_SPREAD();
+  S.insBase = kub(rint(insRange() * lo, insRange() * hi));
 }
 
 function computeAvail(adsMult) {
@@ -3836,6 +3841,11 @@ async function kadetTest(errors) {
   const textOf = (sel) => ($(sel) || {}).textContent || '';
   const lineText = () => (lastReport ? lastReport.lines.map((l) => l[0]).join(' | ') : '');
   try {
+    // Verzekering in Kadet: elke week een nieuwe premie tussen 10 en 200 × het bereik (€ 90 tot € 1.800 voor de Kruimel).
+    newGame(10, 'makkelijk', 4343, 'kadet'); S.planet = 0;
+    let pmin = Infinity, pmax = 0;
+    for (let k = 0; k < 400; k++) { rollNoise(); pmin = Math.min(pmin, premium()); pmax = Math.max(pmax, premium()); }
+    c.premium = pmin >= 90 && pmin < 200 && pmax > 1600 && pmax <= 1800;
     newGame(10, 'makkelijk', 4343, 'kadet');
     ui.tab = 'markt'; render();
     c.mode = S.mode === 'kadet';
