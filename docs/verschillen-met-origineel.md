@@ -159,6 +159,8 @@ Elke rij noemt waar het staat: het docs-bestand van het origineel en de functie 
 
 ## Opmerkingen in de code die niet kloppen met de docs
 
+Deze vijf opmerkingen zijn aangepast in commit ada9554. Ze zeggen nu wat de docs zeggen, en waar Kosmokoers bewust anders werkt.
+
 - **`aiNetWorth`** (regel 647): "Kapitein, zoals in het origineel: een concurrent telt alleen zijn geld (hij heeft geen aandelen)." Volgens TURNS.md is de nettowaarde van een concurrent geld + aandelen. Volgens OPPONENTS.md kopen concurrenten aandelen vanaf ronde 15. In het origineel heeft een concurrent dus wel aandelen, en die tellen mee. Dat hij hier alleen geld telt, komt doordat Kosmokoers zijn aandelenhandel weglaat.
 - **`aiNews`** (regels 912–915): "Nieuws over de concurrenten zoals in het origineel (EVENTS) … hier is de helft goed." EVENTS.md zegt ook: "Other stories only display a report." In het origineel zijn er dus verhalen zonder gevolg. In de code verandert elk verhaal het geld van een concurrent.
 - **Verzekering bij `insRange`** (regels 605–607): "Verzekering zoals in het origineel (OPERATIONS) … Een verzekering dekt het hele verlies." OPERATIONS.md zegt: "Coverage is not a universal loss shield." Bij sommige gebeurtenissen verandert de verzekering alleen de tekst. Het gedrag in de code klopt voor de gebeurtenissen die Kosmokoers heeft (een staking, controle, sleepboot of hogere rente betaal je ook verzekerd), maar de zin belooft meer dan de docs. Ook "Het bereik is 15 kubar voor het kleinste schip … (+6 per klasse)" staat niet in de docs. Die geven geen startwaarde, en de groei per uitbreiding verschilt per schip van 2 tot 10 (onzeker).
