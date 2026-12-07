@@ -371,6 +371,14 @@ const FAC_EVERY = 3;         // elke 3 weken een nieuw aanbod
 const FAC_PRICE = 15;        // prijs = 15 x de vergoeding       // laagste ticketprijs (origineel 100 kubar, 20:0f26)
 const pct = (r) => nf.format(Math.round(r * 1000) / 10) + '%';
 const LEVELS = { makkelijk: 0.35, normaal: 0.6, moeilijk: 0.85 };
+// De moeilijkheid volgt het origineel (GAME_MECHANICS). Onze 3 niveaus zijn daar Tutorial, Novice en Beginner.
+// d = de moeilijkheid voor de prijsbodem (0 tot 4 in het origineel).
+const ORIG = {
+  makkelijk: { name: 'Tutorial', d: 0 },
+  normaal: { name: 'Novice', d: 0 },
+  moeilijk: { name: 'Beginner', d: 1 },
+};
+const orig = () => ORIG[S.level] || ORIG.normaal;
 
 const ALL_GOODS = [
   { name: 'Diepvriesfrieten', base: 60, depth: 140, icon: 'fries' },
@@ -502,15 +510,21 @@ function eventMult(p, g) {
   }
   return m;
 }
-const unitPrice = (p, g, s) => GOODS[g].base * (1.45 - 0.9 * s) * S.noise[p][g] * eventMult(p, g);
+// Zoals in het origineel (ECONOMY): de prijs ligt lineair tussen een bodem en een plafond, zonder toeval.
+// Plafond = 1,75 × de basisprijs. Bodem = (d + 1)/8 van het plafond: hoe moeilijker, hoe kleiner het verschil.
+const PRICE_TOP = 1.75;
+const priceTop = (g) => GOODS[g].base * PRICE_TOP;
+const priceFloor = (g) => priceTop(g) * (orig().d + 1) / 8;
+const unitPrice = (p, g, s) => (priceFloor(g) + (priceTop(g) - priceFloor(g)) * (1 - s)) * eventMult(p, g);
 const price = (p, g) => Math.max(1, Math.round(unitPrice(p, g, S.supply[p][g])));
-const range = (g) => [Math.round(GOODS[g].base * 0.568 * 0.94), Math.round(GOODS[g].base * 1.432 * 1.06)];
+const range = (g) => [Math.round(priceFloor(g)), Math.round(priceTop(g))];
 
-// Hoeveel het aanbod per krat verandert. Kapitein: elke krat die je koopt, maakt het aanbod 1/(4 × depth) kleiner en de prijs
-// hoger (en omgekeerd). Koop je een volle Kruimel (40 kratten) op de goedkoopste planeet, dan wordt een goed 10 tot 28% duurder.
+// Hoeveel het aanbod per krat verandert. Kapitein: elke krat die je koopt, maakt het aanbod 1/(12 × depth) kleiner en de prijs
+// hoger (en omgekeerd). Koop je een volle Kruimel (40 kratten) op de goedkoopste planeet, dan wordt een goed 9 tot 34% duurder
+// (makkelijk en normaal). Dat is bewust anders dan het origineel, waar de prijs de hele ronde gelijk blijft.
 // Kadet doet zoals het origineel: kopen en verkopen veranderen de prijs niet, alleen wat er te koop is.
 // Waar de regels van het origineel staan: zie README.md.
-const SUPPLY_STEP = 4;
+const SUPPLY_STEP = 12;
 const supplyStep = (g) => (kadet() ? 0 : 1 / (GOODS[g].depth * SUPPLY_STEP));
 
 // Prijs voor q kratten. Kadet: prijs per krat × q, zodat leerlingen het zelf kunnen narekenen.
@@ -564,7 +578,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
     adsPax: 0, adsGoods: 0, ticket: 45,
     shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), stockWeek: 0,
     stocks: [42, 75, 118, 60, 88, 35, 55].map((p) => ({ price: p, trend: 0, hist: [p], crashed: false })),
-    supply: SUPPLY0.map((r) => r.slice()), noise: [], avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: 0, facs: [], offer: null,
+    supply: SUPPLY0.map((r) => r.slice()), avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: 0, facs: [], offer: null,
     events: [], next: [], ais: [], late: [], hist: [], trendPaid: 0,
     q: { asked: 0, right: 0, again: [], seen: {}, count: {}, rightBy: {}, missed: [] },
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
@@ -584,7 +598,6 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
 }
 
 function rollNoise() {
-  S.noise = PLANETS.map(() => GOODS.map(() => 1 + (rand() - 0.5) * 0.12));
   S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
   S.insBase = rint(15, 1015) / 10;
 }
@@ -2804,17 +2817,15 @@ function measureMechanics() {
     m('insurance share of cargo value', r((premium() - pr0) / cargoValue(), 3), 'premie met lading min zonder / waarde lading');
     fresh(); S.insBase = 100; S.planet = 0; const p1 = premium(); S.claims = 1;
     m('insurance rise per claim', r(premium() / p1 - 1, 3), 'premie na 1 schade / premie ervoor');
-    let bmin = Infinity, bmax = -Infinity, nmax = 0;
+    let bmin = Infinity, bmax = -Infinity;
     for (let i = 0; i < 600; i++) {
       rollNoise(); bmin = Math.min(bmin, S.insBase); bmax = Math.max(bmax, S.insBase);
-      for (const row of S.noise) for (const v of row) nmax = Math.max(nmax, Math.abs(v - 1));
     }
     m('insurance base premium lowest', bmin, 'laagste basispremie in 600 weken', 2);
     m('insurance base premium highest', bmax, 'hoogste basispremie in 600 weken', 2);
-    m('weekly price noise', r(nmax, 3), 'grootste toevallige prijsschommeling in 600 weken', 0.005);
 
     // Markt
-    fresh(); S.noise[0][g0] = 1; S.supply[0][g0] = 0; const top = price(0, g0) / GOODS[g0].base;
+    fresh(); S.supply[0][g0] = 0; const top = price(0, g0) / GOODS[g0].base;
     S.supply[0][g0] = 1; const bottom = price(0, g0) / GOODS[g0].base;
     m('price curve top', r(top, 2), 'prijs / basisprijs bij aanbod 0');
     m('price curve slope', r(top - bottom, 2), 'prijs bij aanbod 0 min prijs bij aanbod 1');
@@ -2897,16 +2908,39 @@ function measureMechanics() {
   return out;
 }
 
-// Kapitein: elke krat maakt het aanbod 1/(4 × depth) kleiner. De prijs stijgt dus als je veel koopt, maar half zo snel als vroeger (1/(2 × depth)).
+// Kapitein: elke krat maakt het aanbod 1/(12 × depth) kleiner. De prijs stijgt dus als je veel koopt.
 function marketTest() {
   newGame(10, 'normaal', 4347);
   const p = S.planet, g = 0;
-  S.events = []; S.noise[p][g] = 1; S.supply[p][g] = 0.5; S.avail[p][g] = 999; S.cash = 1e6;
+  S.events = []; S.supply[p][g] = 0.5; S.avail[p][g] = 999; S.cash = 1e6;
   const pr0 = price(p, g);
   buy(g, 40);
-  const drop = 0.5 - S.supply[p][g], want = 40 / (4 * GOODS[g].depth);
+  const drop = 0.5 - S.supply[p][g], want = 40 / (SUPPLY_STEP * GOODS[g].depth);
   const passed = Math.abs(drop - want) < 1e-9 && price(p, g) > pr0;
   return { step: 'market', passed, detail: '40 kratten ' + GOODS[g].name + ': aanbod ' + nf.format(Math.round(drop * 1000) / 1000) + ' kleiner (verwacht ' + nf.format(Math.round(want * 1000) / 1000) + '), prijs per krat van ' + fmt(pr0) + ' naar ' + fmt(price(p, g)) };
+}
+
+// Regels zoals in het origineel (docs van calibancode/gazillionaire). Elke controle hoort bij één regel.
+function origTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  try {
+    // Prijs: lineair tussen een bodem en een plafond. Hoe moeilijker, hoe hoger de bodem (ECONOMY).
+    newGame(10, 'makkelijk', 11); S.events = [];
+    const top = unitPrice(0, 0, 0), low = unitPrice(0, 0, 1);
+    newGame(10, 'moeilijk', 11); S.events = [];
+    const topHard = unitPrice(0, 0, 0), lowHard = unitPrice(0, 0, 1);
+    c.priceFloor = Math.abs(top / low - 8) < 1e-9 && Math.abs(topHard / lowHard - 4) < 1e-9 && Math.abs(top - topHard) < 1e-9;
+    // Geen toevallige schommeling: de prijs volgt alleen uit het aanbod.
+    for (let p = 0; p < PLANETS.length; p++) S.supply[p][0] = 0.5;
+    c.noNoise = PLANETS.every((_, p) => price(p, 0) === price(0, 0));
+  } catch (e) { errors.push('origineel: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'origineel', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
 // Kadet: de eenvoudige versie voor het 5e en 6e leerjaar.
@@ -3015,9 +3049,9 @@ async function kadetTest(errors) {
     const hintOk = hint.includes('blijft deze week gelijk') && !hint.includes('stijgt de prijs per krat');
     ui.sel = null;
     depart(1); closeDialog();
-    const pr1 = price(1, 0), cashB = S.cash;
-    sell(0, 20);
-    const sellFixed = S.cash === cashB + 20 * pr1 && price(1, 0) === pr1;
+    const pr1 = price(1, 0), cashB = S.cash, held = S.cargo[0] ? S.cargo[0].qty : 0;
+    sell(0, held);
+    const sellFixed = held > 0 && S.cash === cashB + held * pr1 && price(1, 0) === pr1;
     // Ook de concurrenten veranderen de prijzen niet.
     const ai = S.ais[0], before = JSON.stringify(S.supply);
     ai.planet = 1; ai.cash = 1e6; ai.cargo = { g: 0, qty: 30, avg: 1 };
@@ -3132,9 +3166,12 @@ async function selfTest() {
   steps.push({ step: 'bank', passed: flitsOk, detail: 'flitskrediet geleend en terugbetaald: ' + flitsOk + '; faciliteiten gekocht door speler: ' + facBought + ', door concurrenten: ' + S.facs.filter((f) => f.owner !== -1).length + ', verdiend: ' + fmt(S.facs.filter((f) => f.owner === -1).reduce((a, f) => a + f.earned, 0)) });
   steps.push({ step: 'playthrough', passed: !!S.over && errors.length === 0, detail: 'einde: ' + S.over + ', week ' + S.week + ', nettowaarde speler ' + fmt(netWorth()) + ', concurrenten ' + S.ais.map((a) => fmt(aiNetWorth(a))).join(' / ') + ', plaats ' + (ranking.filter((v) => v > ranking[0]).length + 1) + ', fouten: ' + (errors.join('; ') || 'geen'), log: /[?&]log/.test(location.search) ? log : undefined });
   steps.push(marketTest());
+  steps.push(origTest(errors));
   steps.push(await kadetTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
+  const mErr = measured.filter((x) => x.name === 'meetfout');
+  steps.push({ step: 'measure', passed: mErr.length === 0, detail: measured.length + ' metingen, fouten: ' + (mErr.map((x) => x.observed).join('; ') || 'geen') });
   const out = JSON.stringify({ version: 1, steps });
   const pre = $('#selftest'); pre.textContent = out; pre.hidden = false;
   document.title = 'SELFTEST ' + out;
