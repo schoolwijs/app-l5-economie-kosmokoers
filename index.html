@@ -1954,8 +1954,10 @@ function depart(dest) {
   }
   S.late = [];
 
-  // Kapitein, zoals in het origineel (TURNS): eerst de gebeurtenissen onderweg (zie eventScan), dan de staking, de controle,
-  // de heffing, de passagiers en de brandstof. Zo verbruik je brandstof voor de planeet waar je echt heen vliegt.
+  // Kapitein, zoals in het origineel (TURNS): eerst de gebeurtenissen onderweg (zie eventScan), dan brandstof en staking,
+  // de sleepboot, de controle, de uitvoerheffing en de passagiers (zie departRest). Zo verbruik je brandstof voor de planeet
+  // waar je echt heen vliegt. Bewust anders: rente en loon komen hier bij het begin van de nieuwe week (endWeek), in het
+  // origineel bij het vertrek (fase 1). Ze komen allebei één keer per week.
   // Wacht een aanbod op je antwoord, dan gaat het vertrek daarna verder.
   if (!kadet()) return eventScan(report, () => departRest(report, report.to));
   departRest(report, dest);
@@ -1963,6 +1965,10 @@ function depart(dest) {
 function departRest(report, dest) {
   const from = report.from;
   const need = fuelNeed(from, dest);
+  // Kapitein, zoals in het origineel (TURNS, fase 3): eerst brandstof verbruiken, dan de staking. Het verbruik is toeval,
+  // hier tussen de helft en anderhalf keer het gewone verbruik (OPERATIONS). De sleepboot komt na de staking (fase 4–5).
+  const used = kadet() ? 0 : Math.round(need * (0.5 + rand()));
+  if (!kadet()) S.fuel -= used;
 
   // Zoals in het origineel (FINANCE): wacht je bemanning 5 weken of langer op loon, dan staakt ze met 1 kans op 3.
   // Je moet dan alles meteen betalen (cash, dan spaargeld, dan lening) en het loon stijgt. (In Kadet gaat het loon vanzelf.)
@@ -1973,6 +1979,17 @@ function departRest(report, dest) {
     S.wageAdd = (S.wageAdd || 0) + UNION_RAISE;
     report.lines.push(['Je bemanning staakte: ze wachtte te lang op loon. Je moest alles meteen betalen' + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -owed]);
     report.lines.push(['De vakbond eist ' + fmt(UNION_RAISE) + ' meer loon per persoon. Het loon is nu ' + fmt(WAGE + S.wageAdd) + ' per persoon per week.', null]);
+  }
+
+  // Raak je zonder brandstof, dan haalt een sleepboot je op. Dat is duur en je komt later aan.
+  if (!kadet()) {
+    if (S.fuel < 0) {
+      const cost = rescueCost();
+      const onLoan = payFrom(cost);
+      S.fuel = ship().tank;
+      report.delay += 1; // zoals in het origineel: travelDelayed + 1
+      report.lines.push(['Je brandstof raakte op. Een sleepboot bracht je naar ' + PLANETS[dest].name + ' en vulde je tank. Je kwam later aan' + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -cost]);
+    } else report.lines.push(['Je verbruikte ' + used + ' liter brandstof.', null]);
   }
 
   // Belastingcontrole zoals in het origineel (FINANCE): is je belastingschuld groot, dan 1 kans op 3 op een controle.
@@ -2010,20 +2027,6 @@ function departRest(report, dest) {
     if (short) {
       S.loan += short;
       report.lines.push(['Je had te weinig geld. ' + fmt(short) + ' staat nu op je lening.', null]);
-    }
-  } else {
-    // Zoals in het origineel (OPERATIONS): het verbruik is toeval, hier tussen de helft en anderhalf keer het gewone verbruik.
-    // Raak je zonder brandstof, dan haalt een sleepboot je op. Dat is duur en je komt later aan.
-    const used = Math.round(need * (0.5 + rand()));
-    if (S.fuel - used < 0) {
-      const cost = rescueCost();
-      const onLoan = payFrom(cost);
-      S.fuel = ship().tank;
-      report.delay += 1; // zoals in het origineel: travelDelayed + 1
-      report.lines.push(['Je brandstof raakte op. Een sleepboot bracht je naar ' + PLANETS[dest].name + ' en vulde je tank. Je kwam later aan' + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -cost]);
-    } else {
-      S.fuel -= used;
-      report.lines.push(['Je verbruikte ' + used + ' liter brandstof.', null]);
     }
   }
 
@@ -6263,6 +6266,15 @@ function auditTest(errors) {
     const vEmpty = eventV();
     S.cargo = { 3: { qty: 10, avg: 0 } };
     c.eventV = vEmpty === 0 && eventV() === kub(25 * 300);
+    // TURNS: bij vertrek eerst brandstof (en de sleepboot), dan de belastingcontrole, dan de passagiers.
+    newGame(20, 'normaal', 613); S.week = 5; S.fuel = 0; S.wageDue = 0; S.taxDue = 10 * auditLimit(); S.cash = 1e6;
+    const keepRand = rand, keepEnd = endWeek; let got = null;
+    rand = () => 0.1; endWeek = (to, r) => { got = r; };
+    try { departRest({ from: S.planet, to: (S.planet + 1) % PLANETS.length, week: S.week, lines: [], rivals: [], tax: { ex: 0, pax: 0, im: 0 }, delay: 1 }, (S.planet + 1) % PLANETS.length); }
+    finally { rand = keepRand; endWeek = keepEnd; }
+    const at = (re) => got.lines.findIndex((l) => re.test(l[0]));
+    const tow = at(/sleepboot/), audit = at(/Belastingcontrole/), pax = at(/passagiers betaalden/);
+    c.departOrder = tow >= 0 && audit > tow && pax > audit;
   } catch (e) { errors.push('audit: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
