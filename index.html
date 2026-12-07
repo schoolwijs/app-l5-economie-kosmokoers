@@ -481,6 +481,7 @@ const MILESTONES = {
   'groter-schip': 'Een groter schip gekocht',
   'vermogen-verdubbeld': 'Je nettowaarde verdubbeld',
   'top-drie': 'Geëindigd in de top 3',
+  'doel-gehaald': 'In vrij spel als eerste het doel gehaald',
 };
 
 // ---------- toestand ----------
@@ -1458,7 +1459,7 @@ function endWeek(dest, report, myTime) {
       S.offer = null;
     }
   }
-  if (!kadet() && !S.offer && S.week % FAC_EVERY === 0 && S.week < S.weeks) {
+  if (!kadet() && !S.offer && S.week % FAC_EVERY === 0 && (S.free || S.week < S.weeks)) {
     const free = [];
     PLANETS.forEach((_, p) => FAC_TYPES.forEach((t) => { if (!S.facs.some((x) => x.p === p && x.type === t.type)) free.push({ p, t }); }));
     if (free.length) {
@@ -1481,12 +1482,13 @@ function endWeek(dest, report, myTime) {
   S.wageDue += wage();
   if (owed > 0) report.lines.push(['Je bemanning wacht nog op ' + fmt(owed) + ' loon.', null]);
 
+  checkGoal(report);
   S.hist.push(snapshot());
   // Start je met een schuld (Kapitein)? Dan telt het startgeld van Kadet als beginwaarde.
   if (netWorth() >= 2 * Math.max(S.startNW, START_CASH)) milestone('vermogen-verdubbeld');
   // Kadet: een lening boven de limiet is meteen failliet. Kapitein: je kunt niet vertrekken (zie overLimit).
   if (kadet() && S.loan > creditLimit()) S.over = 'failliet';
-  else if (S.week > S.weeks) S.over = 'einde';
+  else if (S.week > S.weeks && !S.free) S.over = 'einde';
   ui.dest = null;
   ui.sel = null;
   if (sw) { try { sw.progress(Math.min(S.week - 1, S.weeks), S.weeks); } catch (e) { console.warn(e); } }
@@ -1520,6 +1522,33 @@ function updateStocks(report) {
     if (st.hist.length > 20) st.hist.shift();
   });
 }
+
+// ---------- vrij spel ----------
+// Na de laatste week kun je verder spelen, zonder einde. Je uitslag blijft zoals hij was en er zijn geen weekvragen meer.
+// Zoals in het origineel (TURNS): wie als eerste meer dan 5 miljoen kubar nettowaarde heeft (€ 3 miljoen) en minstens
+// zo rijk is als de rijkste concurrent, wint. Haalt een concurrent het eerst, dan wint die. Daarna gaat het doel omhoog:
+// naar 10 miljoen kubar, dan per 10 miljoen tot 100 miljoen, per 100 miljoen tot 1 miljard, per miljard tot 10 miljard.
+const FREE_GOAL = 5e6; // kubar
+const nextGoal = (t) => (t < 1e7 ? 1e7 : t < 1e8 ? t + 1e7 : t < 1e9 ? t + 1e8 : t < 1e10 ? t + 1e9 : 1e10);
+function startFree() {
+  S.free = { target: FREE_GOAL, since: S.week, winners: [] };
+  S.over = null;
+  save();
+  render();
+}
+function checkGoal(report) {
+  if (!S.free) return;
+  const goal = kub(S.free.target), nw = netWorth();
+  const best = S.ais.reduce((a, b) => (aiNetWorth(b) > aiNetWorth(a) ? b : a));
+  const who = nw > goal && nw >= aiNetWorth(best) ? -1 : aiNetWorth(best) > goal ? best.i : null;
+  if (who === null) return;
+  const next = nextGoal(S.free.target);
+  report.lines.push([(who === -1 ? 'Jij haalde als eerste ' + fmt(goal) + ' nettowaarde. Zo win je in het origineel!' : COMPANIES[who].name + ' haalde als eerste ' + fmt(goal) + ' nettowaarde.') + ' Het nieuwe doel is ' + fmt(kub(next)) + '.', null]);
+  S.free.winners.push({ week: S.week - 1, who, goal });
+  S.free.target = next;
+  if (who === -1) milestone('doel-gehaald');
+}
+const shownWeek = () => (S.free ? S.week : Math.min(S.week, S.weeks));
 
 // ---------- mijlpalen ----------
 function milestone(id) {
@@ -1911,7 +1940,7 @@ function renderHUD() {
   const warnLoan = S.loan > creditLimit() * 0.8;
   $('#hud').innerHTML = `
     <div class="brand">${logoMark()}<span>Kosmokoers</span></div>
-    <div class="chip accent"><span>Week</span><b>${Math.min(S.week, S.weeks)} / ${S.weeks}</b></div>
+    <div class="chip accent">${S.free ? `<span>Vrij spel</span><b>week ${S.week}</b>` : `<span>Week</span><b>${Math.min(S.week, S.weeks)} / ${S.weeks}</b>`}</div>
     <div class="chip"><span>Geld</span><b class="${S.cash < 0 ? 'bad' : ''}">${fmt(S.cash)}</b></div>
     <div class="chip"><span>Nettowaarde</span><b>${fmt(netWorth())}</b></div>
     <button class="btn small plain help" data-act="help">Hoe speel je?</button>
@@ -2555,7 +2584,7 @@ function viewNews() {
   }
   return `${tip('Lees het nieuws voor je vertrekt. Het vertelt waar prijzen stijgen en waar het gevaarlijk is.')}
   <div class="split">
-    <div class="box"><h2>Nieuws van week ${Math.min(S.week, S.weeks)}</h2>${news.length ? '<ul class="lines">' + news.map(li).join('') + '</ul>' : '<p class="small muted">Geen groot nieuws deze week.</p>'}${S.aiNews && S.aiNews.week === S.week ? `<p class="small" style="margin:.4rem 0 0"><b>Concurrenten:</b> ${S.aiNews.text}</p>` : ''}${S.offer ? `<p class="small" style="margin:.4rem 0 0"><b>Te koop:</b> een ${S.offer.name.toLowerCase()} op ${PLANETS[S.offer.p].name} (${fmt(S.offer.price)}). Kijk bij Bank.</p>` : ''}</div>
+    <div class="box"><h2>Nieuws van week ${shownWeek()}</h2>${news.length ? '<ul class="lines">' + news.map(li).join('') + '</ul>' : '<p class="small muted">Geen groot nieuws deze week.</p>'}${S.aiNews && S.aiNews.week === S.week ? `<p class="small" style="margin:.4rem 0 0"><b>Concurrenten:</b> ${S.aiNews.text}</p>` : ''}${S.offer ? `<p class="small" style="margin:.4rem 0 0"><b>Te koop:</b> een ${S.offer.name.toLowerCase()} op ${PLANETS[S.offer.p].name} (${fmt(S.offer.price)}). Kijk bij Bank.</p>` : ''}</div>
     <div class="box"><h2>Ruimteweer</h2>${weather.length ? '<ul class="lines">' + weather.map(li).join('') + '</ul>' : '<p class="small muted">Rustig ruimteweer. Geen gevaar op de routes.</p>'}
       <p class="small muted" style="margin:.4rem 0 0">Een verzekering betaalt je schade terug als er iets misgaat.</p></div>
   </div>
@@ -2570,8 +2599,9 @@ function viewStanding() {
   const max = Math.max(...list.map((l) => l.nw), 1);
   const rows = list.map((l, i) => `<tr ${l.me ? 'class="sel"' : ''}><td class="num">${i + 1}</td><td><b>${l.name}</b></td><td class="num">${fmt(l.nw)}</td>
     <td style="width:32%"><div class="bar" style="width:${clamp(l.nw / max, 0.02, 1) * 100}%;background:${l.color}"></div></td><td class="small muted">${SHIPS[l.ship].name}</td></tr>`).join('');
-  const done = Math.min(S.week, S.weeks + 1) - 1;
+  const done = (S.free ? S.week : Math.min(S.week, S.weeks + 1)) - 1;
   return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min wat je moet terugbetalen (lening, loon).' : 'Nettowaarde = geld + spaargeld + aandelen − lening − schuld bij Flitskrediet. Je schip en je lading tellen niet mee: verkoop je lading op tijd.')}
+  ${S.free ? `<div class="box"><h3>Vrij spel</h3><p class="small">Zoals in het origineel: wie als eerste meer dan <b>${fmt(kub(S.free.target))}</b> nettowaarde heeft en minstens zo rijk is als elke concurrent, wint.${S.free.winners.length ? ' Al gehaald: ' + S.free.winners.map((w) => fmt(w.goal) + ' door ' + (w.who === -1 ? 'jou' : COMPANIES[w.who].name) + ' (week ' + w.week + ')').join(', ') + '.' : ''} Je uitslag na ${S.weeks} weken blijft zoals hij was.</p></div>` : ''}
   <div><h2>${done ? 'Stand na ' + done + ' ' + (done === 1 ? 'week' : 'weken') : 'Stand bij de start'}</h2>
   <table class="market"><thead><tr><th class="num">#</th><th>Bedrijf</th><th class="num">Nettowaarde</th><th></th><th>Schip</th></tr></thead><tbody>${rows}</tbody></table></div>
   <div class="box"><h3>Verloop van de nettowaarde</h3>${historyChart()}</div>`;
@@ -2598,7 +2628,7 @@ function historyChart() {
   for (let i = 0; i < H.length; i++) {
     if (i === 0 || i === H.length - 1 || i % step === 0) {
       const xx = x(i).toFixed(1);
-      const lbl = H[i].w > S.weeks ? 'Einde' : 'W' + H[i].w;
+      const lbl = H[i].w === S.weeks + 1 ? 'Einde' : 'W' + H[i].w;
       const anchor = i === 0 ? 'start' : i === H.length - 1 ? 'end' : 'middle';
       ticks += `<line x1="${xx}" x2="${xx}" y1="${Ht - padB}" y2="${Ht - padB + 3}" stroke="#bdb39d"/>
         <text x="${xx}" y="${Ht - 6}" font-size="7" fill="#5a566f" text-anchor="${anchor}">${lbl}</text>`;
@@ -2847,7 +2877,7 @@ function showIntro(saved) {
   const last = (saved && saved.mode) || (S && S.mode) || 'kapitein';
   const choice = { weeks, level, mode: versie === 'kiezen' ? last : versie };
   if (versie === 'kiezen' && free && choice.mode === 'kadet') { choice.weeks = 10; choice.level = 'makkelijk'; }
-  const cont = () => `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${Math.min(saved.week, saved.weeks)}${saved.mode === 'kadet' ? ', Kadet' : ''})</button>`;
+  const cont = () => `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${saved.free ? saved.week + ', vrij spel' : Math.min(saved.week, saved.weeks)}${saved.mode === 'kadet' ? ', Kadet' : ''})</button>`;
   openDialog(`${titleArt()}
     <h1 class="logo" id="dlg-title">Kosmo<span>koers</span></h1>
     <p style="margin:0">Je start een handelsbedrijf met één klein ruimteschip. Koop goederen op een planeet waar ze goedkoop zijn. Verkoop ze op een planeet waar ze duur zijn. Zes andere bedrijven doen hetzelfde.</p>
@@ -2883,7 +2913,7 @@ function showIntro(saved) {
     if (b.dataset.start === 'ask-new') {
       const box = $('#intro-actions');
       if (box) {
-        box.innerHTML = `<span class="small bad" style="margin-right:auto">Je opgeslagen spel van week ${Math.min(saved.week, saved.weeks)} gaat verloren. Zeker?</span>
+        box.innerHTML = `<span class="small bad" style="margin-right:auto">Je opgeslagen spel van week ${saved.free ? saved.week : Math.min(saved.week, saved.weeks)} gaat verloren. Zeker?</span>
           <button class="btn plain" data-start="cancel-new">Annuleer</button>
           <button class="btn tomato" data-start="new" data-autofocus>Ja, nieuw spel</button>`;
         const c = box.querySelector('[data-autofocus]');
@@ -2924,8 +2954,8 @@ function showArrival(r) {
     ${good}${inc}
     <ul class="lines">${lines}</ul>
     ${rivals}
-    <div class="actions"><button class="btn big" data-autofocus id="arr-next">${S.over ? 'Bekijk het resultaat' : 'Naar de vraag van de week'}</button></div>`);
-  $('#arr-next').onclick = () => { closeDialog(); if (S.over) showEnd(); else showQuestion(); };
+    <div class="actions"><button class="btn big" data-autofocus id="arr-next">${S.over ? 'Bekijk het resultaat' : S.free ? 'Verder' : 'Naar de vraag van de week'}</button></div>`);
+  $('#arr-next').onclick = () => { closeDialog(); if (S.over) showEnd(); else if (!S.free) showQuestion(); };
 }
 
 function showQuestion() {
@@ -2995,14 +3025,17 @@ async function showEnd() {
         </ul>
         <p class="small" style="margin:.5rem 0 0"><b>Mijlpalen:</b> ${msList.length ? msList.map((k) => MILESTONES[k]).join(' · ') : 'nog geen'}</p>
         ${bankrupt ? '<p class="small" style="margin:.4rem 0 0">Tip: houd je lening onder je kredietlimiet. De rente komt elke week bij je schuld.</p>' : ''}
+        ${S.over === 'einde' ? `<p class="small" style="margin:.4rem 0 0"><b>Verder spelen?</b> In het origineel is er geen laatste week: wie als eerste ${fmt(kub(FREE_GOAL))} nettowaarde heeft, wint. Je uitslag hierboven blijft zoals hij is.</p>` : ''}
       </div>
     </div>
     ${topicRows ? `<div class="box" style="margin-top:.1rem"><h3>Vragen per onderwerp</h3><ul class="lines">${topicRows}</ul></div>` : ''}
     <div class="actions">
       <button class="btn plain" id="inspect-end" data-dismiss>Bekijk eindstand</button>
+      ${S.over === 'einde' ? '<button class="btn big" id="free">Verder spelen</button>' : ''}
       ${!sw ? '<button class="btn big mint" id="again">Nieuw spel</button>' : ''}
     </div>`, true);
   $('#inspect-end').onclick = () => { closeDialog(); ui.tab = 'stand'; render(); };
+  if ($('#free')) $('#free').onclick = () => { closeDialog(); startFree(); };
   if (!sw) $('#again').onclick = () => { clearSave(); closeDialog(); showIntro(null); };
   if (!S.completed) {
     S.completed = true;
@@ -3926,6 +3959,44 @@ function phaseTest(errors) {
   return { step: 'fasen', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Vrij spel na de laatste week. Zoals in het origineel (TURNS): wie als eerste meer dan 5 miljoen kubar heeft, wint.
+// Daarna gaat het doel omhoog: 10 miljoen, dan per 10 miljoen tot 100 miljoen, per 100 miljoen tot 1 miljard, enzovoort.
+async function freeTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  const go = () => { depart((S.planet + 1) % PLANETS.length); closeDialog(); };
+  try {
+    c.goalSteps = [[5e6, 1e7], [1e7, 2e7], [9e7, 1e8], [1e8, 2e8], [9e8, 1e9], [1e9, 2e9], [9e9, 1e10], [1e10, 1e10]].every(([a, b]) => nextGoal(a) === b);
+    newGame(2, 'normaal', 73); S.events = []; S.next = [];
+    go(); go();
+    c.ended = S.over === 'einde';
+    await showEnd();
+    const btn = document.querySelector('#overlay #free');
+    c.button = !!btn;
+    if (btn) btn.click();
+    c.freeStarts = !S.over && !!S.free && S.free.target === 5e6 && $('#overlay').hidden;
+    const w = S.week;
+    go();
+    c.keepsGoing = S.week === w + 1 && !S.over;
+    keep.showArrival(lastReport);
+    c.noQuestion = $('#arr-next').textContent === 'Verder';
+    $('#arr-next').click();
+    c.noQuestionOpen = $('#overlay').hidden && !S.pendingQuestion;
+    render();
+    c.chip = /vrij spel/i.test($('#hud').textContent);
+    S.cash = kub(6e6); go();
+    c.youWin = !!S.ms['doel-gehaald'] && S.free.target === 1e7 && lastReport.lines.some(([t]) => /als eerste/.test(t));
+    S.cash = 0; S.flits = 0; S.ais[0].cash = kub(1.1e7); go();
+    c.aiWins = S.free.target === 2e7 && lastReport.lines.some(([t]) => t.includes(COMPANIES[0].name));
+  } catch (e) { errors.push('vrij spel: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; closeDialog(); }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'vrijspel', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 async function selfTest() {
   const steps = [];
   newGame(10, 'normaal', 4242);
@@ -4008,6 +4079,7 @@ async function selfTest() {
   steps.push(origTest(errors));
   steps.push(await kadetTest(errors));
   steps.push(phaseTest(errors));
+  steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
   const mErr = measured.filter((x) => x.name === 'meetfout');
