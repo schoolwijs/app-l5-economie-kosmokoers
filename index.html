@@ -774,6 +774,71 @@ function aiPayoutMult(i, N, H) {
   }
 }
 
+// Geldgroei zoals in het origineel (AI_BALANCING): met positief geld groeit het elke week.
+// Boven de grens (gedeeld door 10) komt er een vast bedrag bij. Beginner vanaf week 50: wie voorstaat, krijgt hoogstens € 10.000.
+function aiGrowth(ai) {
+  if (ai.cash <= 0) return;
+  const w = S.week;
+  let g = null;
+  if (S.level === 'makkelijk') g = w >= 100 ? [1.02, 5e5, 1e4] : w >= 50 ? [1.01, 1e6, 1e4] : null;
+  else if (S.level === 'moeilijk') g = w >= 50 ? [1.03, 5e5, 1.5e4, true] : [1.02, 5e5, 1e4];
+  else g = w >= 50 ? [1.02, 5e5, 1e4] : [1.01, 1e6, 1e4];
+  if (!g) return;
+  const [m, cap, add, lead] = g;
+  if (ai.cash >= cap) ai.cash += add;
+  else if (lead && aiNetWorth(ai) > netWorth() && ai.cash * m > 1e4) ai.cash += 1e4;
+  else ai.cash = Math.floor(ai.cash * m);
+}
+// Plus of min zoals in het origineel (opponentLevel): elke week basis × een worp, vanaf week 3,
+// als jouw nettowaarde boven nul is of na week 20. Wie voorstaat, verliest meestal. Wie achterstaat, krijgt betere kansen.
+// [kans, +van, +tot, −van, −tot] per bedrijf. Met één speler vallen de regels met 'armste < rijkste' weg.
+const AI_LEVEL = {
+  makkelijk: [[1 / 3, 1, 18, 3, 22], [1 / 3, 1, 16, 5, 20], [1 / 3, 1, 14, 7, 20], [1 / 3, 1, 12, 8, 20], [1 / 3, 1, 18, 4, 20], [1 / 3, 1, 18, 3, 20]],
+  normaal: [[1 / 3, 1, 18, 2, 22], [1 / 3, 1, 18, 3, 20], [1 / 3, 1, 16, 5, 20], [1 / 3, 1, 14, 6, 20], [1 / 3, 1, 20, 4, 20], [1 / 3, 1, 20, 3, 20]],
+  moeilijk: [[1 / 3, 1, 16, 5, 18], [1 / 3, 1, 16, 5, 18], [1 / 3, 1, 15, 5, 18], [1 / 3, 1, 14, 6, 18], [1 / 3, 1, 18, 4, 18], [1 / 3, 1, 18, 4, 18]],
+};
+// Tutorial en Novice, bedrijf 1–4: ver achter (onder deel × jouw nettowaarde) → kans 1/2. [deel, +van, +tot, −van, −tot]
+const AI_LAG = {
+  makkelijk: [[0.6, 5, 18, 1, 12], [0.5, 5, 18, 1, 13], [0.45, 3, 18, 1, 16], [0.4, 3, 18, 1, 18]],
+  normaal: [[0.6, 5, 20, 1, 12], [0.5, 5, 20, 2, 10], [0.45, 3, 20, 1, 15], [0.4, 3, 20, 1, 15]],
+};
+// Tutorial en Novice, bedrijf 5–6: achter → ver achter (kans 1/2) of gewoon achter (kans 1/3).
+const AI_LAG56 = {
+  makkelijk: { f: 0.7, 4: [[1, 14, 4, 18], [1, 18, 4, 20]], 5: [[1, 16, 3, 18], [1, 18, 3, 20]] },
+  normaal: { f: 0.75, 4: [[1, 18, 2, 18], [1, 18, 4, 20]], 5: [[1, 16, 3, 18], [1, 18, 3, 20]] },
+};
+// Beginner, bedrijf 1–4, achter: eerst tegenover een ander bedrijf (kans 3/4), dan tegenover jou (kans 2/3).
+const AI_BEGIN = [
+  { o: 5, f: 0.8, a: [4, 19, 0, 18], g: 0.85, d: [10, 18, 1, 18] },
+  { o: 4, f: 0.8, a: [3, 19, 0, 18], g: 0.8, d: [10, 18, 1, 18] },
+  { o: 0, f: 0.8, a: [2, 19, 0, 18], g: null },
+  { o: 1, f: 0.7, a: [2, 19, 0, 18], g: 0.65, d: [10, 18, 1, 18] },
+];
+function aiLevel(ai) {
+  const H = netWorth();
+  if (S.week < 3 || !(H > 0 || S.week > 20)) return;
+  const N = aiNetWorth(ai), i = ai.i, lv = AI_LEVEL[S.level] ? S.level : 'normaal';
+  const draw = (p, [a, b, c, d]) => (rand() < p ? rint(a, b) : -rint(c, d));
+  const base = AI_LEVEL[lv][i];
+  let m = draw(base[0], base.slice(1));
+  if (lv !== 'moeilijk') {
+    if (i < 4) { const [f, ...r] = AI_LAG[lv][i]; if (N < H && N < f * H) m = draw(1 / 2, r); }
+    else if (N < H) { const t = AI_LAG56[lv]; m = N < t.f * H ? draw(1 / 2, t[i][0]) : draw(1 / 3, t[i][1]); }
+  } else if (i < 4 && N < H) {
+    const t = AI_BEGIN[i];
+    if (N < t.f * aiNetWorth(S.ais[t.o])) m = draw(3 / 4, t.a);
+    else if (t.g && N < t.g * H) m = draw(2 / 3, t.d);
+  }
+  ai.cash += Math.floor(aiBase(ai) * m);
+}
+// Een beurt van een concurrent: handelen, dan (Kapitein) groei en plus of min.
+function aiTurn(ai, report) {
+  aiTrade(ai, report);
+  if (kadet()) return;
+  aiGrowth(ai);
+  aiLevel(ai);
+}
+
 // Zoals in het origineel (OPPONENTS): een concurrent verkoopt eerst zijn lading tegen de prijs van de planeet.
 // Dan kiest hij het goed met de grootste marge tot het plafond: de prijs moet onder 90% van het plafond liggen
 // en er moet meer dan laadruim / 16 kratten te koop zijn. Hij koopt laadruim × iQ / 100 kratten (iQ 50, 75 of 100),
@@ -1081,7 +1146,7 @@ function depart(dest) {
 
   // Concurrenten die na jou aankwamen, handelen nu.
   for (const item of S.late) {
-    aiTrade(S.ais[typeof item === 'number' ? item : item.i], null);
+    aiTurn(S.ais[typeof item === 'number' ? item : item.i], null);
   }
   S.late = [];
 
@@ -1277,7 +1342,7 @@ function endWeek(dest, report, myTime) {
     const t = dist(prev, ai.planet) / aiSpeed(ai);
     // Wie even snel is: een muntworp beslist wie eerst handelt (zoals in het origineel).
     if (!report.stayed && ai.planet === dest && (t > myTime || (t === myTime && rand() < 0.5))) S.late.push({ i: ai.i });
-    else aiTrade(ai, report);
+    else aiTurn(ai, report);
   }
 
   // Faciliteiten
@@ -3353,6 +3418,25 @@ function origTest(errors) {
     a = aiSetup(catchWeek() + 1, false, 61); a.cargo = { g: 3, qty: 7, avg: 10 }; S.avail = S.avail.map((r) => r.map(() => 0));
     const sale = 7 * price(0, 3); aiTrade(a, null);
     c.catchUp = paidEarly && freeLate && discOk && discounted && B === 350 && payout % B === 0 && payout >= 5 * B && payout <= 20 * B && a.cash === sale;
+    // Geldgroei (AI_BALANCING): met positief geld groeit het elke week (Tutorial: niet; Novice: × 1,01; Beginner: × 1,02).
+    const grow = (lvl, c0) => { newGame(10, lvl, 70); const g = S.ais[0]; g.cash = c0; aiGrowth(g); return g.cash; };
+    const growOk = grow('makkelijk', 1000) === 1000 && grow('normaal', 1000) === 1010 && grow('moeilijk', 1000) === 1020 && grow('moeilijk', -1000) === -1000;
+    // Plus of min (opponentLevel): vanaf week 3, als jouw nettowaarde boven nul is (of na week 20).
+    // Basis × een worp: wie voorstaat, verliest meestal; wie ver achterstaat, wint meestal.
+    const lvlRun = (week, me, aiCash, seed) => {
+      newGame(30, 'normaal', seed); S.week = week; S.cash = me; S.flits = 0;
+      const g = S.ais[0]; g.cargo = null; g.cash = aiCash; aiLevel(g); return g.cash - aiCash;
+    };
+    let gateOk = true, multOk = true, ahead = 0, behind = 0;
+    for (let k = 0; k < 300; k++) {
+      if (lvlRun(2, 5e4, 0, 3000 + k) !== 0 || lvlRun(10, -5e4, 0, 3300 + k) !== 0) gateOk = false;
+      const up = lvlRun(10, 5e4, 1e6, 3600 + k), down = lvlRun(10, 5e4, -1e5, 3900 + k);
+      if (up % 350 || down % 350 || up < -22 * 350 || up > 20 * 350 || down < -22 * 350 || down > 20 * 350) multOk = false;
+      ahead += up; behind += down;
+    }
+    let after20 = 0;
+    for (let k = 0; k < 20; k++) if (lvlRun(22, -5e4, 0, 4200 + k) !== 0) after20++;
+    c.aiBalance = growOk && gateOk && multOk && ahead < 0 && behind > 0 && after20 > 10;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
