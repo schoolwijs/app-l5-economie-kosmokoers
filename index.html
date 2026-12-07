@@ -330,6 +330,8 @@ try { sw = window.Schoolwijs ? await window.Schoolwijs.connect() : null; } catch
 const pending = [];
 const send = (call) => { try { if (call && call.catch) pending.push(call.catch((err) => console.warn(err && err.message))); } catch (e) { console.warn(e); } };
 const SELFTEST = /[?&]selftest/.test(location.search);
+// ?bench: testspelers spelen veel spellen na elkaar (zie bench() onderaan, start met npm run bench).
+const BENCH = /[?&]bench/.test(location.search);
 
 // ---------- hulpjes ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -3014,12 +3016,12 @@ function storeRemove(key) {
   try { if (sw && sw.storage) send(sw.storage.remove(key)); else localStorage.removeItem(key); } catch (e) { /* geen opslag */ }
 }
 function save() {
-  if (SELFTEST || /[?&]shot=/.test(location.search) || !S) return;
+  if (SELFTEST || BENCH || /[?&]shot=/.test(location.search) || !S) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveTimer = 0; storeSet(SAVE_KEY, S); }, 300);
 }
 function flushSave() {
-  if (!saveTimer || SELFTEST || /[?&]shot=/.test(location.search) || !S) return;
+  if (!saveTimer || SELFTEST || BENCH || /[?&]shot=/.test(location.search) || !S) return;
   clearTimeout(saveTimer);
   saveTimer = 0;
   storeSet(SAVE_KEY, S);
@@ -3033,7 +3035,148 @@ function rememberMissed(type) {
 }
 
 // ---------- start ----------
+// ---------- testspelers (?bench, voor ontwikkelaars) ----------
+// Speelt veel spellen na elkaar met een testspeler en meet hoe vaak die wint. Start met npm run bench (scripts/bench.js).
+// Instellen via de URL: ?bench&bot=simpel,slim,invest&weeks=30&level=normaal&mode=kapitein&games=20&seed=5000&at=10,20&detail
+// - simpel: speelt zoals de zelftest. Koopt alleen wat hij meteen kan betalen, verzekert altijd, lost Flitskrediet nooit af.
+// - slim: leent om zijn ruim te vullen met de beste goederen voor één bestemming, verzekert als dat goedkoop is
+//   (premie onder 5% van de lading) en lost met wat overblijft eerst de bank en dan Flitskrediet af.
+// - invest: speelt zoals slim en koopt een groter schip zodra hij dat kan betalen, tot 10 weken voor het einde.
+// at: de tussenstand na die weken. detail: waar het geld van jou en van de concurrenten vandaan komt, per week.
+const BOT_NAMES = ['simpel', 'slim', 'invest'];
+function benchPlan(only) {
+  let best = null;
+  for (let d = 0; d < PLANETS.length; d++) {
+    if (d === S.planet || (only !== undefined && d !== only)) continue;
+    const gain = (g) => price(d, g) * 0.9 - price(S.planet, g);
+    const goods = GOODS.map((_, g) => g).filter((g) => S.avail[S.planet][g] > 0 && gain(g) > 0).sort((a, b) => gain(b) - gain(a));
+    let free = ship().cargo - cargoUsed(), v = 0;
+    const picks = [];
+    for (const g of goods) {
+      if (free <= 0) break;
+      const n = Math.min(S.avail[S.planet][g], free);
+      picks.push(g); free -= n; v += gain(g) * n;
+    }
+    if (!best || v > best.v) best = { d, picks, v };
+  }
+  return best;
+}
+function benchTurn(bot, F) {
+  const me = (key, fn) => { const c = S.cash; fn(); if (F) F.me[key] = (F.me[key] || 0) + S.cash - c; };
+  for (const k of Object.keys(S.cargo)) me('handel', () => sell(+k, S.cargo[k].qty));
+  const smart = bot !== 'simpel';
+  if (smart && S.taxDue && S.cash > S.taxDue * 2) me('belasting', payTax);
+  me('loon', payCrew);
+  me('brandstof', () => buyFuel(9999));
+  let dest = (S.planet + 1) % PLANETS.length;
+  if (!smart) {
+    if (S.loan && S.cash > S.loan + 2000) bank('betaal', S.loan);
+    let best = null;
+    for (let g = 0; g < GOODS.length; g++) {
+      const n = maxBuyable(S.planet, g);
+      if (!n) continue;
+      for (let d = 0; d < PLANETS.length; d++) {
+        if (d === S.planet) continue;
+        const v = (price(d, g) * 0.9 - price(S.planet, g)) * n;
+        if (!best || v > best.v) best = { g, d, n, v };
+      }
+    }
+    if (best && best.v > 0) { me('handel', () => buy(best.g, Math.floor(best.n * 0.9))); dest = best.d; }
+    me('verzekering', buyInsurance);
+  } else {
+    const yard = PLANETS.findIndex((p) => p.special === 'werf');
+    const room = () => creditLimit() - S.loan;
+    const nextShip = () => (bot === 'invest' && S.ship < SHIPS.length - 1 && S.weeks - S.week >= 10 ? SHIPS[S.ship + 1].price - shipValue() : null);
+    let cost = nextShip();
+    if (cost !== null && S.planet === yard && cost <= S.cash + room() - 3 * wage()) {
+      if (cost > S.cash) bank('leen', Math.min(room(), Math.ceil(cost - S.cash + 1)));
+      me('schip', () => buyShip(S.ship + 1));
+    }
+    cost = nextShip();
+    const toYard = cost !== null && S.planet !== yard && cost <= S.cash + room() * 0.5;
+    const plan = benchPlan(toYard ? yard : undefined);
+    if (plan && (plan.v > 0 || toYard)) {
+      const need = plan.picks.reduce((a, g) => a + Math.min(S.avail[S.planet][g], ship().cargo) * price(S.planet, g), 0) * 1.1 - S.cash;
+      if (need > 0 && room() > 0) bank('leen', Math.min(room(), Math.ceil(need)));
+      for (const g of plan.picks) { const n = maxBuyable(S.planet, g); if (n) me('handel', () => buy(g, n)); }
+      dest = plan.d;
+    }
+    if (premium() < 0.05 * cargoValue()) me('verzekering', buyInsurance);
+    const spare = () => S.cash - 3 * wage() - 2000;
+    if (spare() > 0 && S.loan) bank('betaal', Math.min(spare(), S.loan));
+    if (spare() > 0 && S.flits) bank('flitsbetaal', Math.min(spare(), S.flits));
+  }
+  depart(dest);
+}
+// Wat er in het reisverslag staat, per soort.
+const benchKind = (t) => (/passagiers/.test(t) ? 'passagiers' : /[Rr]ente/.test(t) ? 'rente' : /staakte/.test(t) ? 'loon'
+  : /sleepboot/.test(t) ? 'brandstof' : /Belastingcontrole/.test(t) ? 'belasting' : /schepen betaalden|Gebruiksvergoeding/.test(t) ? 'investeringen' : 'gebeurtenissen');
+function benchGame(bot, o, seed, F) {
+  newGame(o.weeks, o.level, seed, o.mode);
+  const aiCash = () => S.ais.reduce((a, x) => a + x.cash, 0);
+  const ai0 = aiCash();
+  const standing = () => {
+    const ai = S.ais.map(aiNetWorth);
+    return { nw: netWorth(), rank: ai.filter((v) => v > netWorth()).length + 1, aiAvg: Math.round(ai.reduce((a, b) => a + b, 0) / ai.length), aiBest: Math.max(...ai) };
+  };
+  const r = { at: {}, debtFree: S.flits ? null : 0, stuck: null };
+  while (!S.over) {
+    const w = S.week;
+    benchTurn(bot, F);
+    if (S.week === w) { r.stuck = w; break; } // kan niet vertrekken: schuld boven de limiet of geld onder nul
+    if (F) { F.weeks++; for (const [t, a] of lastReport.lines) if (a) F.me[benchKind(t)] = (F.me[benchKind(t)] || 0) + a; }
+    if (r.debtFree === null && !S.flits) r.debtFree = w;
+    if (o.at.includes(w)) r.at[w] = standing();
+  }
+  if (F) F.ai.totaal = (F.ai.totaal || 0) + aiCash() - ai0;
+  return { ...r, ...standing(), ship: S.ship, over: S.over || 'vast' };
+}
+// Met detail: meet de geldstromen van de concurrenten per regel.
+function benchTrackAi(F) {
+  const keep = { aiTrade, aiUpgrade, aiGrowth, aiLevel, aiNews };
+  const add = (k, v) => { F.ai[k] = (F.ai[k] || 0) + v; };
+  const sum = () => S.ais.reduce((a, x) => a + x.cash, 0);
+  aiTrade = (ai, r) => { const c = ai.cash; keep.aiTrade(ai, r); add(!kadet() && S.week > catchWeek() ? 'handel met inhaalhulp' : 'handel', ai.cash - c); };
+  aiUpgrade = (ai) => { const c = ai.cash; keep.aiUpgrade(ai); add('motor en schip', ai.cash - c); };
+  aiGrowth = (ai) => { const c = ai.cash; keep.aiGrowth(ai); add('groei', ai.cash - c); };
+  aiLevel = (ai) => { const c = ai.cash; keep.aiLevel(ai); add('plus of min', ai.cash - c); };
+  aiNews = (r) => { const c = sum(); keep.aiNews(r); add('nieuws', sum() - c); };
+}
+function bench() {
+  toast = () => {}; beep = () => {}; showArrival = () => {}; animateTrip = () => {}; render = () => {};
+  const q = new URLSearchParams(location.search);
+  const list = (k, d) => (q.get(k) || d).split(',').filter(Boolean);
+  const o = { weeks: +(q.get('weeks') || 30), level: q.get('level') || 'normaal', mode: q.get('mode') === 'kadet' ? 'kadet' : 'kapitein', games: +(q.get('games') || 20), seed: +(q.get('seed') || 5000), at: list('at', '').map(Number) };
+  const bots = list('bot', BOT_NAMES.join(',')).filter((b) => BOT_NAMES.includes(b));
+  const med = (a) => { const b = a.filter((v) => v !== null).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+  const sumUp = (gs) => ({ wins: gs.filter((g) => g.rank === 1).length, rank: med(gs.map((g) => g.rank)), nw: med(gs.map((g) => g.nw)), aiAvg: med(gs.map((g) => g.aiAvg)), aiBest: med(gs.map((g) => g.aiBest)) });
+  const F = q.has('detail') ? { me: {}, ai: {}, weeks: 0 } : null;
+  if (F) benchTrackAi(F);
+  const out = { settings: { ...o, bots }, bots: {} };
+  for (const bot of bots) {
+    if (F) { F.me = {}; F.ai = {}; F.weeks = 0; }
+    const games = [];
+    for (let k = 1; k <= o.games; k++) {
+      try { games.push(benchGame(bot, o, o.seed + k, F)); } catch (e) { games.push({ error: String(e && e.stack || e) }); }
+    }
+    const ok = games.filter((g) => !g.error);
+    const b = { games: ok.length, errors: [...new Set(games.filter((g) => g.error).map((g) => g.error))].slice(0, 3), ...sumUp(ok),
+      debtFreeWeek: med(ok.map((g) => g.debtFree)), neverDebtFree: ok.filter((g) => g.debtFree === null).length,
+      stuck: ok.filter((g) => g.stuck).length, bankrupt: ok.filter((g) => g.over === 'failliet').length, ship: med(ok.map((g) => g.ship)), at: {} };
+    for (const w of o.at) b.at[w] = sumUp(ok.filter((g) => g.at[w]).map((g) => g.at[w]));
+    if (F) {
+      const per = (obj, n) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, Math.round(v / Math.max(1, n))]));
+      b.flows = { me: per(F.me, F.weeks), ai: per(F.ai, F.weeks * S.ais.length) };
+    }
+    out.bots[bot] = b;
+  }
+  document.body.innerHTML = '<pre id="bench"></pre>';
+  $('#bench').textContent = JSON.stringify(out);
+  window.__bench = out;
+}
+
 async function boot() {
+  if (BENCH) return bench();
   if (SELFTEST) return selfTest();
   // ?shot=<tabblad> of ?shot=vraag: een vast voorbeeldspel voor schermafbeeldingen bij het testen.
   const shot = (location.search.match(/[?&]shot=(\w+)/) || [])[1];
