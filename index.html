@@ -487,7 +487,9 @@ const cargoUsed = () => Object.values(S.cargo).reduce((a, c) => a + c.qty, 0);
 const cargoValue = () => Object.values(S.cargo).reduce((a, c) => a + c.qty * c.avg, 0);
 const shipValue = () => Math.round(ship().price * 0.7);
 const stockValue = () => S.shares.reduce((a, n, i) => a + n * S.stocks[i].price, 0);
-const netWorth = () => Math.round(S.cash + S.savings + stockValue() + cargoValue() + shipValue() - S.loan - (S.flits || 0) - S.wageDue);
+// Kapitein, zoals in het origineel (TURNS): geld + spaargeld + aandelen − lening − Flitskrediet.
+// Schip en lading tellen niet mee. Kadet telt ze wel mee (en trekt loon af dat je nog moet betalen): zo zien kinderen wat ze bezitten.
+const netWorth = () => Math.round(S.cash + S.savings + stockValue() - S.loan - (S.flits || 0) + (kadet() ? cargoValue() + shipValue() - S.wageDue : 0));
 // Kapitein, zoals in het origineel (FINANCE): een vaste limiet. Goed nieuws onderweg kan ze hoger maken.
 // Kadet: 80% van je nettowaarde, minstens €10.000 (eenvoudig, bewust anders).
 const creditLimit = () => (kadet() ? Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8)) : (S.loanMax ?? CREDIT_BASE));
@@ -604,7 +606,9 @@ function goodsAdsMult(amount, from) {
 }
 const expectedPax = () => Math.round(expectedPaxAt(S.ticket));
 
+// Kapitein, zoals in het origineel: een concurrent telt alleen zijn geld (hij heeft geen aandelen). Kadet: ook lading en schip.
 function aiNetWorth(ai) {
+  if (!kadet()) return Math.round(ai.cash);
   const cargo = ai.cargo ? ai.cargo.qty * ai.cargo.avg : 0;
   return Math.round(ai.cash + cargo + SHIPS[ai.ship].price * 0.7);
 }
@@ -1590,7 +1594,7 @@ function makeQuestion(type) {
         item: 'nettowaarde',
         text: 'Je hebt ' + fmt(C) + ' in je kas en ' + fmt(Sv) + ' op je spaarrekening. Je hebt ook een lening van ' + fmt(L) + '. Wat is je nettowaarde?',
         options: [opt(fmt(correct), true), opt(fmt(C + Sv), false, 'schuld-vergeten'), opt(fmt(C + Sv + L), false, 'schuld-vergeten'), opt(fmt(C - L), false, 'rekenfout')],
-        explain: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. ' + fmt(C) + ' + ' + fmt(Sv) + ' − ' + fmt(L) + ' = ' + fmt(correct) + (kadet() ? '. In het spel tellen ook je lading en je schip mee.' : '. In het spel tellen ook je lading, je aandelen en je schip mee.'),
+        explain: 'Nettowaarde = alles wat je bezit − alles wat je schuldig bent. ' + fmt(C) + ' + ' + fmt(Sv) + ' − ' + fmt(L) + ' = ' + fmt(correct) + (kadet() ? '. In het spel tellen ook je lading en je schip mee.' : '. In het spel tellen ook je aandelen mee en gaat je schuld bij Flitskrediet eraf. Je schip en je lading tellen niet mee.'),
       };
     }
     case 'belasting': {
@@ -2524,7 +2528,7 @@ function viewStanding() {
   const rows = list.map((l, i) => `<tr ${l.me ? 'class="sel"' : ''}><td class="num">${i + 1}</td><td><b>${l.name}</b></td><td class="num">${fmt(l.nw)}</td>
     <td style="width:32%"><div class="bar" style="width:${clamp(l.nw / max, 0.02, 1) * 100}%;background:${l.color}"></div></td><td class="small muted">${SHIPS[l.ship].name}</td></tr>`).join('');
   const done = Math.min(S.week, S.weeks + 1) - 1;
-  return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min wat je moet terugbetalen (lening, loon).' : 'Nettowaarde = geld + spaargeld + aandelen + lading + schip − lening − loon dat je nog moet betalen.')}
+  return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min wat je moet terugbetalen (lening, loon).' : 'Nettowaarde = geld + spaargeld + aandelen − lening − schuld bij Flitskrediet. Je schip en je lading tellen niet mee: verkoop je lading op tijd.')}
   <div><h2>${done ? 'Stand na ' + done + ' ' + (done === 1 ? 'week' : 'weken') : 'Stand bij de start'}</h2>
   <table class="market"><thead><tr><th class="num">#</th><th>Bedrijf</th><th class="num">Nettowaarde</th><th></th><th>Schip</th></tr></thead><tbody>${rows}</tbody></table></div>
   <div class="box"><h3>Verloop van de nettowaarde</h3>${historyChart()}</div>`;
@@ -3179,7 +3183,7 @@ function measureMechanics() {
   const crewDd = [...document.querySelectorAll('#view dt')].find((d) => d.textContent === 'Bemanning');
   if (crewDd) m('starter ship crew', parseInt(crewDd.nextElementSibling.textContent, 10), 'bemanning op het tabblad Schip');
   const tradeShare = (out.find((x) => x.name === 'ship trade-in share') || {}).observed;
-  if (tradeShare) m('starter ship price', Math.round((netWorth() - S.cash + S.wageDue) / tradeShare), 'waarde van het schip in je nettowaarde / gemeten inruilaandeel');
+  if (tradeShare) m('starter ship price', Math.round(shipValue() / tradeShare), 'inruilwaarde van het schip / gemeten inruilaandeel');
   ui.tab = 'reizen'; render();
   m('lowest ticket price', +($('#ticket') || {}).min, 'laagste waarde van de ticketschuif');
   ui.showSupply = true; ui.chart = 'prijs'; render();
@@ -3517,6 +3521,16 @@ function origTest(errors) {
     }
     newGame(10, 'normaal', 7300, 'kadet'); S.week = 6; const rk = { week: 6, lines: [] }; aiNews(rk);
     c.aiNews = newsEarly === 0 && newsLate === 100 && plus > 30 && minus > 30 && amountsOk && !rk.aiNews;
+    // Nettowaarde (TURNS): geld + spaargeld + aandelen − lening − Flitskrediet. Schip en lading tellen niet mee.
+    // Een concurrent: alleen zijn geld. Kadet telt schip en lading wel mee (eenvoudiger te begrijpen).
+    const nwSet = (mode) => {
+      newGame(10, 'normaal', 32, mode); S.cash = 1000; S.savings = 500; S.loan = 300; S.flits = 200; S.cargo = { 0: { qty: 10, avg: 50 } }; S.ship = 1;
+      S.ais[2].cash = 1234; S.ais[2].cargo = { g: 0, qty: 20, avg: 50 }; S.ais[2].ship = 1;
+    };
+    nwSet('kapitein');
+    const nwCap = netWorth() === 1000 + 500 + stockValue() - 300 - 200 && aiNetWorth(S.ais[2]) === 1234;
+    nwSet('kadet');
+    c.netWorth = nwCap && netWorth() > 1000 + 500 - 300 - 200 + 500 && aiNetWorth(S.ais[2]) > 1234;
     c.aiUpgrade = engCost && engP > 190 && engP < 260 && engG > 25 && engG < 80 && shipCost && ships > 15 && ships < 60 && shipsEqual <= 1 && shipsEarly === 0;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
