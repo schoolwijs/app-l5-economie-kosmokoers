@@ -670,13 +670,15 @@ function aiShip(ai) {
 }
 
 // engine: snelheid ten opzichte van een gewoon schip. Zoals in het origineel (motor 5, 5, 5, 4, 5, 6).
+// model: vast scheepstype uit SHIP_TYPES voor de weergave bij Stand (bewust anders dan het origineel, waar concurrenten
+// alleen een tonnage hebben; hun laadruim en tonnage blijven gelijk aan het origineel).
 const COMPANIES = [
-  { name: 'Max Marge', color: '#ff6a48', engine: 0 },
-  { name: 'Turbo Trading', color: '#5b8cff', engine: 0 },
-  { name: 'Kosmo & Co', color: '#2fc79a', engine: 0 },
-  { name: 'Nova Handel', color: '#ffc642', engine: -1 },
-  { name: 'Sterrenkar', color: '#ff7aa8', engine: 0 },
-  { name: 'Komeetkoeriers', color: '#b9ab9f', engine: 1 },
+  { name: 'Max Marge', color: '#ff6a48', engine: 0, model: 1 },
+  { name: 'Turbo Trading', color: '#5b8cff', engine: 0, model: 7 },
+  { name: 'Kosmo & Co', color: '#2fc79a', engine: 0, model: 11 },
+  { name: 'Nova Handel', color: '#ffc642', engine: -1, model: 3 },
+  { name: 'Sterrenkar', color: '#ff7aa8', engine: 0, model: 2 },
+  { name: 'Komeetkoeriers', color: '#b9ab9f', engine: 1, model: 0 },
 ];
 const aiSpeed = (ai) => aiShip(ai).speed + (ai.engine ?? COMPANIES[ai.i].engine);
 
@@ -1608,7 +1610,7 @@ function buyShip(level) {
   S.cash -= cost; S.ship = level;
   S.fuel = Math.min(S.fuel, ship().tank);
   milestone('groter-schip');
-  toast('Je kocht de ' + ship().name + '. Je oude schip ging in ruil.');
+  toast('Je breidde je ' + ship().model + ' uit naar klasse ' + ship().name + ' (' + kratten(ship().cargo) + ').');
   save(); render();
 }
 // Kapitein: de werf van Grindel breidt je schip uit met +200 ton en de stappen van je type, zoals een scheepsveiling of
@@ -2013,14 +2015,14 @@ function buyBulk() {
   const v = visitHere('bulk'), o = v && v.offer;
   if (kadet() || !o || v.done) return;
   const free = ship().cargo - cargoUsed();
-  if (o.qty > free) return toast('De hele partij moet in je schip passen. Je hebt ' + free + ' kratten vrij en de partij is ' + o.qty + ' kratten. Maak plaats en probeer opnieuw.');
+  if (o.qty > free) return toast('De hele partij moet in je schip passen. Je hebt ' + kratten(free) + ' vrij en de partij is ' + kratten(o.qty) + '. Maak plaats en probeer opnieuw.');
   const total = o.qty * o.unit, onLoan = payFrom(total);
   const c = S.cargo[o.g] || { qty: 0, avg: 0 };
   c.avg = (c.avg * c.qty + total) / (c.qty + o.qty);
   c.qty += o.qty;
   S.cargo[o.g] = c;
   v.done = true;
-  v.text = 'Je kocht ' + o.qty + ' kratten ' + GOODS[o.g].name.toLowerCase() + ' voor ' + fmt(o.unit) + ' per krat: ' + fmt(total) + ' samen.' + onLoanText(onLoan);
+  v.text = 'Je kocht ' + kratten(o.qty) + ' ' + GOODS[o.g].name.toLowerCase() + ' voor ' + fmt(o.unit) + ' per krat: ' + fmt(total) + ' samen.' + onLoanText(onLoan);
   beep(520); toast(v.text); save(); render();
 }
 function bulkBox() {
@@ -2031,7 +2033,7 @@ function bulkBox() {
   const o = v.offer;
   if (!o) return head + '<p class="small">De groothandel is deze week dicht. Misschien bij je volgende bezoek.</p></div>';
   const free = ship().cargo - cargoUsed(), total = o.qty * o.unit;
-  return head + `<p class="small">Een grote partij: <b>${o.qty} kratten ${GOODS[o.g].name.toLowerCase()}</b> voor <b>${fmt(o.unit)}</b> per krat (${fmt(total)} samen). Op de markt hier kost een krat nu ${fmt(price(S.planet, o.g))}. Je koopt alles of niets: de hele partij moet in je schip passen. Je hebt ${free} kratten vrij.</p>
+  return head + `<p class="small">Een grote partij: <b>${kratten(o.qty)} ${GOODS[o.g].name.toLowerCase()}</b> voor <b>${fmt(o.unit)}</b> per krat (${fmt(total)} samen). Op de markt hier kost een krat nu ${fmt(price(S.planet, o.g))}. Je koopt alles of niets: de hele partij moet in je schip passen. Je hebt ${kratten(free)} vrij.</p>
     ${total > S.cash ? `<p class="small bad">Let op: je hebt maar ${fmt(Math.max(0, S.cash))}. De rest gaat van je spaargeld of komt op je lening.</p>` : ''}
     <button class="btn" data-service="bulk" ${o.qty > free ? 'disabled' : ''}>Koop de partij (${fmt(total)})</button>${o.qty > free ? '<p class="small muted" style="margin:.3rem 0 0">Maak eerst plaats: verkoop iets.</p>' : ''}</div>`;
 }
@@ -2482,7 +2484,7 @@ const GOOD_SCAN = [
   } },
   // 24: je lading weggeven. Je geluk wordt 85 en het vorige nieuws telt als goed.
   { id: 24, p: 1 / 40, ok: () => cargoUsed() > 0, run: () => ({ ask: true, kind: 'gift', title: 'Mensen in nood',
-    text: 'Mensen op een kapot ruimtestation hebben niets meer. Geef je hun je hele lading (' + cargoUsed() + ' kratten)? Je krijgt er geen geld voor.',
+    text: 'Mensen op een kapot ruimtestation hebben niets meer. Geef je hun je hele lading (' + kratten(cargoUsed()) + ')? Je krijgt er geen geld voor.',
     yes: (r) => { dropCargo(); r.luck = 85; r.luckGood = true; return { text: 'Je gaf je lading weg. De mensen op het station zijn je heel dankbaar. Je voelt dat het geluk aan jouw kant staat.' }; },
     no: said('de mensen in nood') }) },
   // 25: 150.000 kubar voor 3 motorpunten, alleen met een motor van 5 of meer (motor = snelheid − 1, zie SHIP_TYPES).
@@ -2528,7 +2530,7 @@ const GOOD_SCAN = [
   { id: 32, p: 1 / 40, ok: () => cargoUsed() > 0, run: () => {
     const v = eventV();
     return { ask: true, kind: 'veilig', title: 'Een fabriek in nood',
-      text: 'Een fabriek heeft dringend goederen nodig. Ze kopen je hele lading (' + cargoUsed() + ' kratten) voor ' + fmt(3 * v) + ': drie keer wat je ervoor betaalde. Verkoop je?',
+      text: 'Een fabriek heeft dringend goederen nodig. Ze kopen je hele lading (' + kratten(cargoUsed()) + ') voor ' + fmt(3 * v) + ': drie keer wat je ervoor betaalde. Verkoop je?',
       yes: (r) => { dropCargo(); gainLine(r, 'Je lading verkocht aan een fabriek', 3 * v); return { text: 'Je verkocht je lading voor ' + fmt(3 * v) + '.' }; },
       no: said('de fabriek') };
   } },
@@ -2538,22 +2540,22 @@ const GOOD_SCAN = [
     const g = exotic(), each = kub(250), n = Math.min(ship().cargo - cargoUsed(), Math.floor(S.cash / each));
     return { ask: true, kind: 'veilig', cost: n * each, title: 'Goedkope ' + goodName(g),
       text: 'Een handelaar verkoopt ' + goodName(g) + ' voor maar ' + fmt(each) + ' per krat. Je kunt er ' + n + ' kopen voor ' + fmt(n * each) + '. Koop je ze?',
-      yes: () => { S.cash -= n * each; S.cargo[g] = { qty: n, avg: each }; return { text: 'Je kocht ' + n + ' kratten ' + goodName(g) + ' voor ' + fmt(n * each) + '.' }; },
+      yes: () => { S.cash -= n * each; S.cargo[g] = { qty: n, avg: each }; return { text: 'Je kocht ' + kratten(n) + ' ' + goodName(g) + ' voor ' + fmt(n * each) + '.' }; },
       no: said('de goedkope ' + goodName(g)) };
   } },
   // 34: je lading ruilen voor een vol laadruim van een goed dat je niet hebt (de aankoopwaarde V wordt verdeeld).
   { id: 34, p: 1 / 40, ok: () => GOODS.some((_, g) => !S.cargo[g]), run: () => {
     const g = pick(GOODS.map((_, i) => i).filter((i) => !S.cargo[i])), v = eventV(), n = ship().cargo, empty = !cargoUsed();
     return { ask: true, kind: empty ? 'veilig' : 'ruil', title: 'Ruilen',
-      text: empty ? 'Een handelaar wil van zijn ' + goodName(g) + ' af. Je laadruim is leeg: hij geeft je ' + n + ' kratten voor niets. Neem je ze?'
-        : 'Een handelaar wil je hele lading (' + cargoUsed() + ' kratten) ruilen voor een vol laadruim ' + goodName(g) + ' (' + n + ' kratten). Ruil je?',
-      yes: () => { dropCargo(); S.cargo[g] = { qty: n, avg: v / n }; return { text: 'Je hebt nu ' + n + ' kratten ' + goodName(g) + ' aan boord.' }; },
+      text: empty ? 'Een handelaar wil van zijn ' + goodName(g) + ' af. Je laadruim is leeg: hij geeft je ' + kratten(n) + ' voor niets. Neem je ze?'
+        : 'Een handelaar wil je hele lading (' + kratten(cargoUsed()) + ') ruilen voor een vol laadruim ' + goodName(g) + ' (' + kratten(n) + '). Ruil je?',
+      yes: () => { dropCargo(); S.cargo[g] = { qty: n, avg: v / n }; return { text: 'Je hebt nu ' + kratten(n) + ' ' + goodName(g) + ' aan boord.' }; },
       no: said('de ruil') };
   } },
   { id: 35, p: 1 / 40, ok: () => cargoUsed() > 0, run: () => {
     const v = eventV();
     return { ask: true, kind: 'veilig', title: 'Een handelaar',
-      text: 'Een handelaar wil je hele lading (' + cargoUsed() + ' kratten) kopen voor ' + fmt(2 * v) + ': twee keer wat je ervoor betaalde. Verkoop je?',
+      text: 'Een handelaar wil je hele lading (' + kratten(cargoUsed()) + ') kopen voor ' + fmt(2 * v) + ': twee keer wat je ervoor betaalde. Verkoop je?',
       yes: (r) => { dropCargo(); gainLine(r, 'Je lading verkocht aan een handelaar', 2 * v); return { text: 'Je verkocht je lading voor ' + fmt(2 * v) + '.' }; },
       no: said('de handelaar') };
   } },
@@ -2668,7 +2670,7 @@ const BAD_SCAN = [
   // −3: brand in een opslag (zie storeFire).
   { id: -3, p: 1 / 35, ok: () => PLANETS.some((_, p) => storeUsed(p) > 0), run: () => {
     const f = storeFire();
-    return { text: 'Brand in je opslag op ' + PLANETS[f.p].name + '. Daar lagen ' + f.qty + ' kratten.' + (S.insured ? ' Ze zijn gered.' : ' Ze zijn allemaal verbrand.'), loss: f.loss };
+    return { text: 'Brand in je opslag op ' + PLANETS[f.p].name + '. Daar ' + (f.qty === 1 ? 'lag 1 krat.' : 'lagen ' + f.qty + ' kratten.') + (S.insured ? (f.qty === 1 ? ' Hij is gered.' : ' Ze zijn gered.') : (f.qty === 1 ? ' Hij is verbrand.' : ' Ze zijn allemaal verbrand.')), loss: f.loss };
   } },
   // −4: verzekeringsbereik +5 en een hoge premie op je volgende planeet. Hoe hoog staat niet in de docs ("high-end"):
   // hier het bovenste kwart van INS_SPREAD, 150 tot 200 × het bereik (een schatting).
@@ -3481,8 +3483,9 @@ function coachKadet() {
 
 function showQuickStart(next, reopen = false) {
   const btnLbl = reopen ? 'Sluiten' : 'Ik begin';
+  const head = `<div class="row" style="justify-content:space-between;align-items:center"><p class="kicker" style="margin:0">Hoe speel je?</p>${reopen ? '<button class="btn small plain" data-qs="ok" data-dismiss aria-label="Sluiten">×</button>' : ''}</div>`;
   if (kadet()) {
-    openDialog(`<p class="kicker">Hoe speel je?</p>
+    openDialog(`${head}
     <h2 id="dlg-title">Handelen in 3 stappen</h2>
     <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken ben jij het rijkste bedrijf. Wat telt, is je nettowaarde: alles wat je hebt min wat je moet terugbetalen.</p>
     <ol class="steps">
@@ -3490,7 +3493,7 @@ function showQuickStart(next, reopen = false) {
       <li><b>Vertrekken.</b> Klik op <b>Vertrek: kies een planeet</b>. Loon en brandstof betaal je vanzelf. Een reis duurt één week.</li>
       <li><b>Verkopen.</b> Ga op de nieuwe planeet naar <b>Markt</b>. Krijg je meer dan je betaalde? Verkoop dan. Dat is winst.</li>
     </ol>
-    <p class="small muted" style="margin:0">Na elke reis krijg je één vraag. Deze uitleg vind je terug via "Hoe speel je?" bovenaan.</p>
+    <p class="small muted" style="margin:0">Na elke reis krijg je één oefenvraag over economie (voor je leeroverzicht, niet voor extra geld). Deze uitleg vind je terug via "Hoe speel je?" bovenaan.</p>
     <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>${btnLbl}</button></div>`);
     $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
     return;
@@ -3498,7 +3501,7 @@ function showQuickStart(next, reopen = false) {
   const flitsLine = (S.flits || 0) > 0
     ? `Flitskrediet betaalde je schip. ${S.week === 1 ? 'Daarom start je met een schuld van' : 'Je hebt daar nog een schuld van'} ${fmt(S.flits)}.${S.cash < 100 ? ' Je hebt nog geen geld: leen eerst bij <b>Bank</b>.' : ''} Los die schuld eerst af: daarna gaat de beurs open.`
     : 'Je schuld bij Flitskrediet is afgelost: de beurs is open.';
-  openDialog(`<p class="kicker">Hoe speel je?</p>
+  openDialog(`${head}
     <h2 id="dlg-title">Handelen in 3 stappen</h2>
     <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven (geld, spaargeld en aandelen min je leningen; schip en lading tellen niet mee).</p>
     <p style="margin:0">${flitsLine}</p>
@@ -3507,7 +3510,7 @@ function showQuickStart(next, reopen = false) {
       <li><b>Vertrekken.</b> Betaal onder <b>Voor je vertrekt</b> het loon en tank bij. Klik dan op <b>Vertrek: kies een planeet</b> en kies een planeet waar je goederen duur zijn. Een reis duurt één week.</li>
       <li><b>Verkopen.</b> Op de nieuwe planeet ga je naar <b>Markt</b>. Is de prijs hoger dan wat je betaalde? Verkoop dan: je maakt winst.</li>
     </ol>
-    <p class="small muted" style="margin:0">Na elke reis krijg je één vraag over economie. Je vindt deze uitleg altijd terug via "Hoe speel je?" bovenaan.</p>
+    <p class="small muted" style="margin:0">Na elke reis krijg je één oefenvraag over economie (voor je leeroverzicht, niet voor extra geld). Je vindt deze uitleg altijd terug via "Hoe speel je?" bovenaan.</p>
     <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>${btnLbl}</button></div>`);
   $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
 }
@@ -3593,7 +3596,7 @@ function viewMarket() {
     </div>`;
   }
   const kd = kadet();
-  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> ${kd ? 'Na je laatste reis is het spel voorbij. Verkoop nu je lading! Wat je nu nog koopt, kun je niet meer verkopen.' : 'Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).'}</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik op Vertrek.')}
+  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> ${kd ? 'Na je laatste reis is het spel voorbij. Verkoop nu je lading! Wat je nu nog koopt, kun je niet meer verkopen.' : 'Na je laatste reis eindigt het spel meteen. Verkoop nu al je lading: in Kapitein telt onverkochte lading niet mee in je nettowaarde, en je betaalt er wel heffingen op.'}</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik op Vertrek.')}
     ${S.cash < 0 ? `<p class="small bad" style="margin:0"><b>Je geld staat onder nul (${fmt(S.cash)}).</b> Verkoop eerst goederen of haal/leen geld bij Bank voor je weer kunt kopen of vertrekken.</p>` : ''}
     ${kd && hasSpecial(p, 'tip') ? fryTipBox() : ''}
     ${tabServices('markt')}
@@ -3622,7 +3625,7 @@ function storeBox() {
   const list = (q) => Object.entries(storeAt(q)).map(([g, c]) => c.qty + ' ' + GOODS[g].name.toLowerCase()).join(', ');
   const elsewhere = PLANETS.map((_, q) => q).filter((q) => q !== p && storeUsed(q) > 0).map((q) => PLANETS[q].name + ': ' + list(q));
   return `<div class="box"><h3>Opslag op ${PLANETS[p].name}</h3><p class="small" style="margin:0">${storeUsed(p) ? 'Hier ligt: ' + list(p) + '. ' : ''}${storeUsed(p)} van ${storeCap()} kratten vol.
-    Kies een goed in de lijst om het op te slaan of op te halen. Dat is gratis. Wat in je opslag ligt, telt niet mee in je nettowaarde.${elsewhere.length ? ' Op andere planeten: ' + elsewhere.join('; ') + '.' : ''}</p></div>`;
+    Kies een goed in de lijst om het op te slaan of op te halen. Dat is gratis. Wat in je opslag (of in je laadruim) ligt, telt niet mee in je nettowaarde.${elsewhere.length ? ' Op andere planeten: ' + elsewhere.join('; ') + '.' : ''}</p></div>`;
 }
 
 function viewTravel() {
@@ -3886,9 +3889,9 @@ function shipyardBox() {
   }
   return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">${open ? `Je oude schip gaat in ruil voor ${fmt(shipValue())}. ` : ''}Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
       ${open ? '' : `<p class="small"><b>Nog niet.</b> De werf verkoopt grotere schepen vanaf week ${SHIP_WEEK}.</p>`}
-      <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => i <= S.ship ? '' : `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
-        <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden${kadet() ? '' : ' · tank ' + s.tank + ' l · ' + nf.format(s.fuelRate) + ' l per 10 mln km'}</div></div>
-        ${open ? `<button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button>` : `<span class="small muted">${fmt(s.price)}</span>`}</div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
+      <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => { if (i <= S.ship) return ''; const k = kadetShip(S.model ?? STD_TYPE, i); return `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
+        <div><b>${s.name}</b><div class="info">${kratten(k.cargo)} · ${k.seats} ${k.seats === 1 ? 'plaats' : 'plaatsen'} · ${k.crew} ${k.crew === 1 ? 'bemanningslid' : 'bemanningsleden'}</div></div>
+        ${open ? `<button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button>` : `<span class="small muted">${fmt(s.price)}</span>`}</div>`; }).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
 }
 
 // De motorwerkplaats (Pyke): bij Schip.
@@ -4144,8 +4147,17 @@ function viewNews() {
 }
 
 function viewStanding() {
-  const list = [{ name: 'Jouw bedrijf', color: '#1c1a2e', nw: netWorth(), ship: kadet() ? ship().name : ship().name + ', ' + nf.format(ship().tons) + ' ton', me: true }]
-    .concat(S.ais.map((a) => ({ name: COMPANIES[a.i].name, color: COMPANIES[a.i].color, nw: aiNetWorth(a), ship: aiShip(a).name })))
+  const myShip = kadet()
+    ? (S.ship ? ship().model + ' (' + ship().name + '), ' + kratten(ship().cargo) : ship().model + ', ' + kratten(ship().cargo))
+    : ship().name + ', ' + nf.format(ship().tons) + ' ton';
+  const rivalShip = (a) => {
+    const modelName = SHIP_TYPES[a.model ?? COMPANIES[a.i].model ?? STD_TYPE].name;
+    return kadet()
+      ? (a.ship ? modelName + ' (' + aiShip(a).name + '), ' + kratten(aiShip(a).cargo) : modelName + ', ' + kratten(aiShip(a).cargo))
+      : modelName + ', ' + aiShip(a).name;
+  };
+  const list = [{ name: 'Jouw bedrijf', color: '#1c1a2e', nw: netWorth(), ship: myShip, me: true }]
+    .concat(S.ais.map((a) => ({ name: COMPANIES[a.i].name, color: COMPANIES[a.i].color, nw: aiNetWorth(a), ship: rivalShip(a) })))
     .sort((a, b) => b.nw - a.nw);
   const max = Math.max(...list.map((l) => l.nw), 1);
   const rows = list.map((l, i) => `<tr ${l.me ? 'class="sel"' : ''}><td class="num">${i + 1}</td><td><b>${l.name}</b></td><td class="num">${fmt(l.nw)}</td>
@@ -4361,6 +4373,8 @@ document.addEventListener('input', (ev) => {
     const ts = $('#ticket-summary');
     if (ts) ts.innerHTML = ticketSummaryHTML();
   } else if (t.id === 'qty') {
+    const raw = t.value.trim();
+    if (raw !== '' && (+raw < 1 || !Number.isFinite(+raw))) t.value = '1';
     ui.qty = clamp(Math.floor(+t.value || 1), 1, 999);
     syncQtyUI();
   } else if (t.id === 'bankamt') {
@@ -4464,8 +4478,8 @@ function showIntro(saved, oldSave = false) {
   const level = ORIG[st.level] ? st.level : 'normaal';
   // Versie: de leerkracht kiest Kadet of Kapitein, of laat de leerling kiezen (instelling "versie").
   const versie = ['kadet', 'kapitein'].includes(st.versie) ? st.versie : 'kiezen';
-  // Mag de leerling kiezen? Dan staat de versie van het vorige spel al aangeduid (een Kadet blijft Kadet).
-  const last = (saved && saved.mode) || (S && S.mode) || 'kapitein';
+  // Mag de leerling kiezen? Dan staat de versie van het vorige spel al aangeduid (eerste keer: Kadet).
+  const last = (saved && saved.mode) || (S && S.mode) || 'kadet';
   const choice = { weeks, level, mode: versie === 'kiezen' ? last : versie };
   if (versie === 'kiezen' && free && choice.mode === 'kadet') { choice.weeks = 10; choice.level = 'makkelijk'; }
   const cont = () => `<button class="btn plain" data-start="ask-new">Nieuw spel</button><button class="btn big mint" data-start="continue" data-autofocus>Verder spelen (week ${saved.free ? saved.week + ', vrij spel' : Math.min(saved.week, saved.weeks)}${saved.mode === 'kadet' ? ', Kadet' : ''})</button>`;
@@ -4937,12 +4951,13 @@ async function boot() {
   }
   const saved = await storeGet(SAVE_KEY);
   missedFromStore = (await storeGet(MISSED_KEY)) || [];
-  // Achter de startkaart toont een voorbeeldspel de kaart en de markt.
-  newGame(20, 'normaal', 12345);
-  render();
   const valid = saved && saved.v === SAVE_VERSION && !saved.completed && Array.isArray(saved.supply) ? saved : null;
   const oldSave = !!(saved && !valid && !saved.completed);
   if (oldSave) clearSave();
+  // Achter de startkaart toont een voorbeeldspel de kaart en de markt. Eerste keer (zonder bewaard spel): Kadet.
+  if (valid && valid.mode !== 'kadet') newGame(20, 'normaal', 12345, 'kapitein');
+  else newGame(10, 'makkelijk', 12345, 'kadet');
+  render();
   showIntro(valid, oldSave);
   try { if (sw) sw.ready(); } catch (e) { console.warn(e); }
 }
@@ -5550,6 +5565,11 @@ async function kadetTest(errors) {
     let kosten = true;
     for (let i = 0; i < 30; i++) { const q = makeQuestion('kosten'); if (q.options.some((o) => /verzekering|heffing/i.test(o.label)) || /verzekering|heffing/i.test(q.explain)) kosten = false; }
     c.kosten = kosten;
+    // Startscherm zonder eerder spel: Kadet staat standaard aan (10 weken, makkelijk).
+    const pressed = (sel) => ($(sel) || { getAttribute: () => null }).getAttribute('aria-pressed') === 'true';
+    const prevS = S; S = null; showIntro(null);
+    const defaultKadet = pressed('#overlay [data-mode="kadet"]') && pressed('#overlay [data-weeks="10"]') && pressed('#overlay [data-level="makkelijk"]');
+    closeDialog(); S = prevS;
     // Startscherm: Kadet kiezen geeft 10 weken en makkelijke concurrenten.
     applyMode('kapitein');
     showIntro(null);
@@ -5560,7 +5580,7 @@ async function kadetTest(errors) {
     const gb = $('#overlay [data-start="go"]');
     if (gb) gb.click();
     closeDialog();
-    c.intro = !!kb && S.mode === 'kadet' && S.weeks === 10 && S.level === 'makkelijk' && GOODS.length === 6;
+    c.intro = defaultKadet && !!kb && S.mode === 'kadet' && S.weeks === 10 && S.level === 'makkelijk' && GOODS.length === 6;
     // Verder spelen met een bewaard Kadet-spel blijft Kadet.
     const saved = JSON.parse(JSON.stringify(S));
     applyMode('kapitein');
@@ -5570,7 +5590,6 @@ async function kadetTest(errors) {
     closeDialog();
     c.resume = !!cb && S.mode === 'kadet' && GOODS.length === 6 && document.querySelectorAll('#tabs .tab').length === 4;
     // Nieuw spel na een Kadet-spel: Kadet staat al aangeduid (met 10 weken), ook via het eindscherm.
-    const pressed = (sel) => ($(sel) || { getAttribute: () => null }).getAttribute('aria-pressed') === 'true';
     showIntro(JSON.parse(JSON.stringify(S)));
     const preSaved = pressed('#overlay [data-mode="kadet"]') && pressed('#overlay [data-weeks="10"]') && pressed('#overlay [data-level="makkelijk"]');
     const askNew = $('#overlay [data-start="ask-new"]');
@@ -5682,8 +5701,13 @@ function shipTest(errors) {
     c.engineStep = pijl1.speed === 9 && pijl1.tank === 75 && pijl1.fuelRate === 1.25;
     // Kadet: het type schaalt de klassen.
     newGame(10, 'makkelijk', 502, 'kadet', 9); S.planet = yard; S.cash = 1e6; S.week = 3;
-    const k0 = ship().cargo; buyShip(1);
-    c.kadet = k0 === 60 && S.ship === 1 && ship().cargo === 135 && ship().name === 'Komeet' && ship().model === 'Vrachtezel';
+    const k0 = ship().cargo, stand0 = viewStanding(), yard0 = shipyardBox();
+    buyShip(1);
+    const stand1 = viewStanding();
+    c.kadet = k0 === 60 && S.ship === 1 && ship().cargo === 135 && ship().name === 'Komeet' && ship().model === 'Vrachtezel'
+      && stand0.includes('Vrachtezel, 60 kratten') && !stand0.includes('Kruimel')
+      && stand0.includes('Werkpaard, 40 kratten') && stand0.includes('Pijl, 40 kratten')
+      && yard0.includes('135 kratten') && stand1.includes('Vrachtezel (Komeet), 135 kratten');
     // Kleine uitbreidingen (Xeen, goed nieuws 37): zonder extra tonnage.
     newGame(20, 'normaal', 504);
     const sp0 = speed(), tank0 = ship().tank;
