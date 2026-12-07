@@ -1160,6 +1160,55 @@ function sell(g, q) {
   save(); render();
 }
 
+// Opslag (Kapitein), zoals de warehouses in het origineel (OPERATIONS): op elke planeet 50 ton opslag (20 kratten).
+// Je zet goederen gratis van je schip in de opslag van de planeet waar je bent, en haalt ze er weer uit.
+// Dat verandert niets aan je geld of aan de markt. De aankoopprijs mengt zoals bij kopen (gewogen gemiddelde).
+// Goed nieuws kan de opslag groter maken (S.storeTons, op elke planeet). De opslag telt niet mee in je nettowaarde
+// (TURNS) en betaalt geen heffingen. Kadet heeft geen opslag.
+const STORE_TONS = 50;
+const storeCap = () => Math.round(0.4 * (S.storeTons ?? STORE_TONS));
+const storeAt = (p) => (S.store && S.store[p]) || {};
+const storeUsed = (p) => Object.values(storeAt(p)).reduce((a, c) => a + c.qty, 0);
+// Zet q kratten van een goed over van een voorraad naar een andere (lading of opslag).
+function moveGoods(from, to, g, q) {
+  const a = from[g], b = to[g] || { qty: 0, avg: 0 };
+  b.avg = (b.avg * b.qty + a.avg * q) / (b.qty + q);
+  b.qty += q; to[g] = b;
+  a.qty -= q;
+  if (a.qty <= 0) delete from[g];
+}
+function storeGoods(g, q) {
+  if (kadet() || !S.cargo[g]) return;
+  const p = S.planet;
+  q = Math.min(Math.floor(q), S.cargo[g].qty, storeCap() - storeUsed(p));
+  if (q <= 0) return toast('Je opslag op ' + PLANETS[p].name + ' is vol (' + storeCap() + ' kratten).');
+  S.store = S.store || {};
+  moveGoods(S.cargo, (S.store[p] = S.store[p] || {}), g, q);
+  toast('Je zette ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' in je opslag op ' + PLANETS[p].name + '.');
+  save(); render();
+}
+function takeGoods(g, q) {
+  const p = S.planet, st = storeAt(p);
+  if (kadet() || !st[g]) return;
+  q = Math.min(Math.floor(q), st[g].qty, ship().cargo - cargoUsed());
+  if (q <= 0) return toast('Je schip heeft niet genoeg plaats.');
+  moveGoods(st, S.cargo, g, q);
+  if (!storeUsed(p)) delete S.store[p];
+  toast('Je haalde ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' uit je opslag.');
+  save(); render();
+}
+// Brand in een opslag (slecht nieuws −3, EVENTS): op een planeet met voorraad, gekozen door het toeval
+// (een schatting: de docs zeggen alleen "een willekeurige planeet met een opslag"). Zonder verzekering is alles daar weg.
+// Geeft { p, qty, loss } terug, of null als er nergens iets ligt.
+function storeFire() {
+  const ps = PLANETS.map((_, p) => p).filter((p) => storeUsed(p) > 0);
+  if (!ps.length) return null;
+  const p = pick(ps), qty = storeUsed(p);
+  const loss = Math.round(Object.values(storeAt(p)).reduce((a, c) => a + c.qty * c.avg, 0));
+  if (!S.insured) delete S.store[p];
+  return { p, qty, loss };
+}
+
 function buyFuel(liters) {
   const want = Math.min(Math.floor(liters), ship().tank - S.fuel);
   if (want <= 0) return;
@@ -2709,6 +2758,7 @@ function viewMarket() {
         <button class="btn tomato" data-sell="${g}" ${own ? '' : 'disabled'}>Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}</button>
         <span id="trade-gain" class="small ${sq ? (gain >= 0 ? 'good' : 'bad') : ''}">${sq ? (sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))) : ''}</span>
       </div>
+      ${kadet() ? '' : storeRow(g)}
       <p class="muted small hint" style="margin:0">${kadet() ? 'De prijs per krat blijft deze week gelijk, hoeveel je ook koopt of verkoopt. Je betaalt: prijs × aantal kratten.' : 'Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.'}</p>
     </div>`;
   }
@@ -2723,8 +2773,25 @@ function viewMarket() {
       <thead><tr><th>Goed</th><th class="num">Prijs per krat</th>${kd ? '' : '<th class="num rng">Laagste – hoogste</th>'}<th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
+    ${kd ? '' : storeBox()}
     ${kd && hasSpecial(p, 'werf') ? shipyardBox() : ''}
     ${trade}`;
+}
+
+// Opslag (Kapitein): bij het gekozen goed zet je het aantal kratten uit het vak Kratten in je opslag of haal je het eruit.
+function storeRow(g) {
+  const p = S.planet, own = S.cargo[g] ? S.cargo[g].qty : 0, kept = storeAt(p)[g] ? storeAt(p)[g].qty : 0;
+  if (!own && !kept) return '';
+  return `<div class="row"><span class="small">In je opslag: <b>${kept}</b></span>
+    <button class="btn small plain" data-store="${g}" ${own && storeUsed(p) < storeCap() ? '' : 'disabled'}>Zet in opslag</button>
+    <button class="btn small plain" data-take="${g}" ${kept && cargoUsed() < ship().cargo ? '' : 'disabled'}>Haal uit opslag</button></div>`;
+}
+function storeBox() {
+  const p = S.planet;
+  const list = (q) => Object.entries(storeAt(q)).map(([g, c]) => c.qty + ' ' + GOODS[g].name.toLowerCase()).join(', ');
+  const elsewhere = PLANETS.map((_, q) => q).filter((q) => q !== p && storeUsed(q) > 0).map((q) => PLANETS[q].name + ': ' + list(q));
+  return `<div class="box"><h3>Opslag op ${PLANETS[p].name}</h3><p class="small" style="margin:0">${storeUsed(p) ? 'Hier ligt: ' + list(p) + '. ' : ''}${storeUsed(p)} van ${storeCap()} kratten vol.
+    Kies een goed in de lijst om het op te slaan of op te halen. Dat is gratis. Wat in je opslag ligt, telt niet mee in je nettowaarde.${elsewhere.length ? ' Op andere planeten: ' + elsewhere.join('; ') + '.' : ''}</p></div>`;
 }
 
 function viewTravel() {
@@ -3272,7 +3339,7 @@ function render() {
 }
 function keyOf(el) {
   if (el.id) return '#' + el.id;
-  for (const a of ['data-sel', 'data-buy', 'data-sell', 'data-qty', 'data-qtyset', 'data-act', 'data-go', 'data-bank', 'data-fuel', 'data-shares', 'data-ship', 'data-bankset', 'data-shareset', 'data-chart']) {
+  for (const a of ['data-sel', 'data-buy', 'data-sell', 'data-store', 'data-take', 'data-qty', 'data-qtyset', 'data-act', 'data-go', 'data-bank', 'data-fuel', 'data-shares', 'data-ship', 'data-bankset', 'data-shareset', 'data-chart']) {
     if (el.hasAttribute(a)) return `[${a}="${el.getAttribute(a)}"]`;
   }
   if (el.hasAttribute('data-ads')) return `[data-ads="${el.dataset.ads}"][data-amount="${el.dataset.amount}"]`;
@@ -3297,6 +3364,8 @@ document.addEventListener('click', (ev) => {
   if (d.qtyset) { ui.qty = clamp(+d.qtyset, 1, 999); render(); return; }
   if (d.buy !== undefined) { buy(+d.buy, ui.qty); return; }
   if (d.sell !== undefined) { sell(+d.sell, Math.min(ui.qty, S.cargo[+d.sell] ? S.cargo[+d.sell].qty : 0)); return; }
+  if (d.store !== undefined) { storeGoods(+d.store, ui.qty); return; }
+  if (d.take !== undefined) { takeGoods(+d.take, ui.qty); return; }
   if (d.go !== undefined) { depart(+d.go); return; }
   if (d.ads) { setAds(d.ads, +d.amount); return; }
   if (d.fuel) { buyFuel(+d.fuel); return; }
@@ -4971,6 +5040,67 @@ function visitTest(errors) {
   return { step: 'bezoeken', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Opslag (Kapitein, OPERATIONS): 50 ton (20 kratten) per planeet. Gratis van je schip naar de opslag op je planeet en terug.
+function storeTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, beep };
+  toast = () => {}; beep = () => {};
+  try {
+    newGame(20, 'normaal', 801); S.planet = 0; S.cash = 1e6;
+    S.avail[0][0] = 999; S.avail[0][3] = 999; buy(0, 30); buy(3, 10);
+    const avg0 = S.cargo[0].avg, cash0 = S.cash, supply0 = JSON.stringify(S.supply), avail0 = S.avail[0][0];
+    storeGoods(0, 5);
+    c.store = S.cargo[0].qty === 25 && storeAt(0)[0].qty === 5 && storeAt(0)[0].avg === avg0 && S.cash === cash0
+      && JSON.stringify(S.supply) === supply0 && S.avail[0][0] === avail0 && storeCap() === 20;
+    storeGoods(0, 99);
+    c.capacity = storeUsed(0) === 20 && S.cargo[0].qty === 10;
+    storeGoods(3, 1);
+    c.full = storeUsed(0) === 20 && S.cargo[3].qty === 10;
+    // Je haalt alleen op uit de opslag van de planeet waar je bent.
+    S.planet = 1; takeGoods(0, 5);
+    c.otherPlanet = storeAt(0)[0].qty === 20 && S.cargo[0].qty === 10 && storeUsed(1) === 0;
+    S.planet = 0; takeGoods(0, 4);
+    c.take = storeAt(0)[0].qty === 16 && S.cargo[0].qty === 14 && Math.abs(S.cargo[0].avg - avg0) < 1e-9;
+    // De aankoopprijs mengt: 10 kratten aan 10 en 10 aan 30 geeft 20 aan 20.
+    newGame(20, 'normaal', 802); S.planet = 2;
+    S.store = { 2: { 4: { qty: 10, avg: 10 } } }; S.cargo = { 4: { qty: 10, avg: 30 } };
+    storeGoods(4, 10);
+    const mixed = storeAt(2)[4].qty === 20 && storeAt(2)[4].avg === 20 && !S.cargo[4];
+    S.cargo = { 4: { qty: 5, avg: 50 } }; takeGoods(4, 20);
+    c.average = mixed && S.cargo[4].qty === 25 && S.cargo[4].avg === 26 && !storeAt(2)[4];
+    // Je ruim moet plaats hebben. De opslag telt niet mee in je nettowaarde en betaalt geen uitvoerheffing.
+    S.store = { 2: { 4: { qty: 10, avg: 10 } } }; S.cargo = { 0: { qty: ship().cargo - 3, avg: 5 } };
+    takeGoods(4, 10);
+    const nw = netWorth(), ex = exportTax();
+    S.store[2][5] = { qty: 5, avg: 1000 };
+    c.room = S.cargo[4].qty === 3 && storeAt(2)[4].qty === 7 && netWorth() === nw && exportTax() === ex;
+    // Brand (slecht nieuws −3): zonder verzekering is alles op één planeet met voorraad weg.
+    newGame(20, 'normaal', 803);
+    S.store = { 1: { 0: { qty: 4, avg: 100 } }, 5: { 2: { qty: 2, avg: 50 } } };
+    const none = (() => { const s = S.store; S.store = {}; const f = storeFire(); S.store = s; return f; })();
+    S.insured = true; const ins = storeFire();
+    const kept = storeUsed(1) === 4 && storeUsed(5) === 2;
+    S.insured = false; const fire = storeFire();
+    c.fire = none === null && kept && !!ins && ins.loss === (ins.p === 1 ? 400 : 100) && !!fire && storeUsed(fire.p) === 0
+      && storeUsed(fire.p === 1 ? 5 : 1) > 0 && fire.loss === (fire.p === 1 ? 400 : 100) && fire.qty === (fire.p === 1 ? 4 : 2);
+    // Op het scherm: knoppen bij het gekozen goed en een overzicht van je opslag.
+    newGame(20, 'normaal', 804); S.planet = 0; S.cash = 1e6; S.avail[0][0] = 999; buy(0, 6); storeGoods(0, 2);
+    ui.tab = 'markt'; ui.sel = 0; render();
+    const v = $('#view').textContent;
+    c.ui = !!$('#view [data-store="0"]') && !!$('#view [data-take="0"]') && /Opslag/.test(v) && v.includes('2 van 20');
+    // Kadet heeft geen opslag.
+    newGame(10, 'makkelijk', 805, 'kadet'); S.cash = 1e6; S.avail[0][0] = 999; buy(0, 5); storeGoods(0, 2);
+    ui.tab = 'markt'; ui.sel = 0; render();
+    c.kadet = S.cargo[0].qty === 5 && storeUsed(0) === 0 && !$('#view [data-store]') && !/Opslag/.test($('#view').textContent);
+    ui.sel = null;
+  } catch (e) { errors.push('opslag: ' + e); }
+  finally { toast = keep.toast; beep = keep.beep; }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'opslag', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 function spanningTest(errors) {
   const c = {};
   const errors0 = errors.length;
@@ -5173,6 +5303,7 @@ async function selfTest() {
   steps.push(shipTest(errors));
   steps.push(serviceTest(errors));
   steps.push(visitTest(errors));
+  steps.push(storeTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
