@@ -1002,7 +1002,8 @@ function aiPayoutMult(i, N, H) {
 }
 
 // Geldgroei zoals in het origineel (AI_BALANCING): met positief geld groeit het elke week.
-// Boven de grens komt er een vast bedrag bij. Beginner vanaf week 50: wie voorstaat, krijgt hoogstens 100.000 kubar.
+// Boven de grens komt er een vast bedrag bij. Beginner vanaf week 50: wie voorstaat en onder de grens zit, krijgt hoogstens
+// 100.000 kubar. Op of boven de grens krijgt elke concurrent 150.000 kubar, ook als hij voorstaat (AI_BALANCING).
 function aiGrowth(ai) {
   if (ai.cash <= 0) return;
   const w = S.week;
@@ -1456,7 +1457,8 @@ function buyShip(level) {
 // goed nieuws 2 in het origineel. Met één speler is er in het origineel elke beurt 1 kans op 12 op een scheepsveiling,
 // vanaf beurt 3 (SHIPS_AND_AUCTIONS). Hier: elke week vanaf week 3 met 1 kans op 12 een vrije plaats op de werf.
 // Bewust anders: geen veiling. De plaats blijft open tot je ze gebruikt, en de prijs ligt vast als ze opengaat:
-// 25.000 tot 75.000 kubar (wat een concurrent betaalt, OPPONENTS). Zo groeit je schip even vaak als in het origineel.
+// 25.000 tot 75.000 kubar (wat een concurrent betaalt, OPPONENTS). Er is dus even vaak een kans als in het origineel, maar
+// daar moet je de veiling ook nog winnen tegen de concurrenten. Hier groeit je schip dus wat vaker (hoeveel, zeggen de docs niet).
 // (Kon je elke keer uitbreiden, dan groeiden de concurrenten mee en liepen ze in vrij spel ver voor: hun opbrengst hangt af van hun tonnage.)
 const YARD_CHANCE = 12;
 function rollYardDeal(report) {
