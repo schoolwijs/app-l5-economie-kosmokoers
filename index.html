@@ -1122,7 +1122,8 @@ function aiTurn(ai, report) {
 
 // Zoals in het origineel (OPPONENTS): een concurrent verkoopt eerst zijn lading tegen de prijs van de planeet.
 // Dan kiest hij het goed met de grootste marge tot het plafond: de prijs moet onder 90% van het plafond liggen
-// en er moet meer dan tonnage / 16 ton te koop zijn (tonnage / 40 kratten, een kwart van zijn laadruim). Hij koopt laadruim × iQ / 100 kratten (iQ 50, 75 of 100),
+// en er moet meer dan tonnage / 16 ton te koop zijn (tonnage / 40 kratten, een kwart van zijn laadruim).
+// Bewust anders dan het origineel in Kadet: daar is de drempel laadruim / 16 kratten (Kruimel: 2,5), want de markten zijn er kleiner. Hij koopt laadruim × iQ / 100 kratten (iQ 50, 75 of 100),
 // ook als zijn geld niet volstaat: zijn geld mag onder nul. Hij vliegt naar de planeet waar dat goed het schaarst is.
 // Concurrenten betalen geen loon, brandstof, belasting of rente, vervoeren geen passagiers en lenen niet.
 // Ze veranderen de prijs niet, alleen wat er te koop is.
@@ -1153,7 +1154,7 @@ function aiTrade(ai, report) {
   for (let g = 0; g < GOODS.length; g++) {
     if (g === soldGood) continue;
     const top = Math.round(priceTop(g)), pr = price(p, g);
-    if (pr < 0.9 * top && top - pr > bestM && S.avail[p][g] > aiShip(ai).tons / 40) { bestM = top - pr; best = g; }
+    if (pr < 0.9 * top && top - pr > bestM && S.avail[p][g] > (kadet() ? cap / 16 : aiShip(ai).tons / 40)) { bestM = top - pr; best = g; }
   }
   if (best >= 0) {
     const qty = Math.min(S.avail[p][best], Math.floor(cap * orig().iq / 100));
@@ -6263,6 +6264,13 @@ function auditTest(errors) {
     };
     const b9 = buys(9), b11 = buys(11);
     c.aiThreshold = !b9 && b11;
+    // Kadet houdt zijn eigen, lagere drempel: meer dan laadruim/16 kratten (Kruimel: 2,5).
+    const kadetBuys = (n) => {
+      newGame(20, 'normaal', 611, 'kadet'); const a = S.ais[0]; a.cargo = null; a.planet = 0; a.cash = 100; a.ship = 0;
+      S.avail = S.avail.map((r) => r.map(() => 0)); S.supply[0][0] = 0.95; S.avail[0][0] = n;
+      aiTrade(a, null); return !!a.cargo;
+    };
+    c.kadetThreshold = !kadetBuys(2) && kadetBuys(3);
     // EVENTS: V is wat je lading kostte; is dat 0, dan cargoTons × 300. Met een leeg laadruim is V dus 0.
     newGame(20, 'normaal', 612); S.cargo = {};
     const vEmpty = eventV();
