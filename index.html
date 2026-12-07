@@ -513,6 +513,17 @@ const netWorth = () => Math.round(S.cash + S.savings + stockValue() - S.loan - (
 const creditLimit = () => (kadet() ? Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8)) : (S.loanMax ?? CREDIT_BASE));
 // Kapitein: met een schuld boven de limiet kun je niet vertrekken (FINANCE). Precies op de limiet mag wel.
 const overLimit = () => !kadet() && (S.loan > creditLimit() || (S.flits || 0) > FLITS_LIMIT);
+// Fasering (Kapitein): zolang je Flitskrediet niet hebt afgelost, verkoopt de werf je geen groter schip en is de beurs dicht.
+// Eerst aflossen, dan groeien. Bewust anders dan het origineel: daar opent alleen de Tutorial de functies één voor één
+// (de beurs als laatste, GAME_MECHANICS), en komen grotere schepen via veilingen vanaf beurt 3 (SHIPS_AND_AUCTIONS).
+// Eenmaal open, blijft het open. Kadet heeft geen Flitskrediet en geen beurs: de werf is daar meteen open.
+const debtPaid = () => kadet() || S.debtPaid != null || !((S.flits || 0) > 0);
+function checkDebtPaid() {
+  if (kadet() || S.debtPaid != null || (S.flits || 0) > 0) return false;
+  S.debtPaid = S.week;
+  milestone('lening-afbetaald');
+  return true;
+}
 const loanRate = () => S.loanRate ?? LOAN_RATE;
 const saveRate = () => S.saveRate ?? SAVE_RATE;
 const flitsRate = () => S.flitsRate ?? FLITS_RATE;
@@ -1109,7 +1120,7 @@ function bank(action, amount) {
     amount = Math.min(amount, S.flits, Math.max(0, S.cash));
     if (amount <= 0) return;
     S.flits -= amount; S.cash -= amount;
-    toast('Je betaalde ' + fmt(amount) + ' terug aan Flitskrediet.');
+    toast('Je betaalde ' + fmt(amount) + ' terug aan Flitskrediet.' + (checkDebtPaid() ? ' Je schuld is afgelost! De beurs en de scheepswerf zijn nu open.' : ''));
   } else if (action === 'betaal') {
     amount = Math.min(amount, S.loan, Math.max(0, S.cash));
     if (amount <= 0) return;
@@ -1144,6 +1155,7 @@ function buyShares(n) {
   const st = S.stocks[i];
   n = Math.floor(n);
   if (n <= 0 || st.price <= 0) return;
+  if (!debtPaid()) return toast('De beurs gaat pas open als je schuld bij Flitskrediet is afgelost.');
   if (S.stockWeek === S.week) return toast('Je kocht deze week al aandelen. Dat mag maar één keer per week.');
   if (n > stockMax()) return toast('Je mag nu hoogstens ' + stockMax() + ' aandelen kopen.');
   const cost = shareCost(n, st.price);
@@ -1178,6 +1190,7 @@ function buyFacility() {
 
 function buyShip(level) {
   if (PLANETS[S.planet].special !== 'werf' || level <= S.ship) return;
+  if (!debtPaid()) return toast('De scheepswerf verkoopt je pas een groter schip als je schuld bij Flitskrediet is afgelost.');
   const cost = SHIPS[level].price - shipValue();
   if (cost > S.cash) return toast('Je hebt niet genoeg geld. Je kunt een lening nemen bij de bank.');
   S.cash -= cost; S.ship = level;
@@ -1394,6 +1407,7 @@ function endWeek(dest, report, myTime) {
   if (li) report.lines.push(['Rente op je lening (' + pct(loanRate()) + ') komt bij je schuld', -li]);
   const fi = Math.round((S.flits || 0) * flitsRate());
   if (fi) { S.flits += fi; report.lines.push(['Rente bij Flitskrediet (' + pct(flitsRate()) + ') komt bij je schuld', -fi]); }
+  if (checkDebtPaid()) report.lines.push(['Je schuld bij Flitskrediet is afgelost. De beurs en de scheepswerf zijn nu open.', null]);
   if (S.flits > FLITS_LIMIT * 0.85 && S.flits <= FLITS_LIMIT) report.lines.push(['Let op: je schuld bij Flitskrediet is ' + fmt(S.flits) + '. Boven ' + fmt(FLITS_LIMIT) + ' kun je niet meer vertrekken. Betaal snel iets terug.', null]);
 
   updateStocks(report);
@@ -2005,7 +2019,7 @@ function showQuickStart(next) {
   openDialog(`<p class="kicker">Hoe speel je?</p>
     <h2 id="dlg-title">Handelen in 3 stappen</h2>
     <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven (alles wat je bezit min je schulden).</p>
-    <p style="margin:0">Flitskrediet betaalde je schip. Daarom start je met een schuld van ${fmt(S.flits)}.${S.cash < 100 ? ' Je hebt nog geen geld: leen eerst bij <b>Bank</b>.' : ''}</p>
+    <p style="margin:0">Flitskrediet betaalde je schip. Daarom start je met een schuld van ${fmt(S.flits)}.${S.cash < 100 ? ' Je hebt nog geen geld: leen eerst bij <b>Bank</b>.' : ''} Los die schuld eerst af: daarna gaan de beurs en de scheepswerf open.</p>
     <ol class="steps">
       <li><b>Kopen.</b> Ga naar <b>Markt</b>. Koop goederen die hier goedkoop zijn (groen bolletje).</li>
       <li><b>Vertrekken.</b> Betaal links het loon en tank bij. Klik dan links bovenaan op <b>Vertrek: kies een planeet</b> en kies een planeet waar je goederen duur zijn. Een reis duurt één week.</li>
@@ -2342,10 +2356,12 @@ function ticketSummaryHTML() {
 }
 
 function shipyardBox() {
-  return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">Je oude schip gaat in ruil voor ${fmt(shipValue())}. Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
+  const open = debtPaid();
+  return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">${open ? `Je oude schip gaat in ruil voor ${fmt(shipValue())}. ` : ''}Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
+      ${open ? '' : `<p class="small"><b>Nog niet voor jou.</b> De werf verkoopt je pas een groter schip als je schuld bij Flitskrediet is afgelost. Je moet nog ${fmt(S.flits)} terugbetalen.</p>`}
       <div style="display:grid;gap:.4rem">${SHIPS.map((s, i) => i <= S.ship ? '' : `<div class="dest"><svg class="pl" viewBox="-3 -3 6 6" aria-hidden="true">${shipShape(0, 0, '#ffc642', -30, 1.1)}</svg>
         <div><b>${s.name}</b><div class="info">${s.cargo} kratten · ${s.seats} passagiers · ${s.crew} bemanningsleden${kadet() ? '' : ' · tank ' + s.tank + ' l · ' + nf.format(s.fuelRate) + ' l per 10 mln km'}</div></div>
-        <button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button></div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
+        ${open ? `<button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button>` : `<span class="small muted">${fmt(s.price)}</span>`}</div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
 }
 
 function viewShip() {
@@ -2485,10 +2501,12 @@ function viewStocks() {
   const sellNet = round2(sellN * st.price) - Math.floor(COMMISSION * st.price * sellN);
   const sellCost = S.shares[i] ? S.shareCost[i] * sellN / S.shares[i] : 0;
   const sellGain = S.shares[i] ? Math.round(sellNet - sellCost) : 0;
+  const closed = !debtPaid();
   return `${tip('Koop aandelen als de koers stijgt. Verkoop ze voor de koers daalt. Zakt een koers naar nul, dan verlies je alles.')}
+  ${closed ? `<div class="box"><h3>De beurs is nog dicht voor jou</h3><p class="small">Los eerst je schuld bij Flitskrediet af. Je moet nog ${fmt(S.flits)} terugbetalen (bij Bank). Daarna kun je aandelen kopen. De koersen kun je nu al volgen.</p></div>` : ''}
   <div><h2>Beurzen</h2>
   <table class="market"><thead><tr><th>Beurs</th><th class="num">Koers</th><th class="num">Sinds vorige week</th><th>Verloop</th><th class="num">Jouw aandelen</th><th class="num">Waarde (winst/verlies)</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="box">
+  ${closed ? '' : `<div class="box">
     <h3>Beurs van ${PLANETS[i].name}</h3>
     <p class="small">Je handelt alleen op de beurs van de planeet waar je bent. <b>Let op:</b> je mag maar <b>één aankoop per week</b> doen, dus kies meteen het juiste aantal. Per aankoop beleg je hoogstens 1% van je geld en spaargeld samen, of ${fmt(SHARE_FLOOR)} als dat meer is. Heb je te weinig geld? Dan betaal je met je spaargeld en daarna met een lening. De makelaar vraagt 1% commissie bij kopen én verkopen.</p>
     <div class="row"><label for="shares" class="small">Aantal aandelen</label><input id="shares" type="number" min="1" value="${n}">
@@ -2500,7 +2518,7 @@ function viewStocks() {
       <span id="share-gain" class="small ${S.shares[i] ? (sellGain >= 0 ? 'good' : 'bad') : ''}">${S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na commissie)' : ''}</span>
       ${bought ? '<span class="small muted">Je kocht deze week al aandelen (max. 1 aankoop per week).</span>' : ''}
     </div>
-  </div>`;
+  </div>`}`;
 }
 
 // De frituuruitbater geeft een echte tip: het grootste prijsverschil van dit moment.
@@ -3086,7 +3104,7 @@ function benchTurn(bot, F) {
   } else {
     const yard = PLANETS.findIndex((p) => p.special === 'werf');
     const room = () => creditLimit() - S.loan;
-    const nextShip = () => (bot === 'invest' && S.ship < SHIPS.length - 1 && S.weeks - S.week >= 10 ? SHIPS[S.ship + 1].price - shipValue() : null);
+    const nextShip = () => (bot === 'invest' && debtPaid() && S.ship < SHIPS.length - 1 && S.weeks - S.week >= 10 ? SHIPS[S.ship + 1].price - shipValue() : null);
     let cost = nextShip();
     if (cost !== null && S.planet === yard && cost <= S.cash + room() - 3 * wage()) {
       if (cost > S.cash) bank('leen', Math.min(room(), Math.ceil(cost - S.cash + 1)));
@@ -3219,7 +3237,8 @@ function measureMechanics() {
   const out = [];
   const m = (name, observed, how, tolerance) => out.push({ name, observed, how, ...(tolerance !== undefined ? { tolerance } : {}) });
   const r = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
-  const fresh = (seed = 9001) => { newGame(20, 'normaal', seed); S.next = []; S.events = []; };
+  // Zonder Flitskrediet: dan zijn de werf en de beurs open (zie debtPaid).
+  const fresh = (seed = 9001) => { newGame(20, 'normaal', seed); S.next = []; S.events = []; S.flits = 0; };
   const trip = (dest, pay = true) => {
     if (pay) payCrew();
     S.fuel = ship().tank; S.next = []; S.events = []; lastReport = null;
@@ -3462,13 +3481,14 @@ function origTest(errors) {
     c.stockNews = noJumpLow && jump === 100 && jumpHigh >= 750 && jumpHigh <= 900 && S.stocks[2].trend === 50 && early === 0 && later / 400 > 0.1 && later / 400 < 0.2;
     // Aandelen kopen (ECONOMY): per aankoop hoogstens 1% van cash + spaargeld, of 10.000 kubar (€ 6.000) als dat meer is.
     // Commissie 1% (naar beneden afgerond), niet in de gemiddelde aankoopprijs. Betalen: cash, dan spaargeld, dan lening.
-    newGame(10, 'normaal', 15); S.planet = 0;
+    // De beurs is pas open na Flitskrediet (zie debtPaid).
+    newGame(10, 'normaal', 15); S.planet = 0; S.flits = 0;
     const pr0 = S.stocks[0].price, big = Math.floor(0.01 * 3e6 / pr0);
     S.cash = 2e6; S.savings = 1e6; buyShares(big + 1);
     const refused = S.shares[0] === 0;
     buyShares(big);
     const limitOk = big > 6 && refused && S.shares[0] === big && S.cash === 2e6 - big * pr0 - Math.floor(0.01 * pr0 * big) && S.shareCost[0] === big * pr0;
-    newGame(10, 'normaal', 15); S.planet = 0; S.cash = 100; S.savings = 10000; S.loan = 0;
+    newGame(10, 'normaal', 15); S.planet = 0; S.flits = 0; S.cash = 100; S.savings = 10000; S.loan = 0;
     const floorN = Math.floor(6000 / pr0); buyShares(floorN);
     c.shareLimit = limitOk && floorN === 5 && S.shares[0] === 5 && S.cash === 0 && S.savings === 10100 - 5 * pr0 - Math.floor(0.05 * pr0) && S.loan === 0;
     // Bank (FINANCE): een vaste kredietlimiet van 100.000 kubar (€ 60.000), ook als je rijk bent.
@@ -3881,6 +3901,31 @@ async function kadetTest(errors) {
   return { step: 'kadet', passed: fails.length === 0 && newErrors.length === 0 && Object.keys(c).length >= 15, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', einde: ' + (S && S.over) + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Fasering in Kapitein: eerst Flitskrediet aflossen, dan gaan de scheepswerf en de beurs open. Kadet: meteen open.
+function phaseTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  try {
+    const yard = PLANETS.findIndex((p) => p.special === 'werf');
+    newGame(20, 'normaal', 71); S.planet = yard; S.cash = 1e6;
+    buyShip(1); buyShares(1);
+    c.lockedWithDebt = S.ship === 0 && S.shares[yard] === 0 && /Flitskrediet/.test(viewStocks()) && !shipyardBox().includes('data-ship=') && /Flitskrediet/.test(shipyardBox());
+    bank('flitsbetaal', S.flits);
+    buyShip(1); buyShares(1);
+    c.openAfterDebt = S.flits === 0 && S.ship === 1 && S.shares[yard] === 1 && S.debtPaid === S.week && !!S.ms['lening-afbetaald'] && !/Flitskrediet/.test(viewStocks());
+    S.flits = 1000;
+    c.staysOpen = debtPaid();
+    newGame(10, 'makkelijk', 72, 'kadet'); S.planet = yard; S.cash = 1e6; buyShip(1);
+    c.kadetOpen = S.ship === 1;
+  } catch (e) { errors.push('fasen: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'fasen', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 async function selfTest() {
   const steps = [];
   newGame(10, 'normaal', 4242);
@@ -3962,6 +4007,7 @@ async function selfTest() {
   steps.push(marketTest());
   steps.push(origTest(errors));
   steps.push(await kadetTest(errors));
+  steps.push(phaseTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
   const mErr = measured.filter((x) => x.name === 'meetfout');
