@@ -11,13 +11,15 @@ Elke week stelt de econoom één vraag over wat er net gebeurde: vraag en aanbod
 Bij de start kies je een versie.
 
 - **Kapitein** is het volledige spel, zoals hierboven.
-- **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen. Zes planeten maken er elk één, op Nordra is brandstof goedkoop. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. Er zijn geen weekvragen over heffingen, winst in procent of aandelen, en geen vragen over samengestelde rente. Kiest een leerling zelf Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kan de leerling nog veranderen.
+- **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen. Zes planeten maken er elk één, op Nordra is brandstof goedkoop. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. De prijs per krat blijft de hele week gelijk, hoeveel je ook koopt of verkoopt (zoals in het origineel). Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. Er zijn geen weekvragen over heffingen, winst in procent of aandelen, en geen vragen over samengestelde rente. Kiest een leerling zelf Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kan de leerling nog veranderen.
 
 Het spel is gemaakt voor [Schoolwijs](https://www.schoolwijs.be). De taal is Nederlands op B1-niveau. Alle bedragen staan in euro.
 
 ## Geïnspireerd op Gazillionaire Deluxe
 
 Kosmokoers is geïnspireerd op **Gazillionaire Deluxe** (LavaMind, 1996). Het neemt het idee over van een handelsspel tussen planeten, met beurten van één week. De planeten, goederen, teksten, tekeningen en code zijn nieuw. Dit project bevat geen bestanden van het originele spel en is niet verbonden met LavaMind.
+
+Hoe het originele spel precies werkt, staat in de documentatie van [calibancode/gazillionaire](https://github.com/calibancode/gazillionaire/tree/main/docs). Die is gemaakt op basis van de Steam-versie. Begin bij [`docs/GAME_MECHANICS.md`](https://github.com/calibancode/gazillionaire/blob/main/docs/GAME_MECHANICS.md). Waar Kosmokoers bewust anders werkt, staat dat in een opmerking in de code (zoek op `origineel`).
 
 ## Bestanden
 
