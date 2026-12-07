@@ -602,15 +602,16 @@ function quote(p, g, q, dir, start) {
   return { total: Math.round(total), s };
 }
 
-// Verzekering zoals in het origineel (OPERATIONS): elke week een nieuwe premie tussen het bereik en 1.000 × het bereik.
-// Het bereik is 15 kubar voor het kleinste schip en groeit met het schip (+6 per klasse):
-// € 9 tot € 9.000 voor de Kruimel. Je lading speelt geen rol. Een verzekering dekt het hele verlies.
+// Verzekering zoals in het origineel (OPERATIONS): elke week een nieuwe premie, een veelvoud van het bereik.
+// Het bereik is 15 kubar voor het kleinste schip en groeit met het schip (+6 per klasse).
+// Je lading speelt geen rol. Een verzekering dekt het hele verlies.
 // Nieuw: op Kaskado is de premie 30% lager.
-// Kadet: bewust anders, tussen 10 en 200 × het bereik (€ 90 tot € 1.800 voor de Kruimel). Gemiddeld is dat ongeveer
-// de verwachte schade per reis. In het origineel is de premie gemiddeld 4 tot 9 keer de verwachte schade: wie altijd
-// verzekert (en het spel waarschuwt als je dat niet doet), verloor in Kadet bijna altijd (npm run bench: 5 tot 20%).
+// Bewust anders: tussen 10 en 200 × het bereik (€ 90 tot € 1.800 voor de Kruimel) in plaats van 1 tot 1.000 ×.
+// Gemiddeld is dat ongeveer de verwachte schade per reis. In het origineel is de premie gemiddeld 4 tot 9 keer
+// de verwachte schade: wie altijd verzekert (en het spel waarschuwt als je dat niet doet), verloor bijna altijd
+// (npm run bench: Kadet 5 tot 20%, Kapitein 0 tot 40%).
 const insRange = () => 15 + 6 * S.ship + (S.insAdd || 0); // in kubar
-const INS_SPREAD = () => (kadet() ? [10, 200] : [1, 1000]);
+const INS_SPREAD = [10, 200];
 function premium() {
   return Math.max(1, Math.round((S.insBase ?? 50) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
 }
@@ -688,7 +689,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
 function rollNoise() {
   S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
   S.fuelPrices = PLANETS.map(() => rint(FUEL_RANGE * 10, FUEL_RANGE * 100) / 10);
-  const [lo, hi] = INS_SPREAD();
+  const [lo, hi] = INS_SPREAD;
   S.insBase = kub(rint(insRange() * lo, insRange() * hi));
 }
 
@@ -3671,13 +3672,13 @@ function origTest(errors) {
       else if (S.fuelDeal.cut < 0.105 || S.fuelDeal.cut > 0.6 || fuelPrice() !== round2(base * (1 - S.fuelDeal.cut))) cutOk = false;
     }
     c.nordra = cutOk && shut / 300 > 0.13 && shut / 300 < 0.27;
-    // Verzekering (OPERATIONS): elke week een nieuwe premie tussen het bereik en 1.000 × het bereik (15 kubar: € 9 tot € 9.000).
-    // Je lading speelt geen rol. Een verzekering dekt het hele verlies.
+    // Verzekering (OPERATIONS): elke week een nieuwe premie. Bewust anders: tussen 10 en 200 × het bereik in plaats van
+    // 1 tot 1.000 × (15 kubar: € 90 tot € 1.800). Je lading speelt geen rol. Een verzekering dekt het hele verlies.
     newGame(10, 'normaal', 27); S.planet = 0;
     let pmin = Infinity, pmax = 0;
     for (let k = 0; k < 400; k++) { rollNoise(); pmin = Math.min(pmin, premium()); pmax = Math.max(pmax, premium()); }
     const p0Prem = premium(); S.cash = 1e5; S.avail[0][0] = 999; buy(0, 30);
-    const premOk = pmin >= 9 && pmin < 100 && pmax > 8000 && pmax <= 9000 && premium() === p0Prem;
+    const premOk = pmin >= 90 && pmin < 200 && pmax > 1600 && pmax <= 1800 && premium() === p0Prem;
     let insured = null;
     for (let k = 0; k < 200 && !insured; k++) {
       newGame(10, 'normaal', 1400 + k); S.week = 5; S.cash = 1e5; S.avail[0][0] = 999; buy(0, 30); buyInsurance();
