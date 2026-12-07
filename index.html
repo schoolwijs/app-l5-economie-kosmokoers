@@ -778,7 +778,7 @@ function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
   // Kapitein: elk spel een andere dienst per planeet (zie SPECIAL_POOL). Kadet houdt de vaste diensten.
   if (mode !== 'kadet') S.specials = shuffle(SPECIAL_POOL.slice()).slice(0, PLANETS.length);
   // De diensten van je startplaneet, zoals bij elke aankomst.
-  rollFuelDeal(); rollMotorDeal(); rollYardDeal(); rollSpecial();
+  rollFuelDeal(); rollMotorDeal(); rollSpecial();
   S.startNW = netWorth();
   S.hist.push(snapshot());
   ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.qty = 1;
@@ -1452,11 +1452,19 @@ function buyShip(level) {
   toast('Je kocht de ' + ship().name + '. Je oude schip ging in ruil.');
   save(); render();
 }
-// Kapitein: de werf van Grindel breidt je schip uit met +200 ton en de stappen van je type, zoals een veiling of
-// goed nieuws 2 in het origineel. Bewust anders: geen veiling, maar een prijs per bezoek van 25.000 tot 75.000 kubar
-// (wat een concurrent betaalt, OPPONENTS). Eén uitbreiding per bezoek.
-function rollYardDeal() {
-  S.yardDeal = !kadet() && hasSpecial(S.planet, 'werf') ? { price: kub(rint(25000, 75000)), bought: false } : null;
+// Kapitein: de werf van Grindel breidt je schip uit met +200 ton en de stappen van je type, zoals een scheepsveiling of
+// goed nieuws 2 in het origineel. Met één speler is er in het origineel elke beurt 1 kans op 12 op een scheepsveiling,
+// vanaf beurt 3 (SHIPS_AND_AUCTIONS). Hier: elke week vanaf week 3 met 1 kans op 12 een vrije plaats op de werf.
+// Bewust anders: geen veiling. De plaats blijft open tot je ze gebruikt, en de prijs ligt vast als ze opengaat:
+// 25.000 tot 75.000 kubar (wat een concurrent betaalt, OPPONENTS). Zo groeit je schip even vaak als in het origineel.
+// (Kon je elke keer uitbreiden, dan groeiden de concurrenten mee en liepen ze in vrij spel ver voor: hun opbrengst hangt af van hun tonnage.)
+const YARD_CHANCE = 12;
+function rollYardDeal(report) {
+  if (S.yardDeal && S.yardDeal.bought) S.yardDeal = null; // spel van voor deze regel
+  if (kadet() || S.yardDeal || S.week < SHIP_WEEK || rint(1, YARD_CHANCE) !== 1) return;
+  S.yardDeal = { price: kub(rint(25000, 75000)) };
+  const yard = specialAt('werf');
+  if (report) report.lines.push(['De scheepswerf van ' + PLANETS[yard].name + ' heeft een plaats vrij. Ze kan je schip 200 ton groter maken voor ' + fmt(S.yardDeal.price) + '.', null]);
 }
 // Wat een uitbreiding je geeft (het verschil met je schip nu).
 function expansionGain() {
@@ -1477,10 +1485,10 @@ function upgradeShip(kind) {
 }
 function buyExpansion() {
   const deal = S.yardDeal;
-  if (kadet() || !hasSpecial(S.planet, 'werf') || !deal || deal.bought) return;
+  if (kadet() || !hasSpecial(S.planet, 'werf') || !deal) return;
   if (!yardOpen()) return toast('De scheepswerf breidt schepen uit vanaf week ' + SHIP_WEEK + '.');
   if (deal.price > S.cash) return toast('Je hebt niet genoeg geld. Je kunt een lening nemen bij de bank.');
-  S.cash -= deal.price; S.ship++; deal.bought = true;
+  S.cash -= deal.price; S.ship++; S.yardDeal = null;
   milestone('groter-schip');
   toast('Je schip weegt nu ' + nf.format(ship().tons) + ' ton. Het vervoert ' + ship().cargo + ' kratten en ' + ship().seats + ' passagiers.');
   save(); render();
@@ -2648,7 +2656,7 @@ function endWeek(dest, report, myTime) {
   S.planet = dest;
   rollFuelDeal();
   rollMotorDeal();
-  rollYardDeal();
+  rollYardDeal(report);
   rollSpecial();
   computeAvail(adsMult);
 
@@ -3647,8 +3655,8 @@ function shipyardBox() {
     const deal = S.yardDeal, g = expansionGain();
     const plus = [g.cargo && '+' + g.cargo + ' kratten', g.seats && '+' + g.seats + (g.seats === 1 ? ' plaats' : ' plaatsen'), g.tank && '+' + g.tank + ' l tank',
       g.speed && '+' + g.speed + ' snelheid', g.crew && '+' + g.crew + ' bemanning (' + fmt(g.crew * (WAGE + (S.wageAdd || 0))) + ' meer loon per week)'].filter(Boolean).join(' · ');
-    return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">De werf maakt je ${ship().name} 200 ton groter: ${plus}. Een groter schip verbruikt ook meer brandstof (${nf.format(g.b.fuelRate)} l per 10 mln km) en de verzekering wordt duurder. De prijs verschilt per bezoek.</p>
-      ${!open ? `<p class="small"><b>Nog niet.</b> De werf breidt schepen uit vanaf week ${SHIP_WEEK}.</p>` : !deal ? '' : deal.bought ? '<p class="small muted">Je schip is bij dit bezoek al uitgebreid. Kom later terug voor nog een uitbreiding.</p>' : `<button class="btn" data-act="expand">Breid uit tot ${nf.format(g.b.tons)} ton (${fmt(deal.price)})</button>`}</div>`;
+    return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">De werf maakt je ${ship().name} 200 ton groter: ${plus}. Een groter schip verbruikt ook meer brandstof (${nf.format(g.b.fuelRate)} l per 10 mln km) en de verzekering wordt duurder. </p>
+      ${!open ? `<p class="small"><b>Nog niet.</b> De werf breidt schepen uit vanaf week ${SHIP_WEEK}.</p>` : !deal ? `<p class="small muted">Er is nu geen plaats vrij op de werf. Gemiddeld komt er om de ${YARD_CHANCE} weken een plaats vrij. Dat lees je in je aankomstverslag.</p>` : `<p class="small">Er is een plaats vrij. Ze blijft open tot je ze gebruikt.</p><button class="btn" data-act="expand">Breid uit tot ${nf.format(g.b.tons)} ton (${fmt(deal.price)})</button>`}</div>`;
   }
   return `<div class="box"><h3>Scheepswerf van Grindel</h3><p class="small">${open ? `Je oude schip gaat in ruil voor ${fmt(shipValue())}. ` : ''}Een groter schip vervoert meer. Maar het kost ook meer loon, brandstof en verzekering.</p>
       ${open ? '' : `<p class="small"><b>Nog niet.</b> De werf verkoopt grotere schepen vanaf week ${SHIP_WEEK}.</p>`}
@@ -4462,13 +4470,11 @@ function benchTurn(bot, F) {
   } else {
     const yard = specialAt('werf');
     const room = () => creditLimit() - S.loan;
-    // Wat de volgende stap kost. Kadet: de volgende klasse min de inruil. Kapitein: de uitbreiding van dit bezoek,
-    // of elders de hoogste prijs (75.000 kubar) om te beslissen of hij naar de werf vliegt.
+    // Wat de volgende stap kost. Kadet: de volgende klasse min de inruil. Kapitein: de vrije plaats op de werf, als die er is.
     const nextShip = () => {
       if (!(bot === 'invest' || investor) || !yardOpen() || !(S.free || S.weeks - S.week >= 10)) return null;
       if (kadet()) return S.ship < SHIPS.length - 1 ? SHIPS[S.ship + 1].price - shipValue() : null;
-      if (S.planet === yard) return S.yardDeal && !S.yardDeal.bought ? S.yardDeal.price : null;
-      return kub(75000);
+      return S.yardDeal ? S.yardDeal.price : null;
     };
     const spare = () => S.cash - 3 * wage() - 2000;
     let cost = nextShip();
@@ -5334,16 +5340,25 @@ function shipTest(errors) {
     const go = $('#overlay [data-start="go"]'); if (go) go.click();
     closeDialog();
     c.choice = cards === 12 && S.model === 9 && ship().cargo === 60 && S.fuel === ship().tank && S.mode === 'kapitein';
-    // Uitbreiden op Grindel (Kapitein): +200 ton en de stappen van de Vrachtezel. Eén per bezoek, vanaf week 3.
+    // Uitbreiden op Grindel (Kapitein): +200 ton en de stappen van de Vrachtezel, als de werf een plaats vrij heeft. Vanaf week 3.
     const yard = specialAt('werf');
-    newGame(20, 'normaal', 501, 'kapitein', 9); S.planet = yard; S.cash = 1e6; S.week = 2; rollYardDeal();
+    newGame(20, 'normaal', 501, 'kapitein', 9); S.planet = yard; S.cash = 1e6; S.week = 2; S.yardDeal = { price: kub(40000) };
     buyExpansion();
     c.yardWeek = S.ship === 0;
     S.week = 3; const ins0 = insRange(); const price = S.yardDeal.price; const cash0 = S.cash;
     buyExpansion();
-    c.expand = S.ship === 1 && ship().tons === 600 && ship().cargo === 90 && ship().seats === 2 && ship().speed === 4 && insRange() - ins0 === 10 && cash0 - S.cash === price && price >= kub(25000) && price <= kub(75000);
+    c.expand = S.ship === 1 && ship().tons === 600 && ship().cargo === 90 && ship().seats === 2 && ship().speed === 4 && insRange() - ins0 === 10 && cash0 - S.cash === price;
     buyExpansion();
-    c.oncePerVisit = S.ship === 1;
+    c.oneSlot = S.ship === 1 && S.yardDeal === null;
+    // Een vrije plaats komt zoals een scheepsveiling in het origineel: elke week 1 kans op 12, vanaf week 3. Ze blijft open.
+    let opened = 0, early = 0, priceOk = true;
+    for (let k = 0; k < 1200; k++) {
+      S.yardDeal = null; S.week = 3; rollYardDeal();
+      if (S.yardDeal) { opened++; if (S.yardDeal.price < kub(25000) || S.yardDeal.price > kub(75000)) priceOk = false; }
+      S.yardDeal = null; S.week = 2; rollYardDeal(); if (S.yardDeal) early++;
+    }
+    S.yardDeal = { price: 1 }; S.week = 5; rollYardDeal();
+    c.yardChance = opened > 70 && opened < 135 && early === 0 && priceOk && S.yardDeal.price === 1;
     const pijl1 = shipStats(0, 1);
     c.engineStep = pijl1.speed === 9 && pijl1.tank === 75 && pijl1.fuelRate === 1.25;
     // Kadet: het type schaalt de klassen.
@@ -6281,7 +6296,7 @@ function phaseTest(errors) {
   toast = () => {}; showArrival = () => {}; beep = () => {};
   try {
     const yard = specialAt('werf');
-    newGame(20, 'normaal', 71); S.planet = yard; S.cash = 1e6; rollYardDeal();
+    newGame(20, 'normaal', 71); S.planet = yard; S.cash = 1e6; S.yardDeal = { price: kub(40000) };
     buyShip(1); buyShares(1);
     c.lockedEarly = S.ship === 0 && !shipyardBox().includes('data-act="expand"') && /week 3/.test(shipyardBox());
     c.stocksLockedWithDebt = S.shares[yard] === 0 && /Flitskrediet/.test(viewStocks());
