@@ -606,8 +606,27 @@ function computeAvail(adsMult) {
   S.avail = PLANETS.map((_, p) => GOODS.map((g, i) => {
     let m = hasEvent('staking', p) ? 0.5 : 1;
     if (p === S.planet) m *= adsMult;
-    return Math.max(0, Math.floor(g.depth * S.supply[p][i] * m));
+    const s = S.supply[p][i];
+    if (kadet()) return Math.max(0, Math.floor(g.depth * s * m));
+    // Kapitein, zoals in het origineel (ECONOMY): elke week opnieuw geloot, tussen 20% en 100% van wat het aanbod geeft.
+    // Hoe kleiner het aanbod, hoe groter de kans dat er niets te koop is: de kans op iets is aanbod / 1,31.
+    if (rand() * 1.31 >= s) return 0;
+    return Math.max(0, Math.floor(g.depth * s * (0.2 + 0.8 * rand()) * m));
   }));
+}
+
+// Kapitein, zoals in het origineel (ECONOMY): het aanbod gaat elke week 0 tot 20 punten (van 100) omhoog of omlaag.
+// Bewust anders: een kleine trek (10%) terug naar wat de planeet maakt, zodat "Hier maken ze frieten" blijft kloppen.
+// Kadet: het aanbod keert elke week 30% terug naar normaal, met een klein beetje toeval.
+function updateSupply() {
+  for (let p = 0; p < PLANETS.length; p++) {
+    for (let g = 0; g < GOODS.length; g++) {
+      const s = S.supply[p][g];
+      const step = kadet() ? (SUPPLY0[p][g] - s) * 0.3 + (rand() - 0.5) * 0.08
+        : (SUPPLY0[p][g] - s) * 0.1 + (rand() < 0.5 ? -1 : 1) * rint(0, 20) / 100;
+      S.supply[p][g] = clamp(s + step, 0.02, 0.98);
+    }
+  }
 }
 
 function snapshot() {
@@ -1097,13 +1116,8 @@ function endWeek(dest, report, myTime) {
     if (st.hist.length > 20) st.hist.shift();
   });
 
-  // Markten keren langzaam terug naar normaal.
-  for (let p = 0; p < PLANETS.length; p++) {
-    for (let g = 0; g < GOODS.length; g++) {
-      const s = S.supply[p][g];
-      S.supply[p][g] = clamp(s + (SUPPLY0[p][g] - s) * 0.3 + (rand() - 0.5) * 0.08, 0.02, 0.98);
-    }
-  }
+  // Het aanbod verandert.
+  updateSupply();
   const tariffBefore = tariff(dest);
   rollNoise();
   activateEvents();
@@ -2936,6 +2950,28 @@ function origTest(errors) {
     // Geen toevallige schommeling: de prijs volgt alleen uit het aanbod.
     for (let p = 0; p < PLANETS.length; p++) S.supply[p][0] = 0.5;
     c.noNoise = PLANETS.every((_, p) => price(p, 0) === price(0, 0));
+    // Kapitein: het aanbod gaat elke week 0 tot 20 punten omhoog of omlaag (ECONOMY). Kadet keert rustig terug naar normaal.
+    const steps = (mode) => {
+      newGame(10, 'normaal', 12, mode); const d = [];
+      for (let k = 0; k < 20; k++) {
+        S.supply = SUPPLY0.map((r) => r.map((v) => clamp(v, 0.25, 0.75)));
+        const before = S.supply.map((r) => r.slice());
+        updateSupply();
+        S.supply.forEach((r, p) => r.forEach((v, g) => d.push(Math.abs(v - before[p][g] - (SUPPLY0[p][g] - before[p][g]) * (mode === 'kadet' ? 0.3 : 0.1)))));
+      }
+      return Math.max(...d);
+    };
+    const walk = steps('kapitein'), calm = steps('kadet');
+    c.supplyWalk = walk > 0.15 && walk <= 0.2 + 1e-9 && calm <= 0.04 + 1e-9;
+    // Kapitein: wat te koop is, wordt elke week geloot. Bij aanbod 0,5 is er meestal niets (kans op iets = 0,5 / 1,31).
+    newGame(10, 'normaal', 13); S.events = [];
+    for (let p = 0; p < PLANETS.length; p++) for (let g = 0; g < GOODS.length; g++) S.supply[p][g] = 0.5;
+    let zero = 0, n = 0, lo = Infinity, hi = 0;
+    for (let k = 0; k < 40; k++) {
+      computeAvail(1);
+      S.avail.forEach((r) => r.forEach((v, g) => { n++; if (!v) zero++; else { lo = Math.min(lo, v / GOODS[g].depth); hi = Math.max(hi, v / GOODS[g].depth); } }));
+    }
+    c.availRandom = zero / n > 0.55 && zero / n < 0.7 && lo < 0.2 && hi <= 0.5;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
@@ -3092,7 +3128,7 @@ async function selfTest() {
   newGame(10, 'normaal', 4242);
   render();
   let g = 0;
-  for (let i = 0; i < GOODS.length; i++) if (S.supply[0][i] > S.supply[0][g]) g = i;
+  for (let i = 0; i < GOODS.length; i++) if (S.avail[0][i] > S.avail[0][g]) g = i;
   const cash0 = S.cash;
   ui.sel = g; ui.qty = 10; render();
   buy(g, 10);
