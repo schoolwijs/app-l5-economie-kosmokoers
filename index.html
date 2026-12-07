@@ -2466,7 +2466,7 @@ const GOOD_SCAN = [
   { id: 30, p: 1 / 40, ok: () => ship().seats > 0, run: (r) => {
     const a = kub(Math.round(5000 * ship().seats / 0.75));
     gainLine(r, 'Toeristen huurden al je plaatsen', a); r.paxFull = true;
-    return { text: 'Een groep toeristen huurde al je ' + ship().seats + ' plaatsen voor ' + fmt(a) + '. Er was geen plaats meer voor andere passagiers.' };
+    return { text: 'Een groep toeristen huurde ' + (ship().seats === 1 ? 'je enige plaats' : 'al je ' + ship().seats + ' plaatsen') + ' voor ' + fmt(a) + '. Er was geen plaats meer voor andere passagiers.' };
   } },
   // 31: 1.750 kubar per eenheid brandstof (3 liter), en de helft van je brandstof (naar beneden afgerond) is weg.
   { id: 31, p: 1 / 40, ok: () => S.fuel >= 2, run: () => {
@@ -3637,7 +3637,7 @@ function paxBox() {
   return `<div class="split">
     <div class="box">
       <h3>Passagiers en reclame</h3>
-      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} plaatsen${kadet() ? '' : ' · belasting ' + paxTax() + '%'}</label>
+      <label for="ticket" class="small">Ticketprijs: <b id="ticket-lbl">${fmt(S.ticket)}</b> · ${ship().seats} ${ship().seats === 1 ? 'plaats' : 'plaatsen'}${kadet() ? '' : ' · belasting ' + paxTax() + '%'}</label>
       <input id="ticket" type="range" min="${MIN_TICKET}" max="${maxP}" step="10" value="${S.ticket}">
       <p class="small" id="ticket-summary" style="margin:.1rem 0 .45rem">${ticketSummaryHTML()}</p>
       <p class="small muted">Een hogere prijs geeft minder passagiers, maar meer opbrengst per ticket.${kadet() ? '' : ' Boven ' + fmt(PAX_PENALTY[0][0]) + ' haken veel meer mensen af. Boven ' + fmt(MAX_TICKET) + ' wil niemand mee.'} Reclame brengt meer passagiers.</p>
@@ -3810,7 +3810,7 @@ function viewShip() {
       ${shipArt(sh.type, 'big')}
       <dl class="kv">
         <dt>Laadruim</dt><dd>${cargoUsed()} / ${sh.cargo} kratten</dd>
-        <dt>Passagiers</dt><dd>${sh.seats} plaatsen</dd>
+        <dt>Passagiers</dt><dd>${sh.seats} ${sh.seats === 1 ? 'plaats' : 'plaatsen'}</dd>
         <dt>Bemanning</dt><dd>${sh.crew} × ${fmt(WAGE + (S.wageAdd || 0))} = ${fmt(wage())} per week</dd>
         <dt>Brandstoftank</dt><dd>${S.fuel} / ${sh.tank} l</dd>
         <dt>Verbruik</dt><dd>${nf.format(sh.fuelRate)} l per 10 mln km</dd>
@@ -5460,6 +5460,8 @@ function shipTest(errors) {
     closeDialog();
     c.choice = cards === 12 && S.model === 9 && ship().cargo === 60 && S.fuel === ship().tank && S.mode === 'kapitein';
     c.shipTabArt = viewShip().includes(shipArt(9, 'big'));
+    // De Vrachtezel heeft 1 plaats: "1 plaats", niet "1 plaatsen".
+    c.oneSeat = ship().seats === 1 && viewShip().includes('<dd>1 plaats</dd>') && !/\b1 plaatsen/.test(viewShip() + paxBox());
     // Uitbreiden op Grindel (Kapitein): +200 ton en de stappen van de Vrachtezel, als de werf een plaats vrij heeft. Vanaf week 3.
     const yard = specialAt('werf');
     newGame(20, 'normaal', 501, 'kapitein', 9); S.planet = yard; S.cash = 1e6; S.week = 2; S.yardDeal = { price: kub(40000) };
