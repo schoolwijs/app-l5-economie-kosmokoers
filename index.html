@@ -513,13 +513,14 @@ const SHIP_TYPES = [
 const STD_TYPE = 5; // de Kruimel: gemiddeld in alles, zoals de testspelers en de concurrenten
 // Kapitein: het schip van type t na n uitbreidingen. Het verbruik groeit met de tonnage: (1 + ton/400)/2 per 10 mln km
 // (een schatting: in het origineel hangt één van de twee worpen voor het verbruik af van de tonnage, OPERATIONS).
-// x: kleine extra's zonder extra tonnage (zie upgradeShip), in de eenheden van het origineel: { cargo: ton, pax, fuel }.
+// x: kleine extra's zonder extra tonnage (zie upgradeShip), in de eenheden van het origineel: { cargo: ton, pax, fuel },
+// en crew: bemanningsleden minder of meer (goed nieuws 38).
 function shipStats(t, n, x = {}) {
   const T = SHIP_TYPES[t], [e, f, c, p, cr] = T.o, u = T.up, tons = 400 + 200 * n;
   return {
     name: T.name, type: t, n, tons, price: 0, ins: u[5],
     cargo: Math.round(0.4 * (c + n * u[2] + (x.cargo || 0))), seats: Math.round(0.75 * (p + n * u[3] + (x.pax || 0))), tank: 3 * (f + n * u[1] + (x.fuel || 0)),
-    speed: 1 + e + n * u[0], crew: cr + n * u[4], fuelRate: (1 + tons / 400) / 2,
+    speed: 1 + e + n * u[0], crew: Math.max(1, cr + n * u[4] + (x.crew || 0)), fuelRate: (1 + tons / 400) / 2,
   };
 }
 // Kadet: de klasse uit SHIPS, geschaald met het type (de Kruimel van het origineel = 1). De bemanning in SHIPS telt
@@ -578,7 +579,7 @@ const dist = (a, b) => Math.round(Math.hypot(PLANETS[a].x - PLANETS[b].x, PLANET
 let shipMemo = { key: '', v: null };
 const ship = () => {
   const x = S.extra || {};
-  const key = S.mode + '|' + (S.model ?? STD_TYPE) + '|' + S.ship + '|' + (x.cargo || 0) + '|' + (x.pax || 0) + '|' + (x.fuel || 0);
+  const key = S.mode + '|' + (S.model ?? STD_TYPE) + '|' + S.ship + '|' + (x.cargo || 0) + '|' + (x.pax || 0) + '|' + (x.fuel || 0) + '|' + (x.crew || 0);
   if (shipMemo.key !== key) shipMemo = { key, v: kadet() ? kadetShip(S.model ?? STD_TYPE, S.ship) : shipStats(S.model ?? STD_TYPE, S.ship, x) };
   return shipMemo.v;
 };
@@ -783,6 +784,8 @@ function rollNoise() {
   S.fuelPrices = PLANETS.map(() => rint(FUEL_RANGE * 10, FUEL_RANGE * 100) / 10);
   const [lo, hi] = INS_SPREAD;
   S.insBase = kub(rint(insRange() * lo, insRange() * hi));
+  // Een premie die al vastligt door nieuws onderweg (goed nieuws 7, slecht nieuws −4), voor één week.
+  if (S.insNext !== undefined) { S.insBase = S.insNext; delete S.insNext; }
 }
 
 function computeAvail(adsMult) {
@@ -1896,13 +1899,13 @@ function departRest(report, dest) {
   const ex = exportTax();
   if (ex) { S.taxDue += ex; report.tax.ex = ex; report.lines.push(['Uitvoerheffing ' + PLANETS[from].name + ' (' + rates().ex + '% van je lading): ' + fmt(ex) + ' bij je belastingschuld', null]); }
 
-  // Passagiers stappen in en betalen hun ticket.
+  // Passagiers stappen in en betalen hun ticket. Huurden toeristen al je plaatsen (goed nieuws 30), dan kan er niemand meer mee.
   const d = dist(from, dest);
-  const pax = drawPax(S.ticket);
+  const pax = report.paxFull ? 0 : drawPax(S.ticket);
   const rev = pax * S.ticket;
   const ptax = Math.floor(rev * paxTax() / 100);
   S.cash += rev; S.taxDue = (S.taxDue || 0) + ptax; report.tax.pax = ptax;
-  report.lines.push([pax + ' passagiers betaalden ' + fmt(S.ticket) + ' per ticket', rev]);
+  if (!report.paxFull) report.lines.push([pax + ' passagiers betaalden ' + fmt(S.ticket) + ' per ticket', rev]);
   if (ptax) report.lines.push(['Belasting op ticketgeld (' + paxTax() + '%): ' + fmt(ptax) + ' bij je belastingschuld', null]);
 
   if (kadet()) {
@@ -2048,18 +2051,353 @@ const hazard = (r) => { r.delay += 1; }; // een gevaar onderweg: travelDelayed +
 const repair = (r, text) => { const a = tonsMoney(); payDamage(r, a); hazard(r); return { text: text + ' De herstelling kost ' + fmt(a) + ' en je komt later aan.', loss: a }; };
 // Een andere planeet dan waar je bent en waar je heen vliegt.
 const otherPlanet = (r) => pick(PLANETS.map((_, i) => i).filter((i) => i !== r.from && i !== r.to));
-// Goed nieuws, in de volgorde van het origineel (de nummers zijn die van EVENTS.md).
+// V in het origineel: wat je lading kostte (aankoopwaarde). Is je laadruim leeg, dan 300 kubar per ton laadruim (EVENTS).
+const eventV = () => Math.round(cargoValue()) || kub(Math.round(ship().cargo / 0.4) * 300);
+// Exotic (goed nieuws 18 en 33): Kosmokoers heeft geen exotische waar. We nemen het duurste goed, zoals Exotic in het
+// origineel het duurste is: de elektrische steps.
+const exotic = () => GOODS.reduce((a, g, i) => (g.base > GOODS[a].base ? i : a), 0);
+const goodName = (g) => GOODS[g].name.toLowerCase();
+// Betalen bij een aanbod gaat zoals subtract_cash in het origineel: cash, dan spaargeld, dan lening (zie payFrom).
+function payLine(r, label, a) {
+  const onLoan = payFrom(a);
+  r.lines.push([label + (onLoan ? ' (' + fmt(onLoan) + ' kwam op je lening)' : ''), -a]);
+}
+function gainLine(r, label, a) { S.cash += a; r.lines.push([label, a]); }
+const costNote = (a) => (a > S.cash ? ' Je hebt niet genoeg geld: dan betaal je met je spaargeld en daarna met een lening.' : '');
+// Je hele lading weg (verkocht, geruild of weggegeven).
+const dropCargo = () => { const n = cargoUsed(); S.cargo = {}; return n; };
+// Sabotage (goed nieuws 22 en 42): elke concurrent verliest floor(zijn tonnage × Q / jouw tonnage), opnieuw geloot tussen
+// 2 en 3 keer dat bedrag, × 1,5 en naar beneden afgerond. Geeft het totaal terug.
+function sabotage(q) {
+  let sum = 0;
+  for (const ai of S.ais) {
+    const b = Math.floor(aiShip(ai).tons * q / ship().tons);
+    const loss = Math.floor(rint(2 * b, 3 * b) * 1.5);
+    ai.cash -= loss; sum += loss;
+  }
+  return sum;
+}
+function sabotageOffer(r, delay, title, text) {
+  const q = tonsMoney();
+  return { ask: true, kind: 'sabotage', cost: q, title,
+    text: text + ' Dat kost ' + fmt(q) + '. Het is verboden: met 1 kans op 5 word je betrapt en betaal je ' + fmt(4 * q) + ' boete.' + costNote(q) + ' Doe je het?',
+    yes: (rr) => {
+      payLine(rr, 'Betaald voor sabotage', q);
+      if (rint(1, 5) === 1) {
+        payLine(rr, 'Boete voor sabotage', 4 * q);
+        if (delay) hazard(rr);
+        return { tone: 'bad', text: 'Je werd betrapt en betaalde ' + fmt(4 * q) + ' boete.' + (delay ? ' De politie hield je schip vast: je komt later aan.' : '') };
+      }
+      return { tone: 'info', text: 'De sabotage lukte. Je concurrenten verloren samen ' + fmt(sabotage(q)) + '.' };
+    },
+    no: () => ({ tone: 'info', text: 'Je deed niet mee aan de sabotage.' }) };
+}
+// Een andere bestemming voor geld (goed nieuws 44 en 46).
+function detourOffer(r, title, text, done) {
+  const q = tonsMoney(), t = otherPlanet(r), was = r.to;
+  return { ask: true, kind: 'omweg', amount: q, planet: t, title,
+    text: text(fmt(q), PLANETS[t].name, PLANETS[was].name),
+    yes: (rr) => { rr.to = t; gainLine(rr, 'Betaald voor de omweg naar ' + PLANETS[t].name, q); return { text: done(PLANETS[t].name, fmt(q)) }; },
+    no: () => ({ tone: 'info', text: 'Je vloog gewoon naar ' + PLANETS[was].name + '.' }) };
+}
+const said = (what) => () => ({ tone: 'info', text: 'Je zei nee tegen ' + what + '.' });
+// Goed nieuws, in de volgorde van het origineel (de nummers zijn die van EVENTS.md). "Goed" is de soort in het origineel,
+// geen belofte: sommige gebeurtenissen kosten je geld. Een aanbod (ja of nee) geldt pas als je ja zegt.
+// Bewust anders: in het origineel zijn ook 7 tot 10, 27 en 30 een aanbod. Daar is nee nooit beter, dus hier gebeuren ze meteen.
 const GOOD_SCAN = [
+  // 2: je schip 200 ton groter, met de stappen van je type (zie expansionGain), en 25.000 kubar meer krediet.
+  { id: 2, p: 1 / 10, ok: () => true, run: () => {
+    const price = kub(rint(25000, 100000)), g = expansionGain();
+    const plus = [g.cargo && '+' + g.cargo + ' kratten', g.seats && '+' + g.seats + (g.seats === 1 ? ' plaats' : ' plaatsen'), g.tank && '+' + g.tank + ' l tank',
+      g.speed && '+' + g.speed + ' snelheid', g.crew && '+' + g.crew + ' bemanning'].filter(Boolean).join(', ');
+    return { ask: true, kind: 'schip', cost: price, title: 'Een groter schip',
+      text: 'Een scheepswerf onderweg heeft plaats. Ze maken je schip 200 ton groter voor ' + fmt(price) + ': ' + plus + '. Een groter schip kost wel meer loon, brandstof en verzekering. De bank verhoogt dan je kredietlimiet met ' + fmt(kub(25000)) + '.' + costNote(price) + ' Doe je het?',
+      yes: (r) => {
+        payLine(r, 'Uitbreiding van je schip', price);
+        S.ship++; S.loanMax = creditLimit() + kub(25000); milestone('groter-schip');
+        return { text: 'Je schip weegt nu ' + nf.format(ship().tons) + ' ton. Het vervoert ' + ship().cargo + ' kratten en ' + ship().seats + ' passagiers. Je kredietlimiet is nu ' + fmt(S.loanMax) + '.' };
+      },
+      no: said('een groter schip') };
+  } },
+  // 3: 50 ton (20 kratten) meer opslag op elke planeet, verzekeringsbereik +5 en 25.000 kubar meer krediet.
+  { id: 3, p: 1 / 10, ok: () => true, run: () => {
+    const price = kub(rint(15000, 50000));
+    return { ask: true, kind: 'opslag', cost: price, title: 'Meer opslag',
+      text: 'Een opslagbedrijf biedt je 20 kratten extra opslag aan op elke planeet, voor ' + fmt(price) + '. Je verzekering wordt wel iets duurder. De bank verhoogt dan je kredietlimiet met ' + fmt(kub(25000)) + '.' + costNote(price) + ' Doe je het?',
+      yes: (r) => {
+        payLine(r, 'Extra opslag', price);
+        S.storeTons = (S.storeTons ?? STORE_TONS) + 50; S.insAdd = (S.insAdd || 0) + 5; S.loanMax = creditLimit() + kub(25000);
+        return { text: 'Je opslag is nu ' + storeCap() + ' kratten op elke planeet. Je kredietlimiet is nu ' + fmt(S.loanMax) + '.' };
+      },
+      no: said('meer opslag') };
+  } },
+  // 4 en 5: een sponsor betaalt je loon, de Planetenraad schrapt je belasting.
   { id: 4, p: 1 / 10, ok: () => S.wageDue > 0, run: () => { const w = S.wageDue; S.wageDue = 0; return { text: 'Een sponsor betaalde het loon van je bemanning (' + fmt(w) + ').' }; } },
   { id: 5, p: 1 / 10, ok: () => S.taxDue > 0, run: () => { const t = S.taxDue; S.taxDue = 0; return { text: 'De Planetenraad schrapte je belastingschuld (' + fmt(t) + ').' }; } },
   { id: 6, p: 1 / 40, ok: () => true, run: () => { S.engine++; return { text: 'Een monteur onderweg maakte je motor sneller (+1).' }; } },
+  // 7: verzekeringsbereik −5, en op je volgende planeet een lage premie: bereik + 0 tot 1.000 kubar in het origineel.
+  // Hier, op de schaal van INS_SPREAD (10 tot 200 × het bereik in plaats van 1 tot 1.000 ×): 10 × bereik + 0 tot 190.
+  { id: 7, p: 1 / 40, ok: () => insRange() > 5, run: () => {
+    S.insAdd = (S.insAdd || 0) - 5; S.insNext = kub(insRange() * INS_SPREAD[0] + rint(0, 190));
+    return { text: 'Een nieuwe verzekeraar maakt verzekeren goedkoper. Op je volgende planeet kost een verzekering maar ' + fmt(S.insNext) + '.' };
+  } },
   { id: 8, p: 1 / 40, ok: () => S.flits > 0 && flitsRate() > 0.01, run: () => { S.flitsRate = round2(flitsRate() - 0.01); return { text: 'Flitskrediet verlaagt zijn rente naar ' + pct(S.flitsRate) + ' per week.' }; } },
   { id: 9, p: 1 / 40, ok: () => loanRate() > 0.01, run: () => { S.loanRate = round2(loanRate() - 0.01); return { text: 'De bank verlaagt je leenrente naar ' + pct(S.loanRate) + ' per week.' }; } },
   { id: 10, p: 1 / 40, ok: () => saveRate() < 0.03, run: () => { S.saveRate = round2(saveRate() + 0.01); return { text: 'De bank verhoogt je spaarrente naar ' + pct(S.saveRate) + ' per week.' }; } },
+  // 11: Flitskrediet (Mr. Zinn) leent je 50.000 kubar en verhoogt je limiet met 100.000 kubar.
+  { id: 11, p: 1 / 40, ok: () => true, run: () => ({ ask: true, kind: 'lening', title: 'Een extra lening',
+    text: 'Flitskrediet biedt je een extra lening van ' + fmt(kub(50000)) + ' aan, aan ' + pct(flitsRate()) + ' rente per week. Je limiet bij Flitskrediet stijgt dan met ' + fmt(kub(100000)) + '. Neem je de lening?',
+    yes: (r) => { gainLine(r, 'Extra lening van Flitskrediet', kub(50000)); S.flits = (S.flits || 0) + kub(50000); S.flitsMax = flitsLimit() + kub(100000); return { text: 'Je leende ' + fmt(kub(50000)) + ' bij Flitskrediet. Je schuld daar is nu ' + fmt(S.flits) + '.' }; },
+    no: said('de extra lening') }) },
+  { id: 12, p: 1 / 40, ok: () => true, run: () => { S.flitsMax = flitsLimit() + kub(50000); return { text: 'Flitskrediet vertrouwt je meer. Je limiet daar stijgt naar ' + fmt(S.flitsMax) + '.' }; } },
   { id: 13, p: 1 / 40, ok: () => true, run: () => { S.loanMax = creditLimit() + kub(50000); return { text: 'De bank verhoogt je kredietlimiet naar ' + fmt(S.loanMax) + '.' }; } },
   { id: 14, p: 1 / 40, ok: () => true, run: (r) => { const a = tonsMoney(); S.cash += a; r.lines.push(['Een klant betaalde je extra voor een snelle levering', a]); return { text: 'Een klant was blij met je snelle levering.' }; } },
   { id: 15, p: 1 / 40, ok: () => true, run: (r) => { const a = tonsMoney(); S.cash += a; r.lines.push(['Beloning voor een verloren lading die je terugbracht', a]); return { text: 'Je vond onderweg een verloren lading en bracht ze terug. De eigenaar gaf je een beloning.' }; } },
+  // 16: gratis 25 ton (10 kratten) meer opslag op elke planeet, verzekeringsbereik +5.
+  { id: 16, p: 1 / 40, ok: () => true, run: () => { S.storeTons = (S.storeTons ?? STORE_TONS) + 25; S.insAdd = (S.insAdd || 0) + 5; return { text: 'Een opslagbedrijf geeft je gratis 10 kratten extra opslag op elke planeet. Je verzekering wordt wel iets duurder.' }; } },
+  // 17: een smokkelaar koopt je lading voor 4V. 1 kans op 5: nog eens 7V boete en geluk 45.
+  { id: 17, p: 1 / 40, ok: () => cargoUsed() > 0, run: () => {
+    const v = eventV();
+    return { ask: true, kind: 'gok', title: 'Een smokkelaar',
+      text: 'Een smokkelaar wil je hele lading kopen voor ' + fmt(4 * v) + ': vier keer wat je ervoor betaalde. Maar smokkelen mag niet. Met 1 kans op 5 word je betrapt. Dan betaal je ' + fmt(7 * v) + ' boete. Verkoop je?',
+      yes: (r) => {
+        dropCargo(); gainLine(r, 'Je lading verkocht aan een smokkelaar', 4 * v);
+        if (rint(1, 5) > 1) return { text: 'Je verkocht je lading aan de smokkelaar voor ' + fmt(4 * v) + '.' };
+        payLine(r, 'Boete voor smokkel', 7 * v); r.luck = 45;
+        return { tone: 'bad', text: 'Je verkocht je lading aan de smokkelaar, maar de politie betrapte je. Je betaalde ' + fmt(7 * v) + ' boete.' };
+      },
+      no: said('de smokkelaar') };
+  } },
+  // 18: je lading ruilen voor een vol laadruim van het duurste goed (de aankoopwaarde V wordt verdeeld over de kratten).
+  // 1 kans op 5: de douane neemt alles af en je betaalt 50.000 kubar boete.
+  { id: 18, p: 1 / 40, ok: () => !(S.cargo[exotic()] && S.cargo[exotic()].qty === ship().cargo), run: () => {
+    const g = exotic(), v = eventV(), n = ship().cargo, empty = !cargoUsed();
+    return { ask: true, kind: 'gok', title: 'Smokkelwaar',
+      text: (empty ? 'Een handelaar wil je een vol laadruim ' + goodName(g) + ' (' + n + ' kratten) geven. Je laadruim is leeg, dus het kost je niets.'
+        : 'Een handelaar wil je hele lading ruilen voor een vol laadruim ' + goodName(g) + ' (' + n + ' kratten).')
+        + ' Maar het is smokkelwaar: met 1 kans op 5 neemt de douane alles af en betaal je ' + fmt(kub(50000)) + ' boete. Doe je het?',
+      yes: (r) => {
+        dropCargo();
+        if (rint(1, 5) === 1) { payLine(r, 'Boete voor smokkelwaar', kub(50000)); return { tone: 'bad', text: 'De douane nam alles af. Je betaalde ' + fmt(kub(50000)) + ' boete.' }; }
+        S.cargo[g] = { qty: n, avg: v / n };
+        return { text: 'Je hebt nu ' + n + ' kratten ' + goodName(g) + ' aan boord.' };
+      },
+      no: said('de smokkelwaar') };
+  } },
+  // 19: Q inzetten. 1 kans op 4: je krijgt 6Q.
+  { id: 19, p: 1 / 40, ok: () => true, run: () => {
+    const q = tonsMoney();
+    return { ask: true, kind: 'gok', cost: q, title: 'Een gokspel',
+      text: 'Op een ruimtestation daagt een gokker je uit. Je zet ' + fmt(q) + ' in. Met 1 kans op 4 win je ' + fmt(6 * q) + '. Anders ben je je inzet kwijt.' + costNote(q) + ' Speel je mee?',
+      yes: (r) => {
+        payLine(r, 'Inzet bij het gokspel', q);
+        if (rint(1, 4) > 1) return { tone: 'bad', text: 'Je verloor je inzet van ' + fmt(q) + '.' };
+        gainLine(r, 'Gewonnen bij het gokspel', 6 * q);
+        return { text: 'Je won ' + fmt(6 * q) + '!' };
+      },
+      no: said('het gokspel') };
+  } },
+  // 20: Q betalen, zonder iets terug.
+  { id: 20, p: 1 / 40, ok: () => true, run: () => {
+    const q = tonsMoney();
+    return { ask: true, kind: 'gift', cost: q, title: 'Een goed doel',
+      text: 'Een goed doel vraagt je om ' + fmt(q) + ' voor een nieuwe school op Nordra. Je krijgt er niets voor terug.' + costNote(q) + ' Geef je het geld?',
+      yes: (r) => { payLine(r, 'Gift aan een goed doel', q); return { tone: 'info', text: 'Je gaf ' + fmt(q) + ' aan het goed doel. De kinderen op Nordra zijn je dankbaar.' }; },
+      no: said('het goed doel') };
+  } },
+  // 21: Q investeren. 2 kansen op 3: je krijgt 3Q. Anders ben je het kwijt en wordt je geluk 45.
+  { id: 21, p: 1 / 40, ok: () => true, run: () => {
+    const q = tonsMoney();
+    return { ask: true, kind: 'gok', cost: q, title: 'Een uitvinder',
+      text: 'Een uitvinder zoekt geld voor een nieuwe motor. Investeer je ' + fmt(q) + '? Met 2 kansen op 3 lukt zijn uitvinding en krijg je ' + fmt(3 * q) + ' terug. Anders ben je je geld kwijt.' + costNote(q),
+      yes: (r) => {
+        payLine(r, 'Geïnvesteerd in een uitvinding', q);
+        if (rint(1, 3) === 3) { r.luck = 45; return { tone: 'bad', text: 'De uitvinding werkte niet. Je bent je ' + fmt(q) + ' kwijt.' }; }
+        gainLine(r, 'Opbrengst van de uitvinding', 3 * q);
+        return { text: 'De uitvinding werkte! Je kreeg ' + fmt(3 * q) + ' terug.' };
+      },
+      no: said('de uitvinder') };
+  } },
+  { id: 22, p: 1 / 40, ok: () => true, run: (r) => sabotageOffer(r, false, 'Sabotage', 'Een hacker biedt aan om de computers van je concurrenten plat te leggen.') },
+  // 23: de helft van Q betalen (naar beneden afgerond), zonder iets terug.
+  { id: 23, p: 1 / 40, ok: () => true, run: () => {
+    const q = Math.floor(tonsMoney() / 2);
+    return { ask: true, kind: 'gift', cost: q, title: 'Een geluksbeeldje',
+      text: 'Een verkoper biedt je een geluksbeeldje aan voor ' + fmt(q) + '. Hij zegt dat het geluk brengt.' + costNote(q) + ' Koop je het?',
+      yes: (r) => { payLine(r, 'Een geluksbeeldje', q); return { tone: 'info', text: 'Je kocht het beeldje voor ' + fmt(q) + '. Er gebeurde niets bijzonders.' }; },
+      no: said('het geluksbeeldje') };
+  } },
+  // 24: je lading weggeven. Je geluk wordt 85 en het vorige nieuws telt als goed.
+  { id: 24, p: 1 / 40, ok: () => cargoUsed() > 0, run: () => ({ ask: true, kind: 'gift', title: 'Mensen in nood',
+    text: 'Mensen op een kapot ruimtestation hebben niets meer. Geef je hun je hele lading (' + cargoUsed() + ' kratten)? Je krijgt er geen geld voor.',
+    yes: (r) => { dropCargo(); r.luck = 85; r.luckGood = true; return { text: 'Je gaf je lading weg. De mensen op het station zijn je heel dankbaar. Je voelt dat het geluk aan jouw kant staat.' }; },
+    no: said('de mensen in nood') }) },
+  // 25: 150.000 kubar voor 3 motorpunten, alleen met een motor van 5 of meer (motor = snelheid − 1, zie SHIP_TYPES).
+  { id: 25, p: 1 / 40, ok: () => ship().speed + S.engine - 1 >= 5, run: () => ({ ask: true, kind: 'veilig', title: 'Je motor verkopen',
+    text: 'Een raceteam wil je motor kopen voor ' + fmt(kub(150000)) + '. Je krijgt een tragere motor: je snelheid wordt ' + (speed() - 3) + ' in plaats van ' + speed() + '. Wie trager is, komt later aan en handelt na de anderen. Verkoop je?',
+    yes: (r) => { S.engine -= 3; gainLine(r, 'Je motor verkocht aan een raceteam', kub(150000)); return { text: 'Je verkocht je motor. Je snelheid is nu ' + speed() + '.' }; },
+    no: said('het raceteam') }) },
+  { id: 26, p: 1 / 40, ok: () => true, run: () => ({ tone: 'info', text: 'Je zag onderweg een prachtige komeet. Verder gebeurde er niets.' }) },
+  { id: 27, p: 1 / 40, ok: () => true, run: (r) => { const a = tonsMoney(); gainLine(r, 'Fooi van een tevreden klant', a); return { text: 'Een tevreden klant gaf je een fooi van ' + fmt(a) + '.' }; } },
+  // 28: je laatste aandelen (de laatste beurs in de lijst) verkopen voor 115% van de koers, zonder commissie.
+  { id: 28, p: 1 / 40, ok: () => debtPaid() && S.shares.some((n, i) => n > 0 && S.stocks[i].price > 0), run: () => {
+    let i = S.shares.length - 1; while (!(S.shares[i] > 0 && S.stocks[i].price > 0)) i--;
+    const n = S.shares[i], each = round2(S.stocks[i].price * 1.15), total = round2(n * each);
+    return { ask: true, kind: 'veilig', title: 'Een belegger',
+      text: 'Een belegger wil je ' + nf.format(n) + ' aandelen van ' + PLANETS[i].name + ' kopen voor ' + fmt2(each) + ' per aandeel. Dat is 15% meer dan de koers (' + fmt2(S.stocks[i].price) + '). Je krijgt ' + fmt(total) + '. Verkoop je?',
+      yes: (r) => { S.shares[i] = 0; S.shareCost[i] = 0; gainLine(r, 'Aandelen van ' + PLANETS[i].name + ' verkocht', total); return { text: 'Je verkocht je aandelen van ' + PLANETS[i].name + ' voor ' + fmt(total) + '.' }; },
+      no: said('de belegger') };
+  } },
+  // 29: aandelen van de vertrekplaneet voor 80% van de koers. Budget: 25% van je geld en spaargeld, hoogstens 2 miljoen kubar.
+  { id: 29, p: 1 / 40, ok: (r) => debtPaid() && S.stocks[r.from].price > 0 && Math.min(0.25 * Math.max(0, S.cash + S.savings), kub(2e6)) >= S.stocks[r.from].price * 0.8, run: (r) => {
+    const i = r.from, each = round2(S.stocks[i].price * 0.8), n = Math.floor(Math.min(0.25 * Math.max(0, S.cash + S.savings), kub(2e6)) / each), cost = round2(n * each);
+    return { ask: true, kind: 'aandelen', cost, title: 'Aandelen met korting',
+      text: 'Een makelaar verkoopt aandelen van ' + PLANETS[i].name + ' met 20% korting: ' + fmt2(each) + ' per aandeel in plaats van ' + fmt2(S.stocks[i].price) + '. Je kunt er ' + nf.format(n) + ' kopen voor ' + fmt(cost) + '. Koop je ze?',
+      yes: (rr) => { payLine(rr, nf.format(n) + ' aandelen van ' + PLANETS[i].name + ' met korting', cost); S.shares[i] += n; S.shareCost[i] += cost; return { text: 'Je kocht ' + nf.format(n) + ' aandelen van ' + PLANETS[i].name + ' voor ' + fmt(cost) + '.' }; },
+      no: said('de aandelen met korting') };
+  } },
+  // 30: toeristen betalen 5.000 kubar per plaats van het origineel (8 passagiers = 6 plaatsen) en vullen je schip.
+  // De passagiers stappen hier pas na de gebeurtenissen in (zie departRest): deze reis kunnen er dus geen anderen mee.
+  { id: 30, p: 1 / 40, ok: () => ship().seats > 0, run: (r) => {
+    const a = kub(Math.round(5000 * ship().seats / 0.75));
+    gainLine(r, 'Toeristen huurden al je plaatsen', a); r.paxFull = true;
+    return { text: 'Een groep toeristen huurde al je ' + ship().seats + ' plaatsen voor ' + fmt(a) + '. Er was geen plaats meer voor andere passagiers.' };
+  } },
+  // 31: 1.750 kubar per eenheid brandstof (3 liter), en de helft van je brandstof (naar beneden afgerond) is weg.
+  { id: 31, p: 1 / 40, ok: () => S.fuel >= 2, run: () => {
+    const a = kub(Math.round(1750 * S.fuel / 3)), left = Math.floor(S.fuel / 2);
+    return { ask: true, kind: 'veilig', title: 'Brandstof verkopen',
+      text: 'Een schip zonder brandstof roept om hulp. De kapitein wil de helft van je brandstof (' + (S.fuel - left) + ' liter) kopen voor ' + fmt(a) + '. Je houdt dan ' + left + ' liter. Heb je onderweg te weinig, dan haalt een sleepboot je op. Dat is duur en je komt later aan. Verkoop je?',
+      yes: (r) => { S.fuel = left; gainLine(r, 'Brandstof verkocht aan een schip in nood', a); return { text: 'Je verkocht de helft van je brandstof voor ' + fmt(a) + '.' }; },
+      no: said('het schip zonder brandstof') };
+  } },
+  // 32 en 35: je hele lading voor 3V en 2V.
+  { id: 32, p: 1 / 40, ok: () => cargoUsed() > 0, run: () => {
+    const v = eventV();
+    return { ask: true, kind: 'veilig', title: 'Een fabriek in nood',
+      text: 'Een fabriek heeft dringend goederen nodig. Ze kopen je hele lading (' + cargoUsed() + ' kratten) voor ' + fmt(3 * v) + ': drie keer wat je ervoor betaalde. Verkoop je?',
+      yes: (r) => { dropCargo(); gainLine(r, 'Je lading verkocht aan een fabriek', 3 * v); return { text: 'Je verkocht je lading voor ' + fmt(3 * v) + '.' }; },
+      no: said('de fabriek') };
+  } },
+  // 33: je vrije plaats vullen met het duurste goed, aan 100 kubar per ton (250 kubar per krat). Alleen met cash
+  // (zoals kopen op de markt), en alleen als je dat goed nog niet hebt.
+  { id: 33, p: 1 / 40, ok: () => !S.cargo[exotic()] && cargoUsed() < ship().cargo && S.cash >= kub(250), run: () => {
+    const g = exotic(), each = kub(250), n = Math.min(ship().cargo - cargoUsed(), Math.floor(S.cash / each));
+    return { ask: true, kind: 'veilig', cost: n * each, title: 'Goedkope ' + goodName(g),
+      text: 'Een handelaar verkoopt ' + goodName(g) + ' voor maar ' + fmt(each) + ' per krat. Je kunt er ' + n + ' kopen voor ' + fmt(n * each) + '. Koop je ze?',
+      yes: () => { S.cash -= n * each; S.cargo[g] = { qty: n, avg: each }; return { text: 'Je kocht ' + n + ' kratten ' + goodName(g) + ' voor ' + fmt(n * each) + '.' }; },
+      no: said('de goedkope ' + goodName(g)) };
+  } },
+  // 34: je lading ruilen voor een vol laadruim van een goed dat je niet hebt (de aankoopwaarde V wordt verdeeld).
+  { id: 34, p: 1 / 40, ok: () => GOODS.some((_, g) => !S.cargo[g]), run: () => {
+    const g = pick(GOODS.map((_, i) => i).filter((i) => !S.cargo[i])), v = eventV(), n = ship().cargo, empty = !cargoUsed();
+    return { ask: true, kind: empty ? 'veilig' : 'ruil', title: 'Ruilen',
+      text: empty ? 'Een handelaar wil van zijn ' + goodName(g) + ' af. Je laadruim is leeg: hij geeft je ' + n + ' kratten voor niets. Neem je ze?'
+        : 'Een handelaar wil je hele lading (' + cargoUsed() + ' kratten) ruilen voor een vol laadruim ' + goodName(g) + ' (' + n + ' kratten). Ruil je?',
+      yes: () => { dropCargo(); S.cargo[g] = { qty: n, avg: v / n }; return { text: 'Je hebt nu ' + n + ' kratten ' + goodName(g) + ' aan boord.' }; },
+      no: said('de ruil') };
+  } },
+  { id: 35, p: 1 / 40, ok: () => cargoUsed() > 0, run: () => {
+    const v = eventV();
+    return { ask: true, kind: 'veilig', title: 'Een handelaar',
+      text: 'Een handelaar wil je hele lading (' + cargoUsed() + ' kratten) kopen voor ' + fmt(2 * v) + ': twee keer wat je ervoor betaalde. Verkoop je?',
+      yes: (r) => { dropCargo(); gainLine(r, 'Je lading verkocht aan een handelaar', 2 * v); return { text: 'Je verkocht je lading voor ' + fmt(2 * v) + '.' }; },
+      no: said('de handelaar') };
+  } },
+  { id: 36, p: 1 / 40, ok: () => true, run: () => ({ tone: 'info', text: 'Een journalist schreef een mooi artikel over je bedrijf. Iedereen praat erover, maar het levert niets op.' }) },
+  // 37: een kleine uitbreiding (zie upgradeShip) voor (1 tot 100) × (1 tot 100) × 6 kubar, zoals bij Pixelon.
+  { id: 37, p: 1 / 40, ok: () => true, run: () => {
+    const price = Math.max(1, kub(rint(1, 100) * rint(1, 100) * 6)), kind = rint(0, 3);
+    return { ask: true, kind: 'veilig', cost: price, title: 'Een monteur',
+      text: 'Een monteur biedt je ' + UPGRADE_TEXT[kind] + ' aan voor ' + fmt(price) + '.' + costNote(price) + ' Neem je het?',
+      yes: (r) => { payLine(r, 'Een monteur onderweg', price); return { text: 'Je schip kreeg ' + upgradeShip(kind) + '.' }; },
+      no: said('de monteur') };
+  } },
+  // 38: Q en een bemanningslid minder (minder loon). 1 kans op 2: hij bedenkt zich, je betaalt 2Q, komt later aan en je geluk wordt 45.
+  { id: 38, p: 1 / 40, ok: () => ship().crew > 1, run: () => {
+    const q = tonsMoney(), per = WAGE + (S.wageAdd || 0);
+    return { ask: true, kind: 'gok', cost: q, title: 'Een bemanningslid wil weg',
+      text: 'Een bemanningslid wil stoppen en vraagt een afscheidspremie van ' + fmt(q) + '. Daarna betaal je elke week ' + fmt(per) + ' minder loon. Maar met 1 kans op 2 bedenkt hij zich en eist hij het dubbele.' + costNote(q) + ' Betaal je?',
+      yes: (r) => {
+        if (rint(1, 2) === 1) { payLine(r, 'Afscheidspremie (dubbel)', 2 * q); hazard(r); r.luck = 45; return { tone: 'bad', text: 'Hij bedacht zich, eiste ' + fmt(2 * q) + ' en legde het werk stil. Hij bleef aan boord en je komt later aan.' }; }
+        payLine(r, 'Afscheidspremie', q); S.extra = S.extra || {}; S.extra.crew = (S.extra.crew || 0) - 1;
+        return { text: 'Het bemanningslid ging weg. Je betaalt voortaan ' + fmt(per) + ' minder loon per week.' };
+      },
+      no: said('de afscheidspremie') };
+  } },
+  // 39: Q betalen, later aankomen en geluk 45 (een oplichter).
+  { id: 39, p: 1 / 40, ok: () => true, run: () => {
+    const q = tonsMoney();
+    return { ask: true, kind: 'gift', cost: q, title: 'Een geheime route',
+      text: 'Een man verkoopt een kaart met een geheime, snellere route. Hij vraagt ' + fmt(q) + '.' + costNote(q) + ' Koop je de kaart?',
+      yes: (r) => { payLine(r, 'Een kaart met een geheime route', q); hazard(r); r.luck = 45; return { tone: 'bad', text: 'De route was niet sneller, maar trager. Je betaalde ' + fmt(q) + ' en komt later aan.' }; },
+      no: said('de geheime route') };
+  } },
+  // 40: Q voor 100 kubar minder loon per persoon. 1 kans op 5: in de plaats daarvan al het loon meteen betalen, 100 kubar
+  // meer loon en geluk 45. Het loon zakt niet onder 100 kubar per persoon (een schatting).
+  { id: 40, p: 1 / 40, ok: () => WAGE + (S.wageAdd || 0) > kub(100), run: () => {
+    const q = tonsMoney();
+    return { ask: true, kind: 'gok', cost: q, title: 'Een bonus voor je bemanning',
+      text: 'Je bemanning wil een bonus van ' + fmt(q) + '. In ruil krijgen ze voortaan ' + fmt(kub(100)) + ' minder loon per persoon per week. Met 1 kans op 5 gaat het mis: dan worden ze boos.' + costNote(q) + ' Betaal je de bonus?',
+      yes: (r) => {
+        if (rint(1, 5) === 1) {
+          const owed = S.wageDue;
+          if (owed > 0) payLine(r, 'Al het loon meteen betaald', owed);
+          S.wageDue = 0; S.wageAdd = (S.wageAdd || 0) + kub(100); r.luck = 45;
+          return { tone: 'bad', text: 'Je bemanning werd boos. Je moest al het loon meteen betalen en het loon stijgt met ' + fmt(kub(100)) + ' per persoon.' };
+        }
+        payLine(r, 'Bonus voor je bemanning', q); S.wageAdd = (S.wageAdd || 0) - kub(100);
+        return { text: 'Je betaalde de bonus. Het loon is nu ' + fmt(WAGE + S.wageAdd) + ' per persoon per week.' };
+      },
+      no: said('de bonus') };
+  } },
+  // 41: Q krijgen voor een pakket. 1 kans op 4: 2Q boete, later aankomen en geluk 45.
+  { id: 41, p: 1 / 40, ok: () => true, run: () => {
+    const q = tonsMoney();
+    return { ask: true, kind: 'gok', amount: q, title: 'Een pakket',
+      text: 'Een klant betaalt je ' + fmt(q) + ' om een pakket mee te nemen. Hij zegt niet wat erin zit. Met 1 kans op 4 is het verboden waar: dan betaal je ' + fmt(2 * q) + ' boete en kom je later aan. Neem je het mee?',
+      yes: (r) => {
+        gainLine(r, 'Betaald om een pakket mee te nemen', q);
+        if (rint(1, 4) > 1) return { text: 'Je bracht het pakket weg en kreeg ' + fmt(q) + '.' };
+        payLine(r, 'Boete voor verboden waar', 2 * q); hazard(r); r.luck = 45;
+        return { tone: 'bad', text: 'Het pakket was gestolen. De politie hield je op. Je betaalde ' + fmt(2 * q) + ' boete en komt later aan.' };
+      },
+      no: said('het pakket') };
+  } },
+  { id: 42, p: 1 / 40, ok: () => true, run: (r) => sabotageOffer(r, true, 'Sabotage', 'Een monteur wil de motoren van je concurrenten saboteren.') },
   { id: 43, p: 1 / 40, ok: () => true, run: (r) => { r.delay /= 2; return { text: 'Je vond een kortere route. Je komt sneller aan.' }; } },
+  { id: 44, p: 1 / 40, ok: () => true, run: (r) => detourOffer(r, 'Een andere bestemming',
+    (q, t, was) => 'Een klant betaalt je ' + q + ' als je zijn goederen naar ' + t + ' brengt. Dan vlieg je niet naar ' + was + '. Doe je het?',
+    (t, q) => 'Je bracht de goederen naar ' + t + ' en kreeg ' + q + '.') },
+  // 45: naar een andere planeet. 1 kans op 4: je krijgt Q.
+  { id: 45, p: 1 / 40, ok: () => true, run: (r) => {
+    const q = tonsMoney(), t = otherPlanet(r), was = r.to;
+    return { ask: true, kind: 'omweg', amount: q, planet: t, title: 'Een reiziger',
+      text: 'Een reiziger vraagt of je hem naar ' + PLANETS[t].name + ' brengt in plaats van naar ' + PLANETS[was].name + '. Hij belooft je misschien iets te betalen. Doe je het?',
+      yes: (rr) => {
+        rr.to = t;
+        if (rint(1, 4) > 1) return { tone: 'info', text: 'Je bracht de reiziger naar ' + PLANETS[t].name + '. Hij betaalde je niets.' };
+        gainLine(rr, 'De reiziger betaalde je', q);
+        return { text: 'Je bracht de reiziger naar ' + PLANETS[t].name + '. Hij betaalde je ' + fmt(q) + '.' };
+      },
+      no: said('de reiziger') };
+  } },
+  { id: 46, p: 1 / 40, ok: () => true, run: (r) => detourOffer(r, 'Dringende medicijnen',
+    (q, t, was) => 'Een ziekenhuis op ' + t + ' heeft dringend medicijnen nodig. Ze betalen je ' + q + ' als je naar ' + t + ' vliegt in plaats van naar ' + was + '. Doe je het?',
+    (t, q) => 'Je bracht de medicijnen naar ' + t + ' en kreeg ' + q + '.') },
+  // 47: Q krijgen. 1 kans op 4: een omweg, later aankomen en geluk 45.
+  { id: 47, p: 1 / 40, ok: () => true, run: () => {
+    const q = tonsMoney();
+    return { ask: true, kind: 'gok', amount: q, title: 'Een pakje',
+      text: 'Een man vraagt of je een pakje meeneemt. Hij betaalt ' + fmt(q) + '. Met 1 kans op 4 is het gevaarlijk: dan moet je omvliegen en kom je later aan. Neem je het mee?',
+      yes: (r) => {
+        gainLine(r, 'Betaald om een pakje mee te nemen', q);
+        if (rint(1, 4) > 1) return { text: 'Je nam het pakje mee en kreeg ' + fmt(q) + '.' };
+        r.to = otherPlanet(r); hazard(r); r.luck = 45;
+        return { tone: 'bad', text: 'Het pakje trok piraten aan. Je moest uitwijken naar ' + PLANETS[r.to].name + ' en komt later aan.' };
+      },
+      no: said('het pakje') };
+  } },
 ];
 // Slecht nieuws, in de volgorde van het origineel. Met een verzekering betaal je geen schade en verlies je geen lading.
 // Een vertraging, een hogere rente of een omweg krijg je ook met een verzekering (OPERATIONS).
@@ -5380,6 +5718,196 @@ function eventTest(errors) {
   return { step: 'gebeurtenissen', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', Kadet ' + print + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Goed nieuws in Kapitein (EVENTS 2 tot 47): elke gebeurtenis met haar effect. Een aanbod proberen we met ja en met nee.
+function goodEventTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep, endWeek, answerOffer };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  const ev = (id) => GOOD_SCAN.find((x) => x.id === id);
+  const blank = () => ({ from: 0, to: 1, lines: [], news: [], ids: [], delay: 1 });
+  const fresh = (seed, model) => {
+    newGame(20, 'normaal', seed, 'kapitein', model); S.week = 5; S.cash = 1e5; S.savings = 0; S.loan = 0; S.wageDue = 0; S.taxDue = 0;
+    S.fuel = ship().tank; S.next = []; S.events = [];
+  };
+  // Voert gebeurtenis id uit. yes: het antwoord op een aanbod.
+  const go = (id, yes) => { const r = blank(); const res = ev(id).run(r); const out = res && res.ask ? (yes ? res.yes(r) : res.no(r)) : res; return { r, res, out }; };
+  const cargo = (qty, avg, g = 0) => { S.cargo = { [g]: { qty, avg } }; };
+  try {
+    // De volgorde van het origineel: 2 tot 47, goed nieuws 2 tot 5 met 1 kans op 10, de rest 1 op 40.
+    const ids = GOOD_SCAN.map((x) => x.id);
+    c.order = ids.join() === Array.from({ length: 46 }, (_, i) => i + 2).join() && GOOD_SCAN.every((x) => x.p === (x.id <= 5 ? 1 / 10 : 1 / 40));
+    // 2: je schip 200 ton groter voor 25.000 tot 100.000 kubar, en 25.000 kubar meer krediet.
+    fresh(1001); let L0 = creditLimit(), t0 = ship().tons, cash0 = S.cash; let x = go(2, true);
+    const two = S.ship === 1 && ship().tons === t0 + 200 && creditLimit() === L0 + kub(25000) && cash0 - S.cash === x.res.cost
+      && x.res.cost >= kub(25000) && x.res.cost <= kub(100000) && x.res.kind === 'schip';
+    fresh(1001); go(2, false);
+    c.ship = two && S.ship === 0 && creditLimit() === L0;
+    // 3: 50 ton opslag meer (20 kratten), verzekeringsbereik +5 en 25.000 kubar meer krediet, voor 15.000 tot 50.000 kubar.
+    fresh(1002); L0 = creditLimit(); const ins0 = insRange(); cash0 = S.cash; x = go(3, true);
+    c.store = storeCap() === 40 && insRange() === ins0 + 5 && creditLimit() === L0 + kub(25000) && cash0 - S.cash === x.res.cost && x.res.cost >= kub(15000) && x.res.cost <= kub(50000);
+    // 7: verzekeringsbereik −5, en de volgende premie is laag: bereik + 0 tot 1.000 kubar in het origineel (hier 10 × bereik + 0 tot 190).
+    fresh(1003); const r7 = insRange(); go(7, true); rollNoise();
+    c.insurance = insRange() === r7 - 5 && S.insBase >= kub(insRange() * 10) && S.insBase <= kub(insRange() * 10 + 190) && S.insNext === undefined;
+    // 11: 50.000 kubar erbij van Flitskrediet (schuld én geld) en 100.000 kubar meer limiet. 12: 50.000 kubar meer limiet.
+    fresh(1004); const f0 = S.flits, fl0 = flitsLimit(); cash0 = S.cash; go(11, true);
+    const eleven = S.flits === f0 + kub(50000) && S.cash === cash0 + kub(50000) && flitsLimit() === fl0 + kub(100000);
+    go(12, true);
+    c.flits = eleven && flitsLimit() === fl0 + kub(150000);
+    // 16: gratis 25 ton opslag (10 kratten) en verzekeringsbereik +5.
+    fresh(1005); const i16 = insRange(); go(16, true);
+    c.store16 = storeCap() === 30 && insRange() === i16 + 5;
+    // 17: de smokkelaar koopt je lading voor 4V. 1 kans op 5: nog eens 7V boete en geluk 45.
+    let ok17 = true, caught17 = 0;
+    for (let k = 0; k < 60; k++) {
+      fresh(1100 + k); cargo(10, 100); cash0 = S.cash; x = go(17, true);
+      const caught = S.cash === cash0 + 4000 - 7000;
+      if (caught) caught17++;
+      if (!(caught ? x.r.luck === 45 : S.cash === cash0 + 4000 && x.r.luck === undefined) || cargoUsed()) ok17 = false;
+    }
+    c.smuggle = ok17 && caught17 > 4 && caught17 < 22;
+    // 18: een vol laadruim van het duurste goed, met de aankoopwaarde verdeeld. 1 kans op 5: alles weg en 50.000 kubar boete.
+    let ok18 = true, lost18 = 0; const ex = GOODS.reduce((a, g, i) => (g.base > GOODS[a].base ? i : a), 0);
+    for (let k = 0; k < 40; k++) {
+      fresh(1200 + k); cargo(10, 100); cash0 = S.cash; go(18, true);
+      if (!cargoUsed()) { lost18++; if (S.cash !== cash0 - kub(50000)) ok18 = false; }
+      else if (!(S.cargo[ex].qty === ship().cargo && Math.abs(S.cargo[ex].avg - 1000 / ship().cargo) < 1e-9 && S.cash === cash0)) ok18 = false;
+    }
+    c.exotic = ok18 && lost18 > 2 && lost18 < 16 && ex === 11;
+    // 19: Q inzetten, 1 kans op 4 op 6Q. 21: Q inzetten, 2 kansen op 3 op 3Q (anders geluk 45).
+    let win19 = 0, win21 = 0, gambleOk = true;
+    for (let k = 0; k < 80; k++) {
+      fresh(1300 + k); cash0 = S.cash; x = go(19, true); const q = x.res.cost;
+      if (S.cash === cash0 + 5 * q) win19++; else if (S.cash !== cash0 - q) gambleOk = false;
+      fresh(1400 + k); cash0 = S.cash; x = go(21, true); const q2 = x.res.cost;
+      if (S.cash === cash0 + 2 * q2) win21++; else if (S.cash !== cash0 - q2 || x.r.luck !== 45) gambleOk = false;
+    }
+    c.gamble = gambleOk && win19 > 8 && win19 < 34 && win21 > 40 && win21 < 70;
+    // 20 en 23: betalen zonder iets terug (Q en de helft van Q). Nee: niets.
+    fresh(1500); cash0 = S.cash; x = go(20, true); const pay20 = cash0 - S.cash === x.res.cost;
+    fresh(1500); cash0 = S.cash; x = go(23, true); const pay23 = cash0 - S.cash === x.res.cost && x.res.cost % 1 === 0;
+    fresh(1500); cash0 = S.cash; go(20, false); go(23, false);
+    c.payNothing = pay20 && pay23 && S.cash === cash0;
+    // 22 en 42: sabotage. Lukt het, dan verliest elke concurrent floor(1,5 × 2 tot 3 × zijn tonnage × Q / jouw tonnage).
+    // 1 kans op 5: je betaalt nog eens 4Q boete (42: en je komt later aan).
+    let sabOk = true, sabCaught = 0;
+    for (let k = 0; k < 50; k++) {
+      fresh(1600 + k); const ai0 = S.ais.map((a) => a.cash); cash0 = S.cash; const id = k % 2 ? 42 : 22; x = go(id, true); const q = x.res.cost;
+      const losses = S.ais.map((a, j) => ai0[j] - a.cash);
+      if (cash0 - S.cash === 5 * q) { sabCaught++; if (losses.some((l) => l !== 0) || (id === 42 && x.r.delay !== 2)) sabOk = false; }
+      else if (cash0 - S.cash !== q || losses.some((l, j) => { const b = Math.floor(aiShip(S.ais[j]).tons * q / ship().tons); return l < Math.floor(3 * b) || l > Math.floor(4.5 * b); })) sabOk = false;
+    }
+    c.sabotage = sabOk && sabCaught > 2 && sabCaught < 20;
+    // 24: je lading weggeven: geluk 85 en het vorige nieuws telt als goed.
+    fresh(1700); cargo(10, 100); x = go(24, true);
+    c.give = !cargoUsed() && x.r.luck === 85 && x.r.luckGood === true;
+    // 25: 150.000 kubar voor 3 motorpunten, alleen met een motor van 5 of meer (snelheid 6: motor = snelheid − 1).
+    fresh(1800); cash0 = S.cash; const e0 = speed(); const ok25 = ev(25).ok(blank()); go(25, true);
+    const sold = S.cash === cash0 + kub(150000) && speed() === e0 - 3;
+    fresh(1801, 3); // de Schildpad: motor 2
+    c.engine = ok25 && sold && !ev(25).ok(blank());
+    // 28: je laatste aandelen verkopen voor 115% van de koers. 29: aandelen van de vertrekplaneet voor 80%, voor hoogstens
+    // 25% van je geld en spaargeld (en hoogstens 2 miljoen kubar). Alleen als de beurs voor jou open is.
+    fresh(1900); S.flits = 0; S.shares[2] = 10; S.shares[5] = 4; S.shareCost[5] = 99; cash0 = S.cash; const p5 = S.stocks[5].price;
+    go(28, true);
+    const sell28 = S.shares[5] === 0 && S.shareCost[5] === 0 && S.shares[2] === 10 && Math.abs(S.cash - cash0 - 4 * round2(p5 * 1.15)) < 0.01;
+    fresh(1901); S.flits = 0; S.cash = 40000; S.savings = 20000; const p0 = round2(S.stocks[0].price * 0.8), n29 = Math.floor(15000 / p0);
+    go(29, true);
+    const buy29 = S.shares[0] === n29 && Math.abs(S.cash - (40000 - n29 * p0)) < 0.01 && S.loan === 0;
+    fresh(1902); S.flits = 1000; S.debtPaid = null; S.shares[3] = 5;
+    c.shares = sell28 && buy29 && !ev(28).ok(blank()) && !ev(29).ok(blank());
+    // 30: 5.000 kubar per plaats van het origineel (8 passagiers = 6 plaatsen). Dan kunnen er geen andere passagiers mee.
+    fresh(2000); cash0 = S.cash; x = go(30, true);
+    const h30 = (S.planet + 2) % PLANETS.length;
+    const rep30 = { from: S.planet, to: h30, week: S.week, lines: [], rivals: [], incident: null, stayed: false, tax: { ex: 0, pax: 0, im: 0 }, news: [], ids: [], delay: 1, paxFull: true };
+    const cash30 = S.cash; departRest(rep30, h30);
+    c.tourists = cash30 === cash0 + kub(Math.round(5000 * ship().seats / 0.75)) && x.r.paxFull && rep30.tax.pax === 0 && !rep30.lines.some(([t]) => /passagiers betaalden/.test(t));
+    // 31: brandstof × 1.750 kubar per eenheid (3 liter) en de helft van je brandstof weg.
+    fresh(2100); S.fuel = 120; cash0 = S.cash; go(31, true);
+    c.fuelSale = S.fuel === 60 && S.cash === cash0 + kub(1750 * 40);
+    // 32 en 35: je hele lading voor 3V of 2V.
+    fresh(2200); cargo(10, 100); cash0 = S.cash; go(32, true); const v3 = S.cash === cash0 + 3000 && !cargoUsed();
+    cargo(10, 100); cash0 = S.cash; go(35, true);
+    c.sellAll = v3 && S.cash === cash0 + 2000 && !cargoUsed();
+    // 33: je vrije plaats vullen met het duurste goed aan 100 kubar per ton (250 kubar per krat).
+    fresh(2300); cargo(10, 100, 2); cash0 = S.cash; go(33, true);
+    c.cheapExotic = S.cargo[ex].qty === ship().cargo - 10 && S.cargo[ex].avg === kub(250) && S.cash === cash0 - (ship().cargo - 10) * kub(250) && !ev(33).ok(blank());
+    // 34: een vol laadruim van een goed dat je niet hebt, met dezelfde aankoopwaarde.
+    fresh(2400); cargo(10, 100, 3); go(34, true);
+    const g34 = +Object.keys(S.cargo)[0];
+    c.swap = Object.keys(S.cargo).length === 1 && g34 !== 3 && S.cargo[g34].qty === ship().cargo && Math.abs(S.cargo[g34].avg * ship().cargo - 1000) < 1e-6;
+    // 37: een kleine uitbreiding (motor, laadruim, plaats of tank) voor (1 tot 100) × (1 tot 100) × 6 kubar.
+    fresh(2500); const before37 = JSON.stringify([S.engine, S.extra]); cash0 = S.cash; x = go(37, true);
+    c.upgrade = JSON.stringify([S.engine, S.extra]) !== before37 && cash0 - S.cash === x.res.cost && x.res.cost >= kub(6) && x.res.cost <= kub(60000);
+    // 38: Q en een bemanningslid minder, of (1 kans op 2) 2Q, later aankomen en geluk 45.
+    let crewOk = true, crewLeft = 0;
+    for (let k = 0; k < 30; k++) {
+      fresh(2600 + k); const cr = ship().crew; cash0 = S.cash; x = go(38, true); const q = x.res.cost;
+      if (ship().crew === cr - 1) { crewLeft++; if (cash0 - S.cash !== q) crewOk = false; }
+      else if (cash0 - S.cash !== 2 * q || x.r.delay !== 2 || x.r.luck !== 45) crewOk = false;
+    }
+    c.crew = crewOk && crewLeft > 6 && crewLeft < 24;
+    // 39: Q betalen, later aankomen en geluk 45.
+    fresh(2700); cash0 = S.cash; x = go(39, true);
+    c.scam = cash0 - S.cash === x.res.cost && x.r.delay === 2 && x.r.luck === 45;
+    // 40: Q voor 100 kubar minder loon per persoon, of (1 kans op 5) al het loon meteen betalen, 100 kubar meer loon en geluk 45.
+    let wageOk = true, wageBad = 0;
+    for (let k = 0; k < 40; k++) {
+      fresh(2800 + k); S.wageDue = 2 * wage(); const owed = S.wageDue; cash0 = S.cash; x = go(40, true);
+      if (S.wageAdd === kub(100)) { wageBad++; if (cash0 - S.cash !== owed || S.wageDue !== 0 || x.r.luck !== 45) wageOk = false; }
+      else if (S.wageAdd !== -kub(100) || cash0 - S.cash !== x.res.cost || S.wageDue !== owed) wageOk = false;
+    }
+    c.wage = wageOk && wageBad > 2 && wageBad < 18;
+    // 41: Q krijgen, 1 kans op 4 op 2Q boete en later aankomen. 47: Q krijgen, 1 kans op 4 op een omweg en later aankomen.
+    let pkgOk = true, pkgBad = 0;
+    for (let k = 0; k < 40; k++) {
+      fresh(2900 + k); cash0 = S.cash; x = go(41, true); let q = x.res.amount;
+      if (S.cash === cash0 - q) { pkgBad++; if (x.r.delay !== 2 || x.r.luck !== 45) pkgOk = false; } else if (S.cash !== cash0 + q) pkgOk = false;
+      fresh(3000 + k); cash0 = S.cash; x = go(47, true); q = x.res.amount;
+      if (S.cash !== cash0 + q) pkgOk = false;
+      if (x.r.to !== 1 && (x.r.to === 0 || x.r.delay !== 2 || x.r.luck !== 45)) pkgOk = false;
+      if (x.r.to !== 1) pkgBad++;
+    }
+    c.parcel = pkgOk && pkgBad > 8 && pkgBad < 36;
+    // 43: de vertraging halveert. 44 en 46: Q en een andere bestemming. 45: een andere bestemming, 1 kans op 4 op Q.
+    fresh(3100); cash0 = S.cash; x = go(44, true); const to44 = x.r.to !== 1 && x.r.to !== 0 && S.cash === cash0 + x.res.amount;
+    cash0 = S.cash; x = go(46, true); const to46 = x.r.to !== 1 && x.r.to !== 0 && S.cash === cash0 + x.res.amount;
+    cash0 = S.cash; x = go(45, true); const to45 = x.r.to !== 1 && (S.cash === cash0 || S.cash === cash0 + x.res.amount);
+    cash0 = S.cash; x = go(44, false);
+    c.reroute = to44 && to46 && to45 && x.r.to === 1 && S.cash === cash0;
+    // 4, 5, 6, 14, 27: meteen. 26 en 36: alleen een bericht.
+    fresh(3200); S.wageDue = 500; S.taxDue = 300; const e6 = S.engine; cash0 = S.cash;
+    go(4); go(5); go(6); const s26 = JSON.stringify(S); go(26); go(36); const same = JSON.stringify(S) === s26;
+    x = go(27);
+    c.immediate = S.wageDue === 0 && S.taxDue === 0 && S.engine === e6 + 1 && same && S.cash > cash0 && !x.res.ask;
+    // Meer dan één gebeurtenis bij één vertrek: na een aanbod gaat de reeks verder.
+    let many = null;
+    answerOffer = (o) => o.kind !== 'route';
+    for (let k = 0; k < 400 && !many; k++) {
+      fresh(3300 + k); S.luck = 95; cargo(10, 100); lastReport = null; depart((S.planet + 2) % PLANETS.length);
+      if (lastReport && lastReport.ids.length > 1) many = lastReport;
+    }
+    c.many = !!many && many.news.length === many.ids.length && S.week === 6;
+    // Een vertrek met een aanbod uit het echte spel wacht op Ja of Nee in een venster.
+    answerOffer = null;
+    let waited = false;
+    for (let k = 0; k < 400 && !waited; k++) {
+      fresh(3300 + k); S.luck = 95; cargo(10, 100); lastReport = null; depart((S.planet + 2) % PLANETS.length);
+      if (!$('#overlay').hidden && $('#overlay [data-offer="ja"]')) {
+        waited = S.week === 5;
+        $('#overlay [data-offer="nee"]').click();
+        waited = waited && S.week === 6 && $('#overlay').hidden;
+      }
+      closeDialog();
+    }
+    c.waits = waited;
+  } catch (e) { errors.push('goed nieuws: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; endWeek = keep.endWeek; answerOffer = keep.answerOffer; closeDialog(); }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'goed nieuws', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 function spanningTest(errors) {
   const c = {};
   const errors0 = errors.length;
@@ -5586,6 +6114,7 @@ async function selfTest() {
   steps.push(visitTest(errors));
   steps.push(storeTest(errors));
   steps.push(eventTest(errors));
+  steps.push(goodEventTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
