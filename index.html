@@ -564,16 +564,13 @@ function quote(p, g, q, dir, start) {
   return { total: Math.round(total), s };
 }
 
-// Basispremie: elke week een toevalsbedrag tussen €1,50 en €101,50 (origineel 15 + toeval 0..1000 kubar, 82:283a, 82:2852).
-// Daarbovenop 1% van de waarde van je lading (geschat), en meer na elke schade.
+// Verzekering zoals in het origineel (OPERATIONS): elke week een nieuwe premie tussen het bereik en 1.000 × het bereik.
+// Het bereik is 15 kubar voor het kleinste schip en groeit met het schip (+6 per klasse). Bedragen gedeeld door 10:
+// € 1,50 tot € 1.500 voor de Kruimel. Je lading speelt geen rol. Een verzekering dekt het hele verlies.
+// Nieuw: op Kaskado is de premie 30% lager.
+const insRange = () => 15 + 6 * S.ship;
 function premium() {
-  return Math.round(((S.insBase ?? 50) + 0.01 * cargoValue()) * (1 + 0.15 * S.claims) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1));
-}
-const uninsuredCargo = () => S.insured ? Math.max(0, Math.round(cargoValue()) - (S.insuredValue || 0)) : Math.round(cargoValue());
-function insuranceTopUp() {
-  const extra = uninsuredCargo();
-  if (!S.insured || extra <= 0) return 0;
-  return Math.max(1, Math.round(0.01 * extra * (1 + 0.15 * S.claims) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
+  return Math.max(1, Math.round((S.insBase ?? 50) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
 }
 const adsBase = () => 60 * (S.ship + 1);
 // Passagiers zoals in het origineel (OPERATIONS). De vraag is toeval tot je aantal plaatsen, plus reclame: het budget / 12,5
@@ -617,7 +614,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
     v: 1, rng: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
     week: 1, weeks, level, mode,
     planet: 0, cash: mode === 'kadet' ? START_CASH : o.cash, savings: 0, loan: 0, loanRate: LOAN_RATE, loanMax: CREDIT_BASE, ship: 0, engine: 0,
-    fuel: SHIPS[0].tank, cargo: {}, bought: {}, wageDue: 0, insured: false, insuredValue: 0, claims: 0,
+    fuel: SHIPS[0].tank, cargo: {}, bought: {}, wageDue: 0, insured: false,
     adsPax: 0, adsGoods: 0, ticket: 45,
     shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), stockWeek: 0,
     // Beurs zoals in het origineel (ECONOMY): 1.700 − 100 × planeet kubar, trend 50.
@@ -645,7 +642,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
 function rollNoise() {
   S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
   S.fuelPrices = PLANETS.map(() => rint(FUEL_RANGE * 10, FUEL_RANGE * 100) / 10);
-  S.insBase = rint(15, 1015) / 10;
+  S.insBase = rint(insRange(), insRange() * 1000) / 10;
 }
 
 function computeAvail(adsMult) {
@@ -923,20 +920,11 @@ function payCrew() {
 }
 
 function buyInsurance() {
-  if (S.insured) {
-    const extra = insuranceTopUp();
-    if (extra <= 0) return;
-    if (extra > S.cash) return toast('Je hebt niet genoeg geld om je nieuwe lading bij te verzekeren.');
-    S.cash -= extra;
-    S.insuredValue = Math.round(cargoValue());
-    toast('Je nieuwe lading is nu ook meeverzekerd (extra premie: ' + fmt(extra) + ').');
-    save(); render();
-    return;
-  }
+  if (S.insured) return;
   const pr = premium();
   if (pr > S.cash) return toast('Je hebt niet genoeg geld voor de verzekering.');
-  S.cash -= pr; S.insured = true; S.insuredValue = Math.round(cargoValue());
-  toast(S.insuredValue > 0 ? 'Je schip en lading zijn verzekerd voor de volgende reis.' : 'Je schip is verzekerd. Koop je nog goederen? Dan kun je die bijverzekeren.');
+  S.cash -= pr; S.insured = true;
+  toast('Je schip en lading zijn verzekerd voor de volgende reis. De verzekering betaalt alle schade.');
   save(); render();
 }
 
@@ -1163,7 +1151,9 @@ function depart(dest) {
       const share = type === 'piraten' ? 0.35 : 0.15;
       for (const [g, c] of Object.entries(S.cargo)) {
         const lost = Math.floor(c.qty * share);
-        loss += lost * c.avg; c.qty -= lost;
+        loss += lost * c.avg;
+        if (S.insured) continue; // de verzekering vervangt de lading
+        c.qty -= lost;
         if (c.qty <= 0) delete S.cargo[g];
       }
       text = type === 'piraten' ? 'Piraten overvielen je schip. Ze namen 35% van je lading mee.' : 'Er was brand in je laadruim. Je verloor 15% van je lading.';
@@ -1173,20 +1163,14 @@ function depart(dest) {
       text = 'Een meteoriet raakte je schip. De herstelling kost ' + fmt(loss) + '.';
     }
     loss = Math.round(loss);
-    let paid = 0;
-    if (S.insured) {
-      paid = type === 'meteoor' ? loss : Math.min(loss, S.insuredValue);
-      if (loss > 0) S.claims++;
-    }
-    if (type === 'meteoor') {
-      const due = loss - paid;
-      if (due > Math.max(0, S.cash)) {
-        S.loan += due - Math.max(0, S.cash);
+    // Zoals in het origineel: een verzekering dekt het hele verlies.
+    const paid = S.insured ? loss : 0;
+    if (type === 'meteoor' && !S.insured) {
+      if (loss > Math.max(0, S.cash)) {
+        S.loan += loss - Math.max(0, S.cash);
         S.cash = Math.min(S.cash, 0);
         report.lines.push(['Je had te weinig geld. De rest van de herstelling staat nu op je lening.', null]);
-      } else S.cash -= due;
-    } else {
-      S.cash += paid;
+      } else S.cash -= loss;
     }
     report.incident = { text, loss, paid, insured: S.insured };
   }
@@ -1272,7 +1256,7 @@ function endWeek(dest, report, myTime) {
   if (!kadet() && S.taxDue >= auditLimit()) report.lines.push(['Je belastingschuld is ' + fmt(S.taxDue) + '. Betaal ze snel: bij een controle betaal je 3 keer zoveel.', null]);
 
   // Nieuwe week
-  S.insured = false; S.insuredValue = 0; S.adsPax = 0; S.adsGoods = 0; S.bought = {};
+  S.insured = false; S.adsPax = 0; S.adsGoods = 0; S.bought = {};
   const owed = S.wageDue;
   S.wageDue += wage();
   if (owed > 0) report.lines.push(['Je bemanning wacht nog op ' + fmt(owed) + ' loon.', null]);
@@ -1755,10 +1739,9 @@ function renderSide() {
         ${S.fuel < sh.tank ? `<button class="btn small" data-act="fill" aria-label="Tank vol voor ${fmt(fillCost)}">Tank vol</button>` : ''}
         <div class="gauge ${fuelK < 0.35 ? 'low' : ''}" aria-hidden="true"><i style="width:${Math.round(fuelK * 100)}%"></i></div>
         ${S.fuel < sh.tank ? `<div class="note">Tank vol kost ${fmt(fillCost)}.</div>` : ''}</div>`}
-      <div class="srow"><div><div class="lbl">Verzekering</div><div class="val ${S.insured && uninsuredCargo() > 0 ? 'bad' : ''}">${S.insured ? (uninsuredCargo() > 0 ? 'Deels verzekerd' : '✓ Verzekerd') : 'Geen · premie ' + fmt(premium())}</div></div>
-        ${!S.insured ? '<button class="btn small" data-act="insure">Verzeker</button>' : (uninsuredCargo() > 0 ? `<button class="btn small" data-act="insure">Verzeker bij (${fmt(insuranceTopUp())})</button>` : '')}
-        ${!S.insured && !cargoUsed() ? '<div class="note">Koop eerst je goederen. Dan verzeker je ze meteen mee.</div>' : ''}
-        ${S.insured && uninsuredCargo() > 0 ? `<div class="note">Je nieuwe lading (${fmt(uninsuredCargo())}) is nog niet meeverzekerd.</div>` : ''}</div>
+      <div class="srow"><div><div class="lbl">Verzekering</div><div class="val">${S.insured ? '✓ Verzekerd' : 'Geen · premie ' + fmt(premium())}</div></div>
+        ${!S.insured ? '<button class="btn small" data-act="insure">Verzeker</button>' : ''}
+        ${!S.insured ? '<div class="note">De premie verandert elke week. De verzekering betaalt alle schade op de volgende reis.</div>' : ''}</div>
       <div class="srow"><div><div class="lbl">Laadruim</div><div class="val">${cargoUsed()} / ${sh.cargo} kratten</div></div>
         ${ui.tab !== 'markt' ? '<button class="btn small plain" data-tab="markt">Markt</button>' : ''}
         <div class="gauge cargo" aria-hidden="true"><i style="width:${Math.round(cargoK * 100)}%"></i></div></div>
@@ -1946,7 +1929,6 @@ function viewTravel() {
   if (wageWeeks >= 4) warn.push('Je bemanning wacht al ' + wageWeeks + ' weken op loon. Vanaf 5 weken kan ze staken: dan betaal je alles meteen en stijgt het loon.');
   else if (S.wageDue) warn.push('Je loon is nog niet betaald (zie "Voor je vertrekt"). Wacht je bemanning 5 weken op loon, dan kan ze staken.');
   if (!S.insured && cargoUsed()) warn.push('Je lading is niet verzekerd (zie "Voor je vertrekt").');
-  else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd (zie "Voor je vertrekt").');
   if (overLimit()) warn.push('Je schuld is hoger dan je limiet. Je kunt pas vertrekken als je genoeg terugbetaalt bij Bank.');
   else if (S.loan > 0 && S.loan + Math.round(S.loan * loanRate()) > creditLimit()) warn.push('Met de rente van volgende week gaat je lening boven je kredietlimiet. Dan kun je volgende week niet vertrekken. Betaal eerst iets terug bij Bank!');
   if (!overLimit() && (S.flits || 0) > 0 && S.flits + Math.round(S.flits * FLITS_RATE) > FLITS_LIMIT) warn.push('Met de rente van volgende week gaat je Flitskrediet boven ' + fmt(FLITS_LIMIT) + '. Dan kun je volgende week niet vertrekken. Betaal eerst iets terug bij Bank!');
@@ -1992,7 +1974,6 @@ function viewTravelKadet() {
   if (S.cash < 0) warn.push('Je geld staat onder nul (' + fmt(S.cash) + '). Verkoop eerst goederen of haal geld bij Bank.');
   else if (S.cash < Math.max(...order.map(tripCost))) warn.push('Je hebt ' + fmt(S.cash) + '. Kost de reis meer? Dan komt het tekort op je lening. Daarop betaal je rente.');
   if (!S.insured && cargo) warn.push('Je lading is niet verzekerd (zie "Voor je vertrekt").');
-  else if (S.insured && uninsuredCargo() > 0) warn.push('Je nieuwe lading is nog niet meeverzekerd (zie "Voor je vertrekt").');
   if (S.loan > 0 && S.loan + Math.round(S.loan * loanRate()) > creditLimit()) warn.push('Met de rente van volgende week gaat je lening boven je kredietlimiet. Betaal eerst iets terug bij Bank!');
   let bestCargo = null;
   if (cargo) for (const i of order) { const v = cargoWorthAt(i); if (!bestCargo || v > bestCargo.v) bestCargo = { i, v }; }
@@ -2711,7 +2692,7 @@ function showIntro(saved) {
 
 function showArrival(r) {
   const lines = r.lines.map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'} ${fmt(Math.abs(v))}</span></li>`).join('');
-  const inc = r.incident ? `<div class="feedback no"><b>Onderweg:</b> ${r.incident.text} ${r.incident.insured ? (r.incident.paid ? 'Je verzekering betaalt ' + fmt(r.incident.paid) + ' terug.' : (r.incident.loss ? 'Je lading was niet meeverzekerd.' : '')) : (r.incident.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : '')}</div>` : '';
+  const inc = r.incident ? `<div class="feedback no"><b>Onderweg:</b> ${r.incident.text} ${r.incident.insured ? (r.incident.loss ? 'Je verzekering betaalt alle schade (' + fmt(r.incident.paid) + ').' : '') : (r.incident.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : '')}</div>` : '';
   const rivals = r.rivals.length ? `<p class="small" style="margin:0"><b>Concurrentie:</b> ${r.rivals.slice(0, 3).join(' ')}</p>` : '';
   openDialog(`<div class="kicker">Week ${r.week} is voorbij</div>
     <h2 id="dlg-title">${r.stayed ? 'Je bleef op ' + PLANETS[r.from].name : 'Aangekomen op ' + PLANETS[r.to].name}</h2>
@@ -2938,10 +2919,8 @@ function measureMechanics() {
     if (raise !== null) m('union raise after strike', raise, 'loon per persoon na een staking min ervoor');
 
     // Verzekering
-    fresh(); S.insBase = 50; S.claims = 0; S.planet = 0; const pr0 = premium(); fill(g0, 30);
+    fresh(); S.insBase = 50; S.planet = 0; const pr0 = premium(); fill(g0, 30);
     m('insurance share of cargo value', r((premium() - pr0) / cargoValue(), 3), 'premie met lading min zonder / waarde lading');
-    fresh(); S.insBase = 100; S.planet = 0; const p1 = premium(); S.claims = 1;
-    m('insurance rise per claim', r(premium() / p1 - 1, 3), 'premie na 1 schade / premie ervoor');
     let bmin = Infinity, bmax = -Infinity;
     for (let i = 0; i < 600; i++) {
       rollNoise(); bmin = Math.min(bmin, S.insBase); bmax = Math.max(bmax, S.insBase);
@@ -3230,6 +3209,21 @@ function origTest(errors) {
       else if (S.fuelDeal.cut < 0.105 || S.fuelDeal.cut > 0.6 || fuelPrice() !== round2(base * (1 - S.fuelDeal.cut))) cutOk = false;
     }
     c.nordra = cutOk && shut / 300 > 0.13 && shut / 300 < 0.27;
+    // Verzekering (OPERATIONS): elke week een nieuwe premie tussen het bereik en 1.000 × het bereik (15 kubar: € 1,50 tot € 1.500).
+    // Je lading speelt geen rol. Een verzekering dekt het hele verlies.
+    newGame(10, 'normaal', 27); S.planet = 0;
+    let pmin = Infinity, pmax = 0;
+    for (let k = 0; k < 400; k++) { rollNoise(); pmin = Math.min(pmin, premium()); pmax = Math.max(pmax, premium()); }
+    const p0Prem = premium(); S.cash = 1e5; S.avail[0][0] = 999; buy(0, 30);
+    const premOk = pmin >= 1 && pmin < 60 && pmax > 1300 && pmax <= 1500 && premium() === p0Prem;
+    let insured = null;
+    for (let k = 0; k < 200 && !insured; k++) {
+      newGame(10, 'normaal', 1400 + k); S.cash = 1e5; S.avail[0][0] = 999; buy(0, 30); buyInsurance();
+      S.wageDue = 0; S.fuel = ship().tank; S.next = []; S.events = [{ type: 'piraten', p: 2, weeks: 1 }]; lastReport = null;
+      const cash0 = S.cash; depart(2);
+      if (lastReport && lastReport.incident && lastReport.incident.loss > 0) insured = { inc: lastReport.incident, qty: S.cargo[0] ? S.cargo[0].qty : 0, cash0 };
+    }
+    c.insurance = premOk && !!insured && insured.qty === 30 && insured.inc.paid === insured.inc.loss;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
