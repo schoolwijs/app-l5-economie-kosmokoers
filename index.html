@@ -363,6 +363,11 @@ const FUEL_BASE = 5.5;       // Kadet: euro per liter, ongeveer het gemiddelde v
 // Eén eenheid is hier ongeveer 3 liter (een tank van zo'n 40 eenheden tegenover 120 liter), dus € 1 per liter.
 // De prijs ligt elke week tussen € 1 en € 10.
 const FUEL_RANGE = 1;
+// Kapitein: het bereik in kubar per eenheid brandstof is 5 bij de start (zie hierboven). Nieuws kan het blijvend
+// veranderen, zoals in het origineel (EVENTS 7 en 8, zie worldActivate). fuelRange() is het bereik in euro per liter.
+const FUEL_UNITS0 = 5;
+const fuelUnits = () => S.fuelRange ?? FUEL_UNITS0;
+const fuelRange = () => FUEL_RANGE * fuelUnits() / FUEL_UNITS0;
 // Uit de code van het origineel (GAZ2.EXE, p-code):
 const SAVE_RATE = 0.01;      // spaarrente per week (origineel 82:29f8)
 const LOAN_RATE = 0.05;      // leenrente per week bij de start (origineel 82:288c)
@@ -639,7 +644,7 @@ const fuelPriceAt = (p) => {
   return p === S.planet && S.fuelDeal && S.fuelDeal.open ? round2(base * (1 - S.fuelDeal.cut)) : base;
 };
 // Redding als je brandstof op is: tank × bereik × 10 + 10.000 kubar (OPERATIONS).
-const rescueCost = () => Math.round(ship().tank * FUEL_RANGE * 10 + kub(10000));
+const rescueCost = () => Math.round(ship().tank * fuelRange() * 10 + kub(10000));
 // Het brandstofdepot (Nosh in het origineel): per bezoek 10,5 tot 60% korting, maar 1 keer op 5 is het depot dicht.
 function rollFuelDeal() {
   S.fuelDeal = !kadet() && hasSpecial(S.planet, 'brandstof') ? { open: rand() >= 0.2, cut: (10 + rint(1, 100) / 2) / 100 } : null;
@@ -781,7 +786,7 @@ function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
 
 function rollNoise() {
   S.fuelNoise = 1 + (rand() - 0.5) * 0.16;
-  S.fuelPrices = PLANETS.map(() => rint(FUEL_RANGE * 10, FUEL_RANGE * 100) / 10);
+  S.fuelPrices = PLANETS.map(() => rint(Math.round(fuelRange() * 10), Math.round(fuelRange() * 100)) / 10);
   const [lo, hi] = INS_SPREAD;
   S.insBase = kub(rint(insRange() * lo, insRange() * hi));
   // Een premie die al vastligt door nieuws onderweg (goed nieuws 7, slecht nieuws −4), voor één week.
@@ -799,6 +804,7 @@ function computeAvail(adsMult) {
     if (rand() * 1.31 >= s) return 0;
     return Math.max(0, Math.floor(g.depth * s * (0.2 + 0.8 * rand()) * m));
   }));
+  worldAvail();
 }
 
 // Kapitein, zoals in het origineel (ECONOMY): het aanbod gaat elke week 0 tot 20 punten (van 100) omhoog of omlaag.
@@ -829,14 +835,17 @@ function genEvents() {
     const p = rint(0, PLANETS.length - 1);
     const g = rint(0, GOODS.length - 1);
     if (type === 'hype' && (S.events.some((e) => e.type === 'hype') || list.some((e) => e.type === 'hype'))) continue;
-    // Zoals in het origineel (EVENTS 9 tot 14): één tarief gaat blijvend 1 punt omhoog of omlaag, op alle planeten.
-    // Pas na week 4, net als de andere wereldgebeurtenissen in het origineel.
-    if (type === 'belasting' && S.week + 1 <= 4) continue;
-    if (type === 'belasting') { list.push({ type, kind: pick(['pax', 'ex', 'im']), dir: pick([1, -1]), weeks: 1 }); continue; }
+    // Kapitein: tekort, overschot en tarieven komen uit de wereldgebeurtenissen van het origineel (zie worldEvent).
+    // Ze blijven in deze lijst, zodat een hype en een staking even vaak komen als vroeger.
+    if (!kadet() && type !== 'hype' && type !== 'staking') continue;
     list.push({ type, p, g, weeks: type === 'hype' ? 3 : type === 'staking' ? 2 : 1 });
   }
+  // Kapitein: de wereldgebeurtenissen van het origineel, na week 4 (zie worldEvent).
+  if (!kadet() && S.week + 1 > 4) { const w = worldEvent(S.week + 1); if (w) list.push(w); }
   // Beursnieuws zoals in het origineel (ECONOMY): vanaf week 4, met 15% kans per week. Niet in Kadet.
-  if (!kadet() && S.week + 1 >= 4 && rand() < 0.15) list.push({ type: pick(['beursop', 'beursneer']), p: rint(0, PLANETS.length - 1), weeks: 1 });
+  // Vier soorten (1000 tot 1003): koers omhoog, koers omlaag, en twee keer de trend (zie worldActivate). Ze komen
+  // even vaak (een schatting).
+  if (!kadet() && S.week + 1 >= 4 && rand() < 0.15) list.push({ type: pick(['beursop', 'beursneer', 'beurstrend', 'beurstrend']), p: rint(0, PLANETS.length - 1), weeks: 1 });
   // Ruimteweer pas vanaf week 4, net als de gebeurtenissen op reis in het origineel.
   if (S.week + 1 >= 4 && rand() < 0.6) {
     list.push({ type: pick(['piraten', 'piraten', 'meteoren', 'zonnestorm']), p: rint(0, PLANETS.length - 1), weeks: 1 });
@@ -861,6 +870,16 @@ function eventText(e) {
     }
     case 'beursop': return ['Goed nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' maken meer winst dan verwacht.'];
     case 'beursneer': return ['Slecht nieuws voor de beurs van ' + P + '.', 'De bedrijven op ' + P + ' verkopen minder dan verwacht.'];
+    case 'beurstrend': return e.up === undefined ? ['Onrust op de beurs van ' + P + '.', 'Beleggers weten niet goed wat ze moeten doen.']
+      : e.up ? ['Iedereen wil aandelen van ' + P + '.', 'De koers op ' + P + ' gaat na deze week zeker omhoog.']
+      : ['Paniek op de beurs van ' + P + '.', 'Iedereen verkoopt. De koers op ' + P + ' gaat na deze week zeker omlaag.'];
+    case 'overvloed': case 'schaarste': {
+      const what = e.tier < 0 ? 'goederen' : tierGoods(e.tier).map((g) => GOODS[g].name.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' en $1');
+      return e.type === 'overvloed' ? ['Veel ' + what + ' op ' + P + '.', 'Er is heel veel te koop. De prijs op ' + P + ' is nu heel laag.']
+        : ['Bijna geen ' + what + ' op ' + P + '.', 'Er is bijna niets te koop. Wie het op ' + P + ' verkoopt, krijgt nu een heel hoge prijs.'];
+    }
+    case 'brandstofop': return ['Brandstof wordt duurder.', 'Er is te weinig brandstof. Deze week kost ze overal ongeveer ' + fmt2((e.fr ?? fuelRange()) * 10) + ' per liter. Ook daarna blijft brandstof duurder dan vroeger.'];
+    case 'brandstofneer': return ['Brandstof wordt goedkoper.', 'Er is veel brandstof. Deze week kost ze overal maar ongeveer ' + fmt2((e.fr ?? fuelRange()) * 1.25) + ' per liter. Ook daarna blijft brandstof goedkoper dan vroeger.'];
     case 'piraten': return ['Piraten bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan ' + (kadet() ? 'is de kans op een overval groot' : 'kun je overvallen worden') + '.'];
     case 'meteoren': return ['Meteorenregen bij ' + P + '.', 'Vlieg je naar ' + P + '? Dan kan je schip schade krijgen.'];
     case 'zonnestorm': return ['Zonnestorm bij ' + P + '.', 'Een reis naar ' + P + ' kost ' + (kadet() ? 'meer' : '50% meer') + ' brandstof.'];
@@ -878,6 +897,7 @@ function activateEvents() {
     }
     if (e.type === 'tekort') S.supply[e.p][e.g] = 0.03;
     if (e.type === 'overschot') S.supply[e.p][e.g] = 0.97;
+    worldActivate(e);
     // Beursnieuws: de koers springt 25 tot 50% en de trend wordt 50. Alleen boven 250 kubar (€ 150).
     const st = S.stocks[e.p];
     if ((e.type === 'beursop' || e.type === 'beursneer') && st && !st.crashed && st.price > STOCK_LOW) {
@@ -887,6 +907,67 @@ function activateEvents() {
       st.hist[st.hist.length - 1] = st.price;
     }
     S.events.push({ ...e });
+  }
+}
+
+// ---------- wereldgebeurtenissen (Kapitein) ----------
+// Zoals in het origineel (EVENTS, "World events"): na week 4 elke week een worp van 1 tot 20. Nieuws over goederen geldt
+// voor één planeet: week % 7.
+// 1–3: één prijsklasse heel goedkoop, met veel extra aanbod. 4–6: één prijsklasse heel duur, en bijna niets te koop.
+// 7 en 8: brandstof duurder of goedkoper. 9–14: een tarief 1 punt hoger of lager (zie 'belasting' in activateEvents).
+// 15 en 16: zoals 1–3 en 4–6, maar voor alle goederen. 17–20: niets.
+// Prijsklassen: het origineel heeft 3 klassen van 6 goederen. Kosmokoers heeft 12 goederen, dus 3 klassen van 4,
+// volgens de basisprijs: de goedkoopste vier, de volgende vier en de duurste vier.
+function tierGoods(tier) {
+  const all = GOODS.map((_, i) => i);
+  if (tier < 0) return all;
+  const n = Math.round(GOODS.length / 3);
+  return all.sort((a, b) => GOODS[a].base - GOODS[b].base).slice(tier * n, tier * n + n);
+}
+function worldEvent(week) {
+  const id = rint(1, 20), p = week % PLANETS.length;
+  if (id <= 3) return { type: 'overvloed', p, tier: id - 1, weeks: 1 };
+  if (id <= 6) return { type: 'schaarste', p, tier: id - 4, weeks: 1 };
+  if (id === 7) return { type: 'brandstofop', weeks: 1 };
+  if (id === 8) return fuelUnits() >= 15 ? { type: 'brandstofneer', weeks: 1 } : null;
+  if (id <= 14) return { type: 'belasting', kind: ['pax', 'ex', 'im'][(id - 9) % 3], dir: id <= 11 ? 1 : -1, weeks: 1 };
+  if (id === 15) return { type: 'overvloed', p, tier: -1, weeks: 1 };
+  if (id === 16) return { type: 'schaarste', p, tier: -1, weeks: 1 };
+  return null;
+}
+// Bij de start van de week (zie activateEvents). Het aanbod verandert blijvend en schuift daarna weer zoals altijd
+// (zie updateSupply). De extra goederen, of de paar die er nog zijn, gelden deze week (zie worldAvail).
+// Kleine afwijking: de prijs is hier de bodem of het plafond, zonder de 0 tot 3 kubar toeval van het origineel.
+function worldActivate(e) {
+  if (e.type === 'overvloed' || e.type === 'schaarste') {
+    const plenty = e.type === 'overvloed';
+    e.add = {}; e.left = {};
+    for (const g of tierGoods(e.tier)) {
+      S.supply[e.p][g] = plenty ? 0.98 : 0.02;
+      // In ton zoals in het origineel, dan × 0,4 voor kratten. A (de gemiddelde tonnage van de spelers) is hier je schip.
+      if (plenty) e.add[g] = Math.round(0.4 * (ship().tons + rnd(e.tier < 0 ? 1 : 10, 1000)));
+      else e.left[g] = Math.max(1, Math.round(0.4 * rnd(1, 4)));
+    }
+  }
+  if (e.type === 'brandstofop' || e.type === 'brandstofneer') {
+    const up = e.type === 'brandstofop';
+    S.fuelRange = Math.floor(fuelUnits() * (up ? 1.2 : 0.8));
+    // "Near" staat niet precies in de docs: deze week 9,5 tot 10 × het bereik, of 1 tot 1,5 × het bereik (een schatting).
+    const fr = (e.fr = fuelRange());
+    S.fuelPrices = PLANETS.map(() => rint(Math.round(fr * (up ? 95 : 10)), Math.round(fr * (up ? 100 : 15))) / 10);
+  }
+  // Beursnieuws 1002/1003 (ECONOMY): een trend van 50 of lager wordt 0, een hogere 100. Bij de volgende koers gaat het
+  // dan zeker omlaag of omhoog.
+  if (e.type === 'beurstrend') {
+    const st = S.stocks[e.p];
+    if (st && !st.crashed) { e.up = st.trend > 50; st.trend = e.up ? 100 : 0; }
+  }
+}
+function worldAvail() {
+  if (kadet()) return;
+  for (const e of S.events) {
+    if (e.type === 'overvloed' && e.add) for (const g in e.add) S.avail[e.p][g] += e.add[g];
+    if (e.type === 'schaarste' && e.left) for (const g in e.left) S.avail[e.p][g] = e.left[g];
   }
 }
 
@@ -1423,7 +1504,7 @@ function buyEngine() {
 // De beursanalist speelt Bass uit het origineel: gratis de koerstrend van de beurs op elke planeet.
 function stockTrendText(st) {
   if (st.crashed || st.price <= 0) return 'gecrasht: start volgende week opnieuw op ' + fmt(STOCK_RESTART);
-  const up = Math.round(st.trend / 95 * 100);
+  const up = Math.min(100, Math.round(st.trend / 95 * 100));
   return (st.trend >= 60 ? 'stijgt waarschijnlijk' : st.trend <= 40 ? 'daalt waarschijnlijk' : 'kan alle kanten op') + ' (' + up + '% kans op stijgen)';
 }
 
@@ -2650,7 +2731,7 @@ function endWeek(dest, report, myTime) {
 // op 1.000 kubar (€ 600).
 function updateStocks(report) {
   S.stocks.forEach((st, i) => {
-    if (st.trend > -1.01 && st.trend < 1.01 && st.price >= 25) st.trend = 50; // spel van voor deze regels
+    if (st.trend > -1.01 && st.trend < 1.01 && st.trend !== 0 && st.price >= 25) st.trend = 50; // spel van voor deze regels (0 komt van beursnieuws)
     if (st.crashed) { st.price = STOCK_RESTART; st.trend = 50; st.crashed = false; }
     else {
       let ch;
@@ -3322,7 +3403,7 @@ function viewTravel() {
     const pl = PLANETS[i];
     const d = dist(cur, i);
     const need = fuelNeed(cur, i);
-    const labels = { piraten: 'Piraten', meteoren: 'Meteoren', zonnestorm: 'Zonnestorm', staking: 'Staking', belasting: 'Hoge heffing' };
+    const labels = { piraten: 'Piraten', meteoren: 'Meteoren', zonnestorm: 'Zonnestorm', staking: 'Staking', belasting: 'Hoge heffing', overvloed: 'Veel aanbod', schaarste: 'Schaarste' };
     const flags = S.events.filter((e) => e.p === i && labels[e.type]).map((e) => `<span class="flag ${e.type === 'zonnestorm' ? 'blue' : ''}">${labels[e.type]}</span>`).join('')
       + (S.offer && S.offer.p === i ? `<span class="flag" style="background:#c5f2df">Te koop: ${S.offer.name}</span>` : '')
       + ((S.facs || []).some((f) => f.p === i && f.owner === -1) ? `<span class="flag" style="background:#ffe9a8">Jouw faciliteit</span>` : '');
@@ -6063,6 +6144,89 @@ function badEventTest(errors) {
   return { step: 'slecht nieuws', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
+// Wereldgebeurtenissen in Kapitein (EVENTS, "World events" en ECONOMY): brandstof, beurs en goederen per prijsklasse.
+function worldTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const fresh = (seed, mode = 'kapitein') => { newGame(20, 'normaal', seed, mode); S.week = 9; S.next = []; S.events = []; };
+  const fire = (e) => { S.next = [e]; activateEvents(); S.next = []; return S.events[S.events.length - 1]; };
+  try {
+    // Drie prijsklassen van vier goederen, zoals de drie klassen van zes in het origineel: de goedkoopste vier, dan de
+    // volgende vier, dan de duurste vier.
+    fresh(8101);
+    const t = [0, 1, 2].map((k) => tierGoods(k).slice().sort((a, b) => a - b).join());
+    c.tiers = t[0] === '0,1,2,3' && t[1] === '4,6,7,8' && t[2] === '5,9,10,11' && tierGoods(-1).length === GOODS.length;
+    // Brandstof (7): het bereik × 1,2 (naar beneden afgerond). Deze week overal bijna 10 × het nieuwe bereik.
+    fresh(8102); const fr0 = fuelRange();
+    let e = fire({ type: 'brandstofop', weeks: 1 });
+    const up7 = fr0 === FUEL_RANGE && S.fuelRange === 6 && Math.abs(fuelRange() - 1.2) < 1e-9
+      && S.fuelPrices.every((v) => v >= 11.4 && v <= 12) && /duurder/.test(eventText(e).join(' '));
+    rollNoise();
+    const after7 = S.fuelPrices.every((v) => v >= 1.2 && v <= 12) && rescueCost() === Math.round(ship().tank * 1.2 * 10 + kub(10000));
+    c.fuelUp = up7 && after7;
+    // Brandstof (8): alleen vanaf een bereik van 15: × 0,8 (naar beneden afgerond), en deze week bijna het nieuwe bereik.
+    fresh(8103); S.fuelRange = 20; e = fire({ type: 'brandstofneer', weeks: 1 });
+    const down8 = S.fuelRange === 16 && S.fuelPrices.every((v) => v >= 3.2 && v <= 4.8) && /goedkoper/.test(eventText(e).join(' '));
+    let never8 = true;
+    fresh(8104); S.fuelRange = 14;
+    for (let k = 0; k < 300; k++) { S.week = 9 + (k % 50); if (genEvents().some((x) => x.type === 'brandstofneer')) never8 = false; }
+    c.fuelDown = down8 && never8;
+    // Goederen in overvloed (1 tot 3, en 15 voor alle goederen): het laagste aanbod van de prijs, en er komt
+    // (gemiddelde tonnage + 10 tot 1.000 ton) × 0,4 kratten bij.
+    fresh(8105); e = fire({ type: 'overvloed', p: 3, tier: 0, weeks: 1 }); computeAvail(1);
+    const low = tierGoods(0).every((g) => S.supply[3][g] === 0.98 && price(3, g) <= range(g)[0] + 0.03 * (range(g)[1] - range(g)[0]) + 1
+      && e.add[g] >= Math.round(0.4 * (ship().tons + 10)) && e.add[g] <= Math.round(0.4 * (ship().tons + 1000)) && S.avail[3][g] >= e.add[g]);
+    const other = tierGoods(1).every((g) => S.supply[3][g] !== 0.98);
+    fresh(8106); e = fire({ type: 'overvloed', p: 5, tier: -1, weeks: 1 });
+    const all15 = GOODS.every((g, i) => S.supply[5][i] === 0.98 && e.add[i] >= Math.round(0.4 * (ship().tons + 1)));
+    c.plenty = low && other && all15 && /Veel/.test(eventText(e)[0]);
+    // Schaarste (4 tot 6, en 16): de hoogste prijs, en er is maar 1 tot 4 ton (1 of 2 kratten) te koop.
+    fresh(8107); e = fire({ type: 'schaarste', p: 2, tier: 2, weeks: 1 }); computeAvail(1);
+    const high = tierGoods(2).every((g) => S.supply[2][g] === 0.02 && price(2, g) >= range(g)[1] - 0.03 * (range(g)[1] - range(g)[0]) - 1
+      && S.avail[2][g] === e.left[g] && e.left[g] >= 1 && e.left[g] <= 2);
+    fresh(8108); e = fire({ type: 'schaarste', p: 0, tier: -1, weeks: 1 });
+    c.scarce = high && GOODS.every((_, i) => S.supply[0][i] === 0.02) && /Bijna geen/.test(eventText(e)[0]);
+    // Na een week is het nieuws voorbij, en de beschikbaarheid weer gewoon.
+    fresh(8109); fire({ type: 'schaarste', p: 2, tier: 2, weeks: 1 }); activateEvents();
+    c.oneWeek = !S.events.some((x) => x.type === 'schaarste');
+    // Beurs (1002/1003): trend 50 of lager wordt 0, hoger wordt 100. De koers gaat dan zeker omlaag of omhoog.
+    fresh(8110); S.stocks[2] = { price: 600, trend: 40, hist: [600], crashed: false }; S.stocks[4] = { price: 600, trend: 70, hist: [600], crashed: false };
+    const eDown = fire({ type: 'beurstrend', p: 2, weeks: 1 }), eUp = fire({ type: 'beurstrend', p: 4, weeks: 1 });
+    const set = S.stocks[2].trend === 0 && S.stocks[4].trend === 100 && eDown.up === false && eUp.up === true
+      && /daalt|omlaag/.test(eventText(eDown).join(' ')) && /stijgt|omhoog/.test(eventText(eUp).join(' '));
+    updateStocks(null);
+    c.stockTrend = set && S.stocks[2].price < 600 && S.stocks[4].price > 600 && /100% kans/.test(stockTrendText({ price: 600, trend: 100 }));
+    // Hoe vaak: vanaf week 5, met een worp van 1 tot 20 per week, op planeet week % 7. 1–6 en 15–16 goederen, 7 brandstof,
+    // 9–14 een tarief, 17–20 niets. Geen tekort, overschot of tarief meer uit de gewone nieuwslijst.
+    fresh(8111);
+    const n = { goods: 0, fuel: 0, tax: 0, old: 0, trend: 0, wrongP: 0, many: 0, early: 0 }; const W = 2000;
+    for (let k = 0; k < W; k++) {
+      S.week = 4 + (k % 40); S.fuelRange = undefined;
+      const list = genEvents(), w = list.filter((x) => ['overvloed', 'schaarste', 'brandstofop', 'brandstofneer', 'belasting'].includes(x.type));
+      if (w.length > 1) n.many++;
+      for (const x of w) {
+        if (x.type === 'overvloed' || x.type === 'schaarste') { n.goods++; if (x.p !== (S.week + 1) % PLANETS.length) n.wrongP++; }
+        else if (x.type === 'belasting') n.tax++; else n.fuel++;
+      }
+      if (list.some((x) => x.type === 'tekort' || x.type === 'overschot')) n.old++;
+      if (list.some((x) => x.type === 'beurstrend')) n.trend++;
+      S.week = 2; if (genEvents().some((x) => ['overvloed', 'schaarste', 'brandstofop', 'belasting'].includes(x.type))) n.early++;
+    }
+    c.often = n.many === 0 && n.old === 0 && n.wrongP === 0 && n.early === 0 && Math.abs(n.goods / W - 8 / 20) < 0.04
+      && Math.abs(n.fuel / W - 1 / 20) < 0.02 && Math.abs(n.tax / W - 6 / 20) < 0.04 && Math.abs(n.trend / W - 0.15 / 2) < 0.025;
+    // Kadet heeft dit allemaal niet: dezelfde nieuwslijst als vroeger en een vaste brandstofprijs.
+    fresh(8112, 'kadet'); let kadOk = true;
+    for (let k = 0; k < 400; k++) {
+      S.week = 4 + (k % 20);
+      if (genEvents().some((x) => !['hype', 'staking', 'tekort', 'overschot', 'piraten', 'meteoren', 'zonnestorm'].includes(x.type))) kadOk = false;
+    }
+    c.kadet = kadOk && fuelRange() === FUEL_RANGE;
+  } catch (e) { errors.push('wereld: ' + e); }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'wereld', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
 function spanningTest(errors) {
   const c = {};
   const errors0 = errors.length;
@@ -6271,6 +6435,7 @@ async function selfTest() {
   steps.push(eventTest(errors));
   steps.push(goodEventTest(errors));
   steps.push(badEventTest(errors));
+  steps.push(worldTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
