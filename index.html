@@ -435,8 +435,23 @@ const PLANETS = [
   { name: 'Mellow', x: 84, y: 14, r: 4.4, color: '#86d46f', accent: '#dcf6cf', style: 'smallring', fuel: 1.05, special: 'trend',
     about: 'Een rustige planeet vol tekenaars en spelwinkels. Hier maken ze manga en ruilkaarten.', kid: 'Een rustige planeet vol spelwinkels. Hier maken ze ruilkaarten.' },
   { name: 'Nordra', x: 9, y: 11, r: 4.2, color: '#dcedff', accent: '#8fb9e6', style: 'ice', fuel: 0.75, special: 'brandstof',
-    about: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.', kid: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.' },
+    about: 'Een ijsplaneet, ver van de rest.', kid: 'Een ijsplaneet, ver van de rest. Brandstof is hier goedkoop.' },
 ];
+
+// Planeetdiensten. special in PLANETS is de vaste verdeling: die van Kadet en van spellen van voor de loting.
+// Kapitein: elk spel krijgt elke planeet een andere dienst, 7 van de 16 (zie newGame). Dat zijn de 14 diensten van het
+// origineel (GAME_MECHANICS, PLANET_SPECIALS) en twee van Kosmokoers: de prijstip van de frituuruitbater en het reclamebureau.
+// Zoals in het origineel zitten de diensten elk spel ergens anders. Bewust anders: in het origineel kiest een spel 7 van
+// 14 planeten, elk met een eigen dienst. Hier houden de planeten hun naam en goederen, en krijgen ze een dienst.
+// Grindel houdt altijd de scheepswerf, bovenop zijn dienst (de werf is geen dienst van het origineel, zie buyExpansion).
+// belasting = Vexx, motor = Pyke, geluk = Mira, bank = Stye, bemanning = Loro, flits = Zile (Mr. Zinn), verzekering = Frac,
+// casino = Tilo, bulk = Queg, upgrade = Xeen, waarzegger = Ooom, pers = Hork, trend = Bass, brandstof = Nosh.
+const SPECIAL_POOL = ['belasting', 'motor', 'geluk', 'bank', 'bemanning', 'flits', 'verzekering', 'casino', 'bulk', 'upgrade', 'waarzegger', 'pers', 'trend', 'brandstof', 'tip', 'reclame'];
+const YARD = PLANETS.findIndex((p) => p.name === 'Grindel');
+const special = (p) => (S && S.specials ? S.specials[p] : PLANETS[p].special);
+const hasSpecial = (p, id) => (id === 'werf' ? p === YARD : special(p) === id);
+const specialAt = (id) => PLANETS.findIndex((_, p) => hasSpecial(p, id));
+const specialsOf = (p) => (p === YARD && special(p) !== 'werf' ? ['werf', special(p)] : [special(p)]);
 
 // Basisaanbod per planeet (rij) en goed (kolom): 0 = bijna niets te koop, 1 = heel veel te koop.
 const ALL_SUPPLY0 = [
@@ -599,7 +614,8 @@ const saveRate = () => S.saveRate ?? SAVE_RATE;
 const flitsRate = () => S.flitsRate ?? FLITS_RATE;
 const safeLoanRoom = () => Math.max(0, Math.floor(creditLimit() / (1 + loanRate()) / 100) * 100 - S.loan);
 const kadet = () => !!S && S.mode === 'kadet';
-const about = (p) => (kadet() ? PLANETS[p].kid : PLANETS[p].about);
+// Kapitein: de tekst over de brandstof alleen op de planeet met het brandstofdepot (Nosh) van dit spel.
+const about = (p) => (kadet() ? PLANETS[p].kid : PLANETS[p].about + (hasSpecial(p, 'brandstof') ? ' Brandstof is hier goedkoop.' : ''));
 const hasEvent = (type, p, g) => S.events.some((e) => e.type === type && (p === undefined || e.p === p) && (g === undefined || e.g === g));
 // Heffingen zoals in het origineel (FINANCE). Ze gelden op alle planeten. Nieuws kan een tarief blijvend 1 punt hoger
 // of lager maken. Heffingen komen bij je belastingschuld; die betaal je zelf. Kadet kent geen heffingen, ook niet voor de concurrenten.
@@ -613,7 +629,7 @@ const importTax = (p) => (kadet() ? 0 : cargoTax(p, rates().im));
 // Belastingcontrole vanaf 35 × de tonnage van je schip in kubar (FINANCE).
 const auditLimit = () => kub(35 * ship().tons);
 const fuelNeed = (a, b) => Math.ceil(dist(a, b) * ship().fuelRate * (hasEvent('zonnestorm', b) ? 1.5 : 1));
-// Kapitein, zoals in het origineel (OPERATIONS): elke week per planeet geloot. Op Nordra soms korting (zie rollFuelDeal).
+// Kapitein, zoals in het origineel (OPERATIONS): elke week per planeet geloot. Bij het brandstofdepot soms korting (zie rollFuelDeal).
 // Kadet: een vaste prijs per planeet met een klein beetje toeval.
 const fuelPriceAt = (p) => {
   if (kadet() || !S.fuelPrices) return round2(FUEL_BASE * PLANETS[p].fuel * S.fuelNoise);
@@ -622,9 +638,9 @@ const fuelPriceAt = (p) => {
 };
 // Redding als je brandstof op is: tank × bereik × 10 + 10.000 kubar (OPERATIONS).
 const rescueCost = () => Math.round(ship().tank * FUEL_RANGE * 10 + kub(10000));
-// Nordra (Nosh in het origineel): per bezoek 10,5 tot 60% korting, maar 1 keer op 5 is het depot dicht.
+// Het brandstofdepot (Nosh in het origineel): per bezoek 10,5 tot 60% korting, maar 1 keer op 5 is het depot dicht.
 function rollFuelDeal() {
-  S.fuelDeal = !kadet() && PLANETS[S.planet].special === 'brandstof' ? { open: rand() >= 0.2, cut: (10 + rint(1, 100) / 2) / 100 } : null;
+  S.fuelDeal = !kadet() && hasSpecial(S.planet, 'brandstof') ? { open: rand() >= 0.2, cut: (10 + rint(1, 100) / 2) / 100 } : null;
 }
 const fuelPrice = () => fuelPriceAt(S.planet);
 // Kadet: wat een reis kost (loon en brandstof gaan vanzelf bij vertrek).
@@ -673,7 +689,7 @@ function quote(p, g, q, dir, start) {
 // Zoals in het origineel groeit het per uitbreiding met 2 tot 10, afhankelijk van je scheepstype (Kadet: +6 per klasse).
 // Een verzekering is geen schild tegen elk verlies (OPERATIONS). Ze voorkomt schade en ladingverlies onderweg,
 // maar een staking, een controle, de sleepboot of een hogere rente betaal je ook als je verzekerd bent.
-// Nieuw: op Kaskado is de premie 30% lager.
+// Nieuw: bij de verzekeraars (Kadet: Kaskado) is de premie 30% lager.
 // Bewust anders: tussen 10 en 200 × het bereik (€ 90 tot € 1.800 voor de Kruimel) in plaats van 1 tot 1.000 ×.
 // Gemiddeld is dat ongeveer de verwachte schade per reis. In het origineel is de premie gemiddeld 4 tot 9 keer
 // de verwachte schade: wie altijd verzekert (en het spel waarschuwt als je dat niet doet), verloor bijna altijd
@@ -681,16 +697,16 @@ function quote(p, g, q, dir, start) {
 const insRange = () => 15 + ship().ins * S.ship + (S.insAdd || 0); // in kubar
 const INS_SPREAD = [10, 200];
 function premium() {
-  return Math.max(1, Math.round((S.insBase ?? 50) * (PLANETS[S.planet].special === 'verzekering' ? 0.7 : 1)));
+  return Math.max(1, Math.round((S.insBase ?? 50) * (hasSpecial(S.planet, 'verzekering') ? 0.7 : 1)));
 }
 const adsBase = () => 60 * (S.ship + 1);
 // Passagiers zoals in het origineel (OPERATIONS). De vraag is toeval tot je aantal plaatsen, plus reclame: het budget
-// gedeeld door 125 kubar. Op Velora werkt reclame 50% beter (nieuw). Er gaan mee: vraag × 1.000 / (prijs in kubar × straf),
+// gedeeld door 125 kubar. Bij het reclamebureau (Kadet: Velora) werkt reclame 50% beter (nieuw). Er gaan mee: vraag × 1.000 / (prijs in kubar × straf),
 // hoogstens je aantal plaatsen. Tot 4.000 kubar is de straf 1; daarboven stijgt ze in treden, boven 10.000 kubar wil
 // niemand mee. De afstand speelt geen rol.
 const PAX_PENALTY = [[4000, 1], [5000, 1.5], [6000, 2.25], [7000, 3.25], [8000, 4.75], [9000, 7], [10000, 10]].map(([t, k]) => [kub(t), k]);
 const paxPenalty = (t) => { for (const [max, k] of PAX_PENALTY) if (t <= max) return k; return Infinity; };
-const paxAds = () => S.adsPax / kub(125) * (PLANETS[S.planet].special === 'reclame' ? 1.5 : 1);
+const paxAds = () => S.adsPax / kub(125) * (hasSpecial(S.planet, 'reclame') ? 1.5 : 1);
 const paxFor = (demand, ticket) => Math.min(ship().seats, Math.floor(demand * kub(1000) / (ticket * paxPenalty(ticket))));
 // Een worp zoals rnd(a, b) in het origineel: floor(a + toeval × (b − a + 1)).
 const rnd = (a, b) => Math.floor(a + rand() * (b - a + 1));
@@ -708,7 +724,7 @@ function expectedPaxAt(ticket) {
 }
 function goodsAdsMult(amount, from) {
   const k = 1 - Math.exp(-amount / (ship().cargo * 6));
-  return 1 + 0.8 * (PLANETS[from].special === 'reclame' ? Math.min(1, k * 1.5) : k);
+  return 1 + 0.8 * (hasSpecial(from, 'reclame') ? Math.min(1, k * 1.5) : k);
 }
 const expectedPax = () => Math.round(expectedPaxAt(S.ticket));
 
@@ -752,6 +768,10 @@ function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
   computeAvail(1);
   // De concurrenten kopen hun eerste lading.
   for (const ai of S.ais) aiTrade(ai, null);
+  // Kapitein: elk spel een andere dienst per planeet (zie SPECIAL_POOL). Kadet houdt de vaste diensten.
+  if (mode !== 'kadet') S.specials = shuffle(SPECIAL_POOL.slice()).slice(0, PLANETS.length);
+  // De diensten van je startplaneet, zoals bij elke aankomst.
+  rollFuelDeal(); rollMotorDeal(); rollYardDeal();
   S.startNW = netWorth();
   S.hist.push(snapshot());
   ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.qty = 1;
@@ -957,7 +977,8 @@ function aiLevel(ai) {
   if (near && m > 0) m = 0;
   ai.cash += Math.floor(aiBase(ai) * m);
 }
-// Motor en schip zoals in het origineel (OPPONENTS). Pixelon speelt Pyke (kans 3/4), Grindel speelt Xeen (kans 1/6).
+// Motor en schip zoals in het origineel (OPPONENTS): op de planeet met de motorwerkplaats (Pyke) kans 3/4, op de planeet met
+// de upgrades (Xeen) kans 1/6. Zit Xeen dit spel nergens, dan krijgen ze die kans niet. Spellen van voor de loting: Grindel speelt Xeen.
 // Een motor kost 5.000 tot 25.000 kubar. Vanaf week 5 (als er geen motor gekocht is) soms een groter schip voor 25.000 tot 75.000 kubar:
 // +200 ton, alleen als jouw schip groter is. (Kadet heeft geen motor of inhaalregels: zie aiTrade.)
 // Kans 1 op D. [D per bedrijf] of [D als het verschil groter is dan 'ton', ton, anders D]. Concurrenten hoeven het geld niet te hebben.
@@ -967,8 +988,8 @@ const AI_SHIP_D = {
   moeilijk: [9, 9, 9, 10, [5, 200, 7], [3, 200, 5]],
 };
 function aiUpgrade(ai) {
-  const sp = PLANETS[ai.planet].special;
-  const chance = sp === 'motor' ? 3 / 4 : sp === 'werf' ? 1 / 6 : 0;
+  const p = ai.planet, xeen = S.specials ? hasSpecial(p, 'upgrade') : p === YARD;
+  const chance = hasSpecial(p, 'motor') ? 3 / 4 : xeen ? 1 / 6 : 0;
   if (chance) {
     const cost = kub(rint(5000, 25000));
     if (rand() < chance) { ai.engine = (ai.engine ?? COMPANIES[ai.i].engine) + 1; ai.cash -= cost; return; }
@@ -1287,7 +1308,7 @@ function buyFacility() {
 // Kadet: de volgende klasse, je oude schip gaat in ruil.
 function buyShip(level) {
   if (!kadet()) return buyExpansion();
-  if (PLANETS[S.planet].special !== 'werf' || level <= S.ship) return;
+  if (!hasSpecial(S.planet, 'werf') || level <= S.ship) return;
   if (!yardOpen()) return toast('De scheepswerf verkoopt grotere schepen vanaf week ' + SHIP_WEEK + '.');
   const cost = SHIPS[level].price - shipValue();
   if (cost > S.cash) return toast('Je hebt niet genoeg geld. Je kunt een lening nemen bij de bank.');
@@ -1301,7 +1322,7 @@ function buyShip(level) {
 // goed nieuws 2 in het origineel. Bewust anders: geen veiling, maar een prijs per bezoek van 25.000 tot 75.000 kubar
 // (wat een concurrent betaalt, OPPONENTS). Eén uitbreiding per bezoek.
 function rollYardDeal() {
-  S.yardDeal = !kadet() && PLANETS[S.planet].special === 'werf' ? { price: kub(rint(25000, 75000)), bought: false } : null;
+  S.yardDeal = !kadet() && hasSpecial(S.planet, 'werf') ? { price: kub(rint(25000, 75000)), bought: false } : null;
 }
 // Wat een uitbreiding je geeft (het verschil met je schip nu).
 function expansionGain() {
@@ -1322,7 +1343,7 @@ function upgradeShip(kind) {
 }
 function buyExpansion() {
   const deal = S.yardDeal;
-  if (kadet() || PLANETS[S.planet].special !== 'werf' || !deal || deal.bought) return;
+  if (kadet() || !hasSpecial(S.planet, 'werf') || !deal || deal.bought) return;
   if (!yardOpen()) return toast('De scheepswerf breidt schepen uit vanaf week ' + SHIP_WEEK + '.');
   if (deal.price > S.cash) return toast('Je hebt niet genoeg geld. Je kunt een lening nemen bij de bank.');
   S.cash -= deal.price; S.ship++; deal.bought = true;
@@ -1331,22 +1352,22 @@ function buyExpansion() {
   save(); render();
 }
 
-// Pixelon speelt Pyke uit het origineel (PLANET_SPECIALS): bij 3 op 4 bezoeken is er een snellere motor te koop,
+// De motorwerkplaats speelt Pyke uit het origineel (PLANET_SPECIALS): bij 3 op 4 bezoeken is er een snellere motor te koop,
 // voor (1 tot 100) × (1 tot 100) × 6 kubar (€ 4 tot € 36.000). Eén per bezoek, geen maximum.
 // Anders dan in het origineel betaal je alleen met je geld, niet met spaargeld of een lening.
 function rollMotorDeal() {
-  S.motorDeal = PLANETS[S.planet].special === 'motor' ? { open: rint(1, 100) % 4 !== 0, price: Math.max(1, kub(rint(1, 100) * rint(1, 100) * 6)) } : null;
+  S.motorDeal = hasSpecial(S.planet, 'motor') ? { open: rint(1, 100) % 4 !== 0, price: Math.max(1, kub(rint(1, 100) * rint(1, 100) * 6)) } : null;
 }
 function buyEngine() {
   const deal = S.motorDeal;
-  if (PLANETS[S.planet].special !== 'motor' || !deal || !deal.open || deal.bought) return;
+  if (!hasSpecial(S.planet, 'motor') || !deal || !deal.open || deal.bought) return;
   if (deal.price > S.cash) return toast('Je hebt niet genoeg geld.');
   S.cash -= deal.price; S.engine++; deal.bought = true;
   toast('Je motor is sneller. Je komt vaker als eerste aan.');
   save(); render();
 }
 
-// Mellow speelt Bass uit het origineel: gratis de koerstrend van de beurs op elke planeet.
+// De beursanalist speelt Bass uit het origineel: gratis de koerstrend van de beurs op elke planeet.
 function stockTrendText(st) {
   if (st.crashed || st.price <= 0) return 'gecrasht: start volgende week opnieuw op ' + fmt(STOCK_RESTART);
   const up = Math.round(st.trend / 95 * 100);
@@ -1999,7 +2020,11 @@ function shipShape(x, y, color, rot = 0, scale = 1) {
   return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${scale})"><path d="M-1.4 -.5L-2.6 0L-1.4 .5Z" fill="#ff6a48"/><path d="M2.2 0L-1.6 -1.4L-0.9 0L-1.6 1.4Z" fill="${color}" stroke="#1c1a2e" stroke-width=".35" stroke-linejoin="round"/></g>`;
 }
 
-const MAP_TAG = { tip: 'tip', trend: 'trend', verzekering: 'verzek.', brandstof: 'brandstof', reclame: 'reclame', werf: 'werf', motor: 'motor' };
+const MAP_TAG = {
+  tip: 'tip', trend: 'trend', verzekering: 'verzek.', brandstof: 'brandstof', reclame: 'reclame', werf: 'werf', motor: 'motor',
+  belasting: 'belasting', geluk: 'geluk', bank: 'bank', bemanning: 'bemanning', flits: 'flitskrediet', casino: 'casino',
+  bulk: 'groothandel', upgrade: 'upgrades', waarzegger: 'waarzegster', pers: 'pers',
+};
 
 function renderMap() {
   if (!$('#map')) return;
@@ -2016,7 +2041,7 @@ function renderMap() {
     const warn = S.events.some((e) => isWeather(e) && e.p === i);
     const forSale = S.offer && S.offer.p === i;
     const myFac = (S.facs || []).find((f) => f.p === i && f.owner === -1);
-    const tag = specialShort(i) ? MAP_TAG[pl.special] || '' : '';
+    const tag = specialsOf(i).filter((id) => specialLabel(id)).map((id) => MAP_TAG[id]).join(' + ');
     const facBadge = forSale
       ? `<g transform="translate(${pl.x - pl.r * .85} ${pl.y - pl.r * .9})"><title>Te koop: ${S.offer.name} (${fmt(S.offer.price)})</title><circle r="1.5" fill="#2fc79a" stroke="#1c1a2e" stroke-width=".3"/><text y=".7" font-size="1.9" font-weight="900" fill="#1c1a2e" text-anchor="middle">€</text></g>`
       : myFac
@@ -2084,13 +2109,20 @@ function renderHUD() {
 const SPECIAL_SHORT = {
   tip: 'Frituuruitbater met een prijstip', trend: 'Beursanalist: gratis koerstrends', verzekering: 'Verzekering 30% goedkoper',
   brandstof: 'Brandstof met korting (soms dicht)', reclame: 'Reclame werkt 50% beter', werf: 'Scheepswerf: groter schip', motor: 'Werkplaats: snellere motor',
+  belasting: 'Belastingkantoor: andere heffingen', geluk: 'Geluksbeeld: meer of minder geluk', bank: 'Bankkantoor: andere rente of limiet',
+  bemanning: 'Bemanningsbureau: loon en bemanning', flits: 'Kantoor van Flitskrediet', casino: 'Casino: dubbel of niets',
+  bulk: 'Groothandel: een grote partij goedkoop', upgrade: 'Sleutelaars: kleine verbeteringen', waarzegger: 'Waarzegster: wat is je geluk?',
+  pers: 'Persbureau: nieuws over jou',
 };
 // Kadet: zonder motor en beursanalist.
 const SPECIAL_KADET = {
   tip: 'De frituuruitbater geeft je een prijstip', verzekering: 'Verzekering is hier goedkoper',
   brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip',
 };
-const specialShort = (p) => (kadet() ? SPECIAL_KADET : SPECIAL_SHORT)[PLANETS[p].special] || '';
+// In welk tabblad je de dienst gebruikt (de ★ links brengt je daarheen). Wat hier niet staat: Nieuws.
+const SPECIAL_TAB = { werf: 'schip', motor: 'schip' };
+const specialLabel = (id) => (kadet() ? SPECIAL_KADET : SPECIAL_SHORT)[id] || '';
+const specialShort = (p) => specialsOf(p).map(specialLabel).filter(Boolean).join(' · ');
 
 // Links: waar je bent en wat je moet regelen voor je vertrekt (zoals het hoofdmenu van het origineel).
 function renderSide() {
@@ -2111,7 +2143,7 @@ function renderSide() {
         : '<p>Klik op de kaart op een planeet.</p>'}</div>
     ${coach ? `<p class="coach" role="status"><b>${coach.step}</b>${coach.text}</p>` : ''}
     ${kadet() ? (specialShort(p) ? `<div class="spec static">★ ${specialShort(p)}</div>` : '')
-      : `<button class="spec" data-tab="nieuws" title="Meer bij Nieuws">★ ${specialShort(p)}</button>`}
+      : specialsOf(p).map((id) => { const t = TABS.find(([k]) => k === (SPECIAL_TAB[id] || 'nieuws')); return `<button class="spec" data-tab="${t[0]}" title="Meer bij ${t[1]}">★ ${SPECIAL_SHORT[id]}</button>`; }).join('')}
     <div class="side-sec">
       <h3>Voor je vertrekt</h3>
       ${kadet() ? '' : `<div class="srow"><div><div class="lbl">Loon bemanning</div><div class="val ${S.wageDue ? 'bad' : 'good'}">${S.wageDue ? fmt(S.wageDue) + ' te betalen' : '✓ Betaald'}</div></div>
@@ -2258,14 +2290,14 @@ function viewMarket() {
   const kd = kadet();
   return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> ${kd ? 'Na je laatste reis is het spel voorbij. Verkoop nu je lading! Wat je nu nog koopt, kun je niet meer verkopen.' : 'Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).'}</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
     ${S.cash < 0 ? `<p class="small bad" style="margin:0"><b>Je geld staat onder nul (${fmt(S.cash)}).</b> Verkoop eerst goederen of haal/leen geld bij Bank voor je weer kunt kopen of vertrekken.</p>` : ''}
-    ${kd && PLANETS[p].special === 'tip' ? fryTipBox() : ''}
+    ${kd && hasSpecial(p, 'tip') ? fryTipBox() : ''}
     <div>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
     <table class="market">
       <thead><tr><th>Goed</th><th class="num">Prijs per krat</th>${kd ? '' : '<th class="num rng">Laagste – hoogste</th>'}<th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    ${kd && PLANETS[p].special === 'werf' ? shipyardBox() : ''}
+    ${kd && hasSpecial(p, 'werf') ? shipyardBox() : ''}
     ${trade}`;
 }
 
@@ -2397,7 +2429,7 @@ function paxBox() {
       <div class="seg" role="group" aria-label="Reclame voor passagiers">${adsSeg('pax', S.adsPax)}</div>
       <div class="small" style="margin-top:.4rem">Reclame voor goederen (meer te koop op je volgende planeet)</div>
       <div class="seg" role="group" aria-label="Reclame voor goederen">${adsSeg('goods', S.adsGoods)}</div>
-      ${PLANETS[cur].special === 'reclame' ? `<p class="small good" style="margin:.3rem 0 0">Velora heeft het beste reclamebureau. Je reclame werkt hier ${kadet() ? 'beter' : '50% beter'}.</p>` : ''}
+      ${hasSpecial(cur, 'reclame') ? `<p class="small good" style="margin:.3rem 0 0">${PLANETS[cur].name} heeft het beste reclamebureau. Je reclame werkt hier ${kadet() ? 'beter' : '50% beter'}.</p>` : ''}
     </div>
   </div>`;
 }
@@ -2459,7 +2491,7 @@ function planetOverview(i) {
     : there > here ? 'Brandstof is daar duurder dan hier. Tank hier vol voor je vertrekt.' : 'Brandstof kost daar evenveel als hier.';
   return `<div class="box overview" aria-label="Overzicht van ${pl.name}">
     <div class="row" style="justify-content:space-between"><h3 style="margin:0">Overzicht van ${pl.name}</h3><button class="btn small plain" data-act="closeov">Sluit</button></div>
-    <p class="small muted" style="margin:.2rem 0 .5rem">${pl.about} <b>★ ${specialShort(i)}</b></p>
+    <p class="small muted" style="margin:.2rem 0 .5rem">${about(i)} <b>★ ${specialShort(i)}</b></p>
     <dl class="ovgrid">
       <dt>Afstand</dt><dd>${dist(cur, i) * 10} mln km</dd>
       <dt>Brandstof voor de reis</dt><dd>${need} l ${S.fuel >= need ? '(daarna nog ' + left + ' l in je tank)' : '<span class="bad">(je hebt maar ' + S.fuel + ' l)</span>'}</dd>
@@ -2533,20 +2565,27 @@ function shipyardBox() {
         ${open ? `<button class="btn" data-ship="${i}">Koop (${fmt(s.price - shipValue())})</button>` : `<span class="small muted">${fmt(s.price)}</span>`}</div>`).join('') || '<p class="small muted">Je hebt al het grootste schip.</p>'}</div></div>`;
 }
 
+// De motorwerkplaats (Pyke): bij Schip.
+function motorBox() {
+  const deal = S.motorDeal;
+  return `<div class="box"><h3>Motorwerkplaats van ${PLANETS[S.planet].name}</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten. Motorniveau: <b>${S.engine}</b> (snelheid nu: <b>${speed()}</b>). De prijs verschilt per bezoek.</p>
+      ${!deal || !deal.open ? '<p class="small muted">De werkplaats heeft deze week geen motor. Misschien bij je volgende bezoek.</p>' : deal.bought ? '<p class="small muted">Je kocht al een motor bij dit bezoek. Kom later terug voor nog een.</p>' : `<button class="btn" data-act="engine">Snellere motor: +1 snelheid (${fmt(deal.price)})</button>`}
+      <p class="small muted" style="margin:.4rem 0 0">Je motorupgrade gaat mee naar een groter schip, maar telt niet mee in de inruilwaarde of je nettowaarde.</p></div>`;
+}
+// De diensten voor je schip op deze planeet. Zijn er geen? Dan staat er waar je ze dit spel vindt.
+function shipServices() {
+  const p = S.planet, boxes = [];
+  if (hasSpecial(p, 'werf')) boxes.push(shipyardBox());
+  if (hasSpecial(p, 'motor')) boxes.push(motorBox());
+  if (boxes.length) return boxes.join('');
+  const where = (id, txt) => { const q = specialAt(id); return q >= 0 ? ` ${txt} <b>${PLANETS[q].name}</b>.` : ''; };
+  return `<div class="box small muted">${kadet() ? 'Een groter schip koop je' : 'Je schip uitbreiden doe je'} op <b>${PLANETS[YARD].name}</b>.${where('motor', 'Een snellere motor koop je op')}</div>`;
+}
+
 function viewShip() {
   const sh = ship();
   const cur = PLANETS[S.planet];
-  let special;
-  if (cur.special === 'werf') {
-    special = shipyardBox();
-  } else if (cur.special === 'motor') {
-    const deal = S.motorDeal;
-    special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten. Motorniveau: <b>${S.engine}</b> (snelheid nu: <b>${speed()}</b>). De prijs verschilt per bezoek.</p>
-      ${!deal || !deal.open ? '<p class="small muted">De werkplaats heeft deze week geen motor. Misschien bij je volgende bezoek.</p>' : deal.bought ? '<p class="small muted">Je kocht al een motor bij dit bezoek. Kom later terug voor nog een.</p>' : `<button class="btn" data-act="engine">Snellere motor: +1 snelheid (${fmt(deal.price)})</button>`}
-      <p class="small muted" style="margin:.4rem 0 0">Je motorupgrade gaat mee naar een groter schip, maar telt niet mee in de inruilwaarde of je nettowaarde.</p></div>`;
-  } else {
-    special = `<div class="box small muted">${kadet() ? 'Een groter schip koop je' : 'Je schip uitbreiden doe je'} op <b>Grindel</b>. Een snellere motor koop je op <b>Pixelon</b>.</div>`;
-  }
+  const depot = !hasSpecial(S.planet, 'brandstof') ? '' : S.fuelDeal && S.fuelDeal.open ? ' Het depot hier geeft deze week ' + pct(S.fuelDeal.cut) + ' korting.' : ' Het depot hier is deze week dicht.';
   return `${tip('Je bemanning wil elke week loon. Een groter schip vervoert meer goederen en passagiers.')}
   <div class="split">
     <div class="box">
@@ -2564,11 +2603,11 @@ function viewShip() {
       </dl>
     </div>
     <div style="display:grid;gap:.7rem">
-      <div class="box"><h3>Brandstof</h3><p class="small">Prijs op ${cur.name}: <b>${fmt2(fuelPrice())}</b> per liter. Op andere planeten: ${fmt2(Math.min(...PLANETS.map((_, p) => fuelPriceAt(p))))} tot ${fmt2(Math.max(...PLANETS.map((_, p) => fuelPriceAt(p))))}.${cur.special === 'brandstof' ? ' Op Nordra is brandstof het goedkoopst.' : ''}</p>
+      <div class="box"><h3>Brandstof</h3><p class="small">Prijs op ${cur.name}: <b>${fmt2(fuelPrice())}</b> per liter. Op andere planeten: ${fmt2(Math.min(...PLANETS.map((_, p) => fuelPriceAt(p))))} tot ${fmt2(Math.max(...PLANETS.map((_, p) => fuelPriceAt(p))))}.${depot}</p>
         <div class="row"><button class="btn small" data-fuel="10" ${S.fuel < sh.tank ? '' : 'disabled'}>+10 l</button><button class="btn small" data-fuel="50" ${S.fuel < sh.tank ? '' : 'disabled'}>+50 l</button><button class="btn small" data-fuel="9999" ${S.fuel < sh.tank ? '' : 'disabled'}>Tank vol</button></div></div>
       <div class="box"><h3>Bemanning</h3><p class="small">${S.wageDue ? 'Je moet nog ' + fmt(S.wageDue) + ' loon betalen.' : 'Het loon voor deze week is betaald.'}</p>
         <button class="btn small" data-act="pay" ${S.wageDue ? '' : 'disabled'}>Betaal loon</button></div>
-      ${special}
+      ${shipServices()}
     </div>
   </div>`;
 }
@@ -2699,7 +2738,26 @@ function fryTipBox() {
     const r = (price(d, g) - price(S.planet, g)) / price(S.planet, g);
     if (!best || r > best.r) best = { g, d, r };
   }
-  return `<div class="box"><h3>De frituuruitbater van Frituria</h3><p>"Ik hoor veel aan mijn toog. Hier kost een krat ${GOODS[best.g].name.toLowerCase()} ${fmt(price(S.planet, best.g))}. Op ${PLANETS[best.d].name} betalen ze nu ${fmt(price(best.d, best.g))}."</p></div>`;
+  return `<div class="box"><h3>De frituuruitbater van ${PLANETS[S.planet].name}</h3><p>"Ik hoor veel aan mijn toog. Hier kost een krat ${GOODS[best.g].name.toLowerCase()} ${fmt(price(S.planet, best.g))}. Op ${PLANETS[best.d].name} betalen ze nu ${fmt(price(best.d, best.g))}."</p></div>`;
+}
+
+// De dienst van deze planeet bij Nieuws. Gebruik je ze in een ander tabblad, dan staat hier waar.
+function newsBox(id) {
+  const name = PLANETS[S.planet].name;
+  if (id === 'tip') return fryTipBox();
+  if (id === 'trend') {
+    return `<div class="box"><h3>Beursanalist van ${name}</h3><p class="small">De analist vertelt je gratis hoe de koers op elke beurs er nu voor staat. Hij weet het niet zeker.</p>
+      <ul class="lines">${S.stocks.map((st, i) => `<li class="note"><b>${PLANETS[i].name}</b> (${fmt(st.price)}): ${stockTrendText(st)}</li>`).join('')}</ul></div>`;
+  }
+  const tab = TABS.find(([k]) => k === SPECIAL_TAB[id]);
+  const txt = {
+    verzekering: ['Verzekeraars van ' + name, 'Op ' + name + ' is een verzekering 30% goedkoper dan op andere planeten.'],
+    brandstof: ['Brandstofdepot van ' + name, S.fuelDeal && !S.fuelDeal.open ? 'Het depot is deze week dicht. Misschien bij je volgende bezoek.' : S.fuelDeal ? 'Deze week krijg je hier ' + pct(S.fuelDeal.cut) + ' korting op brandstof. Tank hier vol.' : name + ' heeft de goedkoopste brandstof. Tank hier vol.'],
+    reclame: ['Reclamebureau van ' + name, 'Reclame die je op ' + name + ' koopt, werkt 50% beter.'],
+    werf: ['Scheepswerf van ' + name, 'Hier koop je een groter schip. Kijk bij Schip.'],
+    motor: ['Motorwerkplaats van ' + name, 'Hier koop je een snellere motor. Kijk bij Schip.'],
+  }[id] || [SPECIAL_SHORT[id], tab ? 'Kijk bij ' + tab[1] + '.' : ''];
+  return `<div class="box"><h3>${txt[0]}</h3>${txt[1] ? `<p class="small">${txt[1]}</p>` : ''}</div>`;
 }
 
 function viewNews() {
@@ -2707,30 +2765,14 @@ function viewNews() {
   const weather = S.events.filter(isWeather);
   const cur = PLANETS[S.planet];
   const li = (e) => `<li class="note"><b>${eventText(e)[0]}</b> ${eventText(e)[1]}</li>`;
-  let special = '';
-  if (cur.special === 'tip') {
-    special = fryTipBox();
-  } else if (cur.special === 'trend') {
-    special = `<div class="box"><h3>Beursanalist van Mellow</h3><p class="small">De analist vertelt je gratis hoe de koers op elke beurs er nu voor staat. Hij weet het niet zeker.</p>
-      <ul class="lines">${S.stocks.map((st, i) => `<li class="note"><b>${PLANETS[i].name}</b> (${fmt(st.price)}): ${stockTrendText(st)}</li>`).join('')}</ul></div>`;
-  } else {
-    const txt = {
-      verzekering: ['Verzekeraars van Kaskado', 'Op Kaskado is een verzekering 30% goedkoper dan op andere planeten.'],
-      brandstof: ['Brandstofdepot van Nordra', S.fuelDeal && !S.fuelDeal.open ? 'Het depot is deze week dicht. Misschien bij je volgende bezoek.' : S.fuelDeal ? 'Deze week krijg je hier ' + pct(S.fuelDeal.cut) + ' korting op brandstof. Tank hier vol.' : 'Nordra heeft de goedkoopste brandstof. Tank hier vol.'],
-      reclame: ['Reclamebureau van Velora', 'Reclame die je op Velora koopt, werkt 50% beter.'],
-      werf: ['Scheepswerf van Grindel', 'Hier koop je een groter schip. Kijk bij Schip.'],
-      motor: ['Motorwerkplaats van Pixelon', 'Hier koop je een snellere motor. Kijk bij Schip.'],
-    }[cur.special];
-    special = `<div class="box"><h3>${txt[0]}</h3><p class="small">${txt[1]}</p></div>`;
-  }
   return `${tip('Lees het nieuws voor je vertrekt. Het vertelt waar prijzen stijgen en waar het gevaarlijk is.')}
   <div class="split">
     <div class="box"><h2>Nieuws van week ${shownWeek()}</h2>${news.length ? '<ul class="lines">' + news.map(li).join('') + '</ul>' : '<p class="small muted">Geen groot nieuws deze week.</p>'}${S.aiNews && S.aiNews.week === S.week ? `<p class="small" style="margin:.4rem 0 0"><b>Concurrenten:</b> ${S.aiNews.text}</p>` : ''}${S.offer ? `<p class="small" style="margin:.4rem 0 0"><b>Te koop:</b> een ${S.offer.name.toLowerCase()} op ${PLANETS[S.offer.p].name} (${fmt(S.offer.price)}). Kijk bij Bank.</p>` : ''}</div>
     <div class="box"><h2>Ruimteweer</h2>${weather.length ? '<ul class="lines">' + weather.map(li).join('') + '</ul>' : '<p class="small muted">Rustig ruimteweer. Geen gevaar op de routes.</p>'}
       <p class="small muted" style="margin:.4rem 0 0">Een verzekering betaalt je schade terug als er iets misgaat.</p></div>
   </div>
-  <div class="box"><h2>${cur.name}</h2><p class="small" style="margin:0">${cur.about}</p></div>
-  ${special}`;
+  <div class="box"><h2>${cur.name}</h2><p class="small" style="margin:0">${about(S.planet)}</p></div>
+  ${specialsOf(S.planet).map(newsBox).join('')}`;
 }
 
 function viewStanding() {
@@ -3319,7 +3361,7 @@ function benchTurn(bot, F) {
     if (best && best.v > 0) { me('handel', () => buy(best.g, Math.floor(best.n * 0.9))); dest = best.d; }
     me('verzekering', buyInsurance);
   } else {
-    const yard = PLANETS.findIndex((p) => p.special === 'werf');
+    const yard = specialAt('werf');
     const room = () => creditLimit() - S.loan;
     // Wat de volgende stap kost. Kadet: de volgende klasse min de inruil. Kapitein: de uitbreiding van dit bezoek,
     // of elders de hoogste prijs (75.000 kubar) om te beslissen of hij naar de werf vliegt.
@@ -3480,7 +3522,8 @@ function measureMechanics() {
   const m = (name, observed, how, tolerance) => out.push({ name, observed, how, ...(tolerance !== undefined ? { tolerance } : {}) });
   const r = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
   // Zonder Flitskrediet: dan is de beurs open (zie debtPaid).
-  const fresh = (seed = 9001) => { newGame(20, 'normaal', seed); S.next = []; S.events = []; S.flits = 0; };
+  // Met de vaste diensten van vroeger (zie PLANETS), zodat de metingen vergelijkbaar blijven.
+  const fresh = (seed = 9001) => { newGame(20, 'normaal', seed); S.next = []; S.events = []; S.flits = 0; S.specials = null; };
   const trip = (dest, pay = true) => {
     if (pay) payCrew();
     S.fuel = ship().tank; S.next = []; S.events = []; lastReport = null;
@@ -3489,7 +3532,6 @@ function measureMechanics() {
   };
   const line = (rep, part) => { const l = rep && rep.lines.find((x) => x[0].includes(part)); return l ? l[1] : null; };
   const fill = (g, n) => { S.avail[S.planet][g] = 999; S.cash = Math.max(S.cash, 1e6); buy(g, n); S.cash = 5000; };
-  const special = (s) => PLANETS.findIndex((p) => p.special === s);
   fresh(); // meet altijd het volledige spel (Kapitein), ook na de Kadet-test
   let g0 = 0; for (let i = 0; i < GOODS.length; i++) if (GOODS[i].base > GOODS[g0].base) g0 = i;
   const cheap = GOODS.reduce((a, g, i) => (g.base < GOODS[a].base ? i : a), 0);
@@ -3558,10 +3600,10 @@ function measureMechanics() {
     // Schip en brandstof
     fresh(); S.fuelNoise = 1; S.planet = PLANETS.findIndex((p) => p.fuel === 1); S.fuel = 0; c0 = S.cash; buyFuel(100);
     m('fuel price', r((c0 - S.cash) / 100, 2), '100 liter tanken op een planeet met gewone prijs');
-    fresh(); S.week = SHIP_WEEK; S.planet = special('werf'); S.cash = 1e5; c0 = S.cash; buyShip(1);
+    fresh(); S.week = SHIP_WEEK; S.planet = specialAt('werf'); S.cash = 1e5; c0 = S.cash; buyShip(1);
     const tradeIn = SHIPS[1].price - (c0 - S.cash);
     m('ship trade-in share', r(tradeIn / SHIPS[0].price, 3), 'inruilwaarde van het startschip bij de werf / prijs');
-    fresh(); S.planet = special('motor'); S.cash = 1e5; c0 = S.cash; buyEngine();
+    fresh(); S.planet = specialAt('motor'); S.cash = 1e5; c0 = S.cash; buyEngine();
     m('engine upgrade price per level', c0 - S.cash, 'eerste motor kopen');
 
     // Beurs
@@ -3828,7 +3870,7 @@ function origTest(errors) {
     const resc = lastReport && lastReport.lines.find((l) => /sleepboot/.test(l[0]));
     c.fuelRescue = umin < need0 && umax > need0 && umin >= need0 / 2 - 1 && umax <= need0 * 1.5 + 1 && S.week === 2 && !!resc && resc[1] === -(ship().tank * 10 + 6000) && S.fuel === ship().tank && lastReport.delayed === true;
     // Nordra (Nosh): per bezoek 10,5 tot 60% korting op brandstof, maar 1 keer op 5 is het depot dicht.
-    newGame(10, 'normaal', 26); S.planet = 6;
+    newGame(10, 'normaal', 26); S.specials = null; S.planet = 6;
     let shut = 0, cutOk = true;
     for (let k = 0; k < 300; k++) {
       rollFuelDeal(); const base = S.fuelPrices[6];
@@ -3940,7 +3982,7 @@ function origTest(errors) {
     // (25.000 tot 75.000 kubar: € 15.000 tot € 45.000),
     // alleen als jouw schip groter is dan het zijne. Hij hoeft het geld niet te hebben.
     const upRun = (week, mine, planet, seed) => {
-      newGame(10, 'normaal', seed); S.week = week; S.ship = mine;
+      newGame(10, 'normaal', seed); S.week = week; S.ship = mine; S.specials = null;
       const u = S.ais[0]; u.planet = planet; u.cash = 0; u.ship = 0; u.engine = 0; aiUpgrade(u); return u;
     };
     let engP = 0, engG = 0, engCost = true, ships = 0, shipCost = true, shipsEqual = 0, shipsEarly = 0;
@@ -3980,7 +4022,7 @@ function origTest(errors) {
     c.netWorth = nwCap && netWorth() > 1000 + 500 - 300 - 200 + 500 && aiNetWorth(S.ais[2]) > 1234;
     // Pixelon (Pyke, PLANET_SPECIALS): bij 3 op 4 bezoeken een snellere motor te koop voor (1 tot 100) × (1 tot 100) × 6 kubar.
     // Eén per bezoek, geen maximum.
-    newGame(10, 'normaal', 33); S.planet = 2; S.cash = 1e6;
+    newGame(10, 'normaal', 33); S.specials = null; S.planet = 2; S.cash = 1e6;
     let mOpen = 0, mPriceOk = true, mMax = 0;
     for (let k = 0; k < 400; k++) {
       rollMotorDeal();
@@ -3990,7 +4032,7 @@ function origTest(errors) {
     const oncePerVisit = S.engine === 4 && S.cash === 1e6 - 100;
     c.pixelon = mOpen > 260 && mOpen < 340 && mPriceOk && mMax > 18000 && oncePerVisit;
     // Mellow (Bass): gratis de koerstrend van de beurs op elke planeet, in plaats van betaald nieuws.
-    newGame(10, 'normaal', 34); S.planet = 5; const cashM = S.cash; ui.tab = 'nieuws'; render();
+    newGame(10, 'normaal', 34); S.specials = null; S.planet = 5; const cashM = S.cash; ui.tab = 'nieuws'; render();
     const mellowTxt = $('#view').textContent;
     c.mellow = PLANETS.every((pl) => mellowTxt.includes(pl.name)) && /koers/i.test(mellowTxt) && !document.querySelector('#view [data-act="trend"]') && S.cash === cashM;
     c.aiUpgrade = engCost && engP > 190 && engP < 260 && engG > 25 && engG < 80 && shipCost && ships > 15 && ships < 60 && shipsEqual <= 1 && shipsEarly === 0;
@@ -4175,7 +4217,7 @@ function shipTest(errors) {
     closeDialog();
     c.choice = cards === 12 && S.model === 9 && ship().cargo === 60 && S.fuel === ship().tank && S.mode === 'kapitein';
     // Uitbreiden op Grindel (Kapitein): +200 ton en de stappen van de Vrachtezel. Eén per bezoek, vanaf week 3.
-    const yard = PLANETS.findIndex((pl) => pl.special === 'werf');
+    const yard = specialAt('werf');
     newGame(20, 'normaal', 501, 'kapitein', 9); S.planet = yard; S.cash = 1e6; S.week = 2; rollYardDeal();
     buyExpansion();
     c.yardWeek = S.ship === 0;
@@ -4205,6 +4247,77 @@ function shipTest(errors) {
   const fails = Object.keys(c).filter((k) => !c[k]);
   const newErrors = errors.slice(errors0);
   return { step: 'schepen', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
+}
+
+// Planeetdiensten (Kapitein): elk spel een andere verdeling van 7 van de 16 diensten. Grindel houdt de werf.
+// Kadet en oude spellen houden de vaste diensten. De labels tonen waar elke dienst dit spel zit.
+function serviceTest(errors) {
+  const c = {};
+  const errors0 = errors.length;
+  const keep = { toast, showArrival, beep };
+  toast = () => {}; showArrival = () => {}; beep = () => {};
+  const textOf = (sel) => ($(sel) || {}).textContent || '';
+  const fixed = ['tip', 'reclame', 'motor', 'verzekering', 'werf', 'trend', 'brandstof'];
+  try {
+    // Verdeling: 7 verschillende diensten uit de 16, elk spel anders, met dezelfde seed hetzelfde.
+    const seen = new Set(), sets = new Set();
+    let assignOk = true;
+    for (let k = 0; k < 120; k++) {
+      newGame(20, 'normaal', 8000 + k);
+      const a = S.specials || [];
+      if (a.length !== PLANETS.length || new Set(a).size !== a.length || !a.every((id) => SPECIAL_POOL.includes(id))) assignOk = false;
+      if (!hasSpecial(YARD, 'werf') || specialAt('werf') !== YARD || PLANETS.some((_, p) => p !== YARD && hasSpecial(p, 'werf'))) assignOk = false;
+      if (!PLANETS.every((_, p) => special(p) === a[p])) assignOk = false;
+      a.forEach((id) => seen.add(id)); sets.add(a.join());
+    }
+    c.assign = assignOk && SPECIAL_POOL.length === 16 && !SPECIAL_POOL.includes('werf') && seen.size === 16 && sets.size > 100 && PLANETS[YARD].name === 'Grindel';
+    newGame(20, 'normaal', 8001); const a1 = S.specials.join(); newGame(20, 'normaal', 8001);
+    c.seeded = S.specials.join() === a1;
+    // Kadet en spellen van vroeger (zonder verdeling): de vaste diensten.
+    newGame(10, 'makkelijk', 8100, 'kadet');
+    c.kadetFixed = !S.specials && PLANETS.every((_, p) => special(p) === fixed[p]) && specialShort(YARD) === SPECIAL_KADET.werf && specialShort(2) === '';
+    newGame(20, 'normaal', 8101); delete S.specials;
+    c.oldSave = PLANETS.every((_, p) => special(p) === fixed[p]) && specialAt('werf') === YARD;
+    // Labels op de kaart, links en in het overzicht. Grindel toont de werf en zijn eigen dienst.
+    newGame(20, 'normaal', 8102); S.specials = ['motor', 'casino', 'pers', 'geluk', 'bank', 'upgrade', 'waarzegger'];
+    ui.tab = 'reizen'; ui.dest = null; render();
+    const tags = PLANETS.map((_, p) => textOf(`#map [data-planet="${p}"]`));
+    const mapOk = PLANETS.every((_, p) => MAP_TAG[special(p)] && tags[p].includes(MAP_TAG[special(p)])) && tags[YARD].includes(MAP_TAG.werf);
+    ui.dest = 1; render();
+    const ovOk = textOf('#view .overview').includes('★ ' + SPECIAL_SHORT.casino);
+    ui.dest = null; S.planet = YARD; render();
+    const specs = [...document.querySelectorAll('#side .spec')].map((b) => b.textContent);
+    const sideOk = specs.length === 2 && specs.some((t) => t.includes(SPECIAL_SHORT.werf)) && specs.some((t) => t.includes(SPECIAL_SHORT.bank));
+    c.labels = mapOk && ovOk && sideOk && PLANETS.every((_, p) => specialShort(p).includes(SPECIAL_SHORT[special(p)]));
+    // Teksten beloven geen dienst die de planeet dit spel niet heeft.
+    const nordra = PLANETS.findIndex((pl) => pl.name === 'Nordra');
+    S.planet = nordra; ui.tab = 'nieuws'; render();
+    const noFuel = !/Brandstof is hier goedkoop|goedkoopst/.test(about(nordra) + textOf('#view') + textOf('#side'));
+    ui.tab = 'schip'; S.planet = 3; render();
+    const shipTxt = textOf('#view');
+    const motorWhere = shipTxt.includes('snellere motor koop je op ' + PLANETS[0].name) && !shipTxt.includes('Pixelon');
+    S.specials = ['brandstof', 'casino', 'pers', 'geluk', 'bank', 'trend', 'tip'];
+    ui.tab = 'nieuws'; S.planet = 0; render();
+    const fuelHere = about(0).includes('Brandstof is hier goedkoop') && textOf('#view').includes('Brandstofdepot van ' + PLANETS[0].name);
+    ui.tab = 'schip'; S.planet = 3; render();
+    const noMotor = !textOf('#view').includes('snellere motor');
+    S.planet = 6; ui.tab = 'nieuws'; render();
+    const tipHere = textOf('#view').includes('frituuruitbater van ' + PLANETS[6].name);
+    c.texts = noFuel && motorWhere && fuelHere && noMotor && tipHere;
+    ui.tab = 'markt';
+    // Concurrenten kopen een motor waar dit spel de motor (Pyke, 3/4) of de upgrades (Xeen, 1/6) zitten.
+    const up = (planet, seed) => {
+      newGame(10, 'normaal', seed); S.week = 6; S.specials = ['motor', 'upgrade', 'pers', 'geluk', 'bank', 'casino', 'waarzegger'];
+      const u = S.ais[0]; u.planet = planet; u.cash = 0; u.ship = 0; u.engine = 0; aiUpgrade(u); return u.engine;
+    };
+    let m = 0, x = 0, g = 0;
+    for (let k = 0; k < 300; k++) { m += up(0, 9000 + k); x += up(1, 9300 + k); g += up(YARD, 9600 + k); }
+    c.aiUpgrade = m > 190 && m < 260 && x > 25 && x < 80 && g === 0;
+  } catch (e) { errors.push('diensten: ' + e); }
+  finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; ui.tab = 'markt'; ui.dest = null; }
+  const fails = Object.keys(c).filter((k) => !c[k]);
+  const newErrors = errors.slice(errors0);
+  return { step: 'diensten', passed: fails.length === 0 && newErrors.length === 0, detail: 'controles: ' + Object.keys(c).length + ', niet in orde: ' + (fails.join(', ') || 'geen') + ', fouten: ' + (newErrors.join('; ') || 'geen') };
 }
 
 function spanningTest(errors) {
@@ -4260,7 +4373,7 @@ function phaseTest(errors) {
   const keep = { toast, showArrival, beep };
   toast = () => {}; showArrival = () => {}; beep = () => {};
   try {
-    const yard = PLANETS.findIndex((p) => p.special === 'werf');
+    const yard = specialAt('werf');
     newGame(20, 'normaal', 71); S.planet = yard; S.cash = 1e6; rollYardDeal();
     buyShip(1); buyShares(1);
     c.lockedEarly = S.ship === 0 && !shipyardBox().includes('data-act="expand"') && /week 3/.test(shipyardBox());
@@ -4393,7 +4506,7 @@ async function selfTest() {
       log.push(S.week + ':' + PLANETS[S.planet].name.slice(0, 3) + '>' + PLANETS[dest].name.slice(0, 3) + (best ? ' ' + GOODS[best.g].name.slice(0, 5) + ' ' + Math.floor(best.n * 0.9) + ' exp+' + Math.round(best.v) : '') + ' c' + Math.round(S.cash) + ' nw' + netWorth());
       if (S.offer && S.offer.p === S.planet && S.cash > S.offer.price * 2) { buyFacility(); facBought++; }
       buyInsurance();
-      if (S.week >= 4 && PLANETS[S.planet].special === 'werf' && S.ship < 1 && S.cash > SHIPS[1].price) buyShip(1);
+      if (S.week >= 4 && hasSpecial(S.planet, 'werf') && S.ship < 1 && S.cash > SHIPS[1].price) buyShip(1);
       depart(dest);
       closeDialog();
     }
@@ -4407,6 +4520,7 @@ async function selfTest() {
   steps.push(phaseTest(errors));
   steps.push(spanningTest(errors));
   steps.push(shipTest(errors));
+  steps.push(serviceTest(errors));
   steps.push(await freeTest(errors));
   let measured = [];
   try { measured = measureMechanics(); } catch (e) { measured = [{ name: 'meetfout', observed: String(e) }]; }
