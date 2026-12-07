@@ -371,14 +371,14 @@ const FAC_TYPES = [
 const FAC_EVERY = 3;         // elke 3 weken een nieuw aanbod
 const FAC_PRICE = 15;        // prijs = 15 x de vergoeding       // laagste ticketprijs (origineel 100 kubar, 20:0f26)
 const pct = (r) => nf.format(Math.round(r * 1000) / 10) + '%';
-const LEVELS = { makkelijk: 0.35, normaal: 0.6, moeilijk: 0.85 };
 // De moeilijkheid volgt het origineel (GAME_MECHANICS). Onze 3 niveaus zijn daar Tutorial, Novice en Beginner.
 // d = de moeilijkheid voor de prijsbodem (0 tot 4 in het origineel).
 // cash = startgeld, zinn = schuld bij Flitskrediet bij de start (bedragen gedeeld door 10).
+// ai: startgeld van de concurrenten (Kapitein), iq: hoeveel van hun laadruim ze vullen (in %).
 const ORIG = {
-  makkelijk: { name: 'Tutorial', d: 0, cash: 5000, zinn: 10000 },
-  normaal: { name: 'Novice', d: 0, cash: 2500, zinn: 11000 },
-  moeilijk: { name: 'Beginner', d: 1, cash: 0, zinn: 12000 },
+  makkelijk: { name: 'Tutorial', d: 0, cash: 5000, zinn: 10000, ai: -5000, iq: 50 },
+  normaal: { name: 'Novice', d: 0, cash: 2500, zinn: 11000, ai: -8500, iq: 75 },
+  moeilijk: { name: 'Beginner', d: 1, cash: 0, zinn: 12000, ai: -12000, iq: 100 },
 };
 const orig = () => ORIG[S.level] || ORIG.normaal;
 
@@ -446,14 +446,16 @@ const SHIPS = [
   { name: 'Titaan', cargo: 350, seats: 50, tank: 560, speed: 9, fuelRate: 4.5, crew: 12, price: 150000, tons: 1000 },
 ];
 
+// engine: snelheid ten opzichte van een gewoon schip. Zoals in het origineel (motor 5, 5, 5, 4, 5, 6).
 const COMPANIES = [
-  { name: 'Max Marge', color: '#ff6a48', talent: 1.1 },
-  { name: 'Turbo Trading', color: '#5b8cff', talent: 0.9 },
-  { name: 'Kosmo & Co', color: '#2fc79a', talent: 1.0 },
-  { name: 'Nova Handel', color: '#ffc642', talent: 0.85 },
-  { name: 'Sterrenkar', color: '#ff7aa8', talent: 1.05 },
-  { name: 'Komeetkoeriers', color: '#b9ab9f', talent: 0.95 },
+  { name: 'Max Marge', color: '#ff6a48', engine: 0 },
+  { name: 'Turbo Trading', color: '#5b8cff', engine: 0 },
+  { name: 'Kosmo & Co', color: '#2fc79a', engine: 0 },
+  { name: 'Nova Handel', color: '#ffc642', engine: -1 },
+  { name: 'Sterrenkar', color: '#ff7aa8', engine: 0 },
+  { name: 'Komeetkoeriers', color: '#b9ab9f', engine: 1 },
 ];
+const aiSpeed = (ai) => SHIPS[ai.ship].speed + (ai.engine ?? COMPANIES[ai.i].engine);
 
 const MILESTONES = {
   'eerste-winst': 'Je eerste verkoop met winst',
@@ -524,7 +526,6 @@ function rollFuelDeal() {
   S.fuelDeal = !kadet() && PLANETS[S.planet].special === 'brandstof' ? { open: rand() >= 0.2, cut: (10 + rint(1, 100) / 2) / 100 } : null;
 }
 const fuelPrice = () => fuelPriceAt(S.planet);
-const p0 = (d) => 25 + 0.9 * d;
 // Kadet: wat een reis kost (loon en brandstof gaan vanzelf bij vertrek).
 const fuelCost = (to) => Math.round(fuelNeed(S.planet, to) * fuelPrice());
 const tripCost = (to) => S.wageDue + fuelCost(to);
@@ -605,7 +606,7 @@ const expectedPax = () => Math.round(expectedPaxAt(S.ticket));
 
 function aiNetWorth(ai) {
   const cargo = ai.cargo ? ai.cargo.qty * ai.cargo.avg : 0;
-  return Math.round(ai.cash + cargo + SHIPS[ai.ship].price * 0.7 - ai.loan);
+  return Math.round(ai.cash + cargo + SHIPS[ai.ship].price * 0.7);
 }
 
 // ---------- nieuw spel ----------
@@ -628,7 +629,9 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
   };
   S.wageDue = wage();
-  S.ais = COMPANIES.map((c, i) => ({ i, planet: (i + 1) % PLANETS.length, dest: (i + 1) % PLANETS.length, cash: START_CASH, loan: 0, ship: 0, cargo: null }));
+  // Zoals in het origineel starten de concurrenten in Kapitein met een schuld (net als jij met Flitskrediet).
+  // Kadet: iedereen start met hetzelfde startgeld.
+  S.ais = COMPANIES.map((c, i) => ({ i, planet: (i + 1) % PLANETS.length, dest: (i + 1) % PLANETS.length, cash: mode === 'kadet' ? START_CASH : o.ai, ship: 0, engine: c.engine, cargo: null }));
   rollNoise();
   S.next = genEvents();
   activateEvents();
@@ -750,73 +753,53 @@ function activateEvents() {
 }
 
 // ---------- concurrenten ----------
-function aiTrade(ai, report, prevPlanet) {
+// Zoals in het origineel (OPPONENTS): een concurrent verkoopt eerst zijn lading tegen de prijs van de planeet.
+// Dan kiest hij het goed met de grootste marge tot het plafond: de prijs moet onder 90% van het plafond liggen
+// en er moet meer dan laadruim / 16 kratten te koop zijn. Hij koopt laadruim × iQ / 100 kratten (iQ 50, 75 of 100),
+// ook als zijn geld niet volstaat: zijn geld mag onder nul. Hij vliegt naar de planeet waar dat goed het schaarst is.
+// Concurrenten betalen geen loon, brandstof, belasting of rente, vervoeren geen passagiers en lenen niet.
+// Ze veranderen de prijs niet, alleen wat er te koop is.
+function aiTrade(ai, report) {
   const p = ai.planet;
-  const sh = SHIPS[ai.ship];
   const here = report && p === S.planet;
   let soldGood = -1, soldText = null, boughtText = null;
-  if (prevPlanet !== undefined && prevPlanet !== p) {
-    const dd = dist(prevPlanet, p);
-    ai.cash -= dd * sh.fuelRate * FUEL_BASE * PLANETS[prevPlanet].fuel;
-    ai.cash += sh.seats * 0.55 * p0(dd) * 0.9;
-    if (rand() < 0.06) ai.cash -= rint(300, 900) * (ai.ship + 1);
-  }
   if (ai.cargo) {
     const { g, qty } = ai.cargo;
-    const q = quote(p, g, qty, -1);
-    S.supply[p][g] = q.s;
+    ai.cash += qty * price(p, g);
     S.avail[p][g] += qty;
-    ai.cash += q.total * (1 - tariff(p) / 100);
     ai.cargo = null;
     soldGood = g;
     soldText = 'verkocht ' + qty + ' kratten ' + GOODS[g].name.toLowerCase();
   }
-  ai.cash -= sh.crew * WAGE;
-  if (ai.ship < SHIPS.length - 1 && ai.cash > SHIPS[ai.ship + 1].price * 1.3) {
-    ai.cash -= SHIPS[ai.ship + 1].price - Math.round(sh.price * 0.7);
+  // Kadet: een concurrent met genoeg geld koopt een groter schip. (In Kapitein: zie de inhaalregels.)
+  if (kadet() && ai.ship < SHIPS.length - 1 && ai.cash > SHIPS[ai.ship + 1].price * 1.3) {
+    ai.cash -= SHIPS[ai.ship + 1].price - Math.round(SHIPS[ai.ship].price * 0.7);
     ai.ship++;
   }
   const cap = SHIPS[ai.ship].cargo;
-  const skill = Math.min(0.95, LEVELS[S.level] * COMPANIES[ai.i].talent);
-  let best = null;
-  if (rand() < skill) {
-    for (let g = 0; g < GOODS.length; g++) {
-      if (g === soldGood) continue;
-      const buyP = price(p, g);
-      const qty = Math.min(cap, S.avail[p][g], Math.floor(Math.max(0, ai.cash) * 0.85 / buyP));
-      if (qty <= 0) continue;
-      for (let d = 0; d < PLANETS.length; d++) {
-        if (d === p) continue;
-        const margin = price(d, g) * 0.88 * (1 - tariff(d) / 100) - buyP;
-        const val = margin * qty - dist(p, d) * SHIPS[ai.ship].fuelRate * FUEL_BASE;
-        if (!best || val > best.val) best = { g, d, qty, val };
-      }
-    }
-  } else {
-    const options = GOODS.map((_, g) => g).filter((g) => g !== soldGood && S.supply[p][g] > 0.5);
-    const fallback = GOODS.map((_, g) => g).filter((g) => g !== soldGood);
-    const g = options.length ? pick(options) : pick(fallback);
-    let d = rint(0, PLANETS.length - 1);
-    if (d === p) d = (d + 1) % PLANETS.length;
-    const qty = Math.min(cap, S.avail[p][g], Math.floor(Math.max(0, ai.cash) * 0.7 / price(p, g)));
-    best = { g, d, qty, val: 1 };
+  let best = -1, bestM = 0;
+  for (let g = 0; g < GOODS.length; g++) {
+    if (g === soldGood) continue;
+    const top = Math.round(priceTop(g)), pr = price(p, g);
+    if (pr < 0.9 * top && top - pr > bestM && S.avail[p][g] > cap / 16) { bestM = top - pr; best = g; }
   }
-  if (best && best.val > 0 && best.qty > 0) {
-    const q = quote(p, best.g, best.qty, 1);
-    ai.cash -= q.total;
-    S.supply[p][best.g] = q.s;
-    S.avail[p][best.g] -= best.qty;
-    ai.cargo = { g: best.g, qty: best.qty, avg: q.total / best.qty };
-    boughtText = 'kocht ' + best.qty + ' kratten ' + GOODS[best.g].name.toLowerCase();
+  if (best >= 0) {
+    const qty = Math.min(S.avail[p][best], Math.floor(cap * orig().iq / 100));
+    const pr = price(p, best);
+    ai.cash -= qty * pr;
+    S.avail[p][best] -= qty;
+    ai.cargo = { g: best, qty, avg: pr };
+    ai.tag = best;
+    boughtText = 'kocht ' + qty + ' kratten ' + GOODS[best].name.toLowerCase();
   }
   if (here && (soldText || boughtText)) {
     report.rivals.push(COMPANIES[ai.i].name + ' was hier eerst en ' + (soldText && boughtText ? soldText + ' en ' + boughtText : (soldText || boughtText)) + '.');
   }
-  let d = best ? best.d : (p + 1) % PLANETS.length;
-  if (d === p) d = (p + 1) % PLANETS.length;
+  // De planeet met het laagste aanbod van zijn goed. Bij gelijk aanbod de laatste. Ook zijn eigen planeet telt mee.
+  if (ai.tag === undefined) ai.tag = soldGood >= 0 ? soldGood : 0;
+  let d = 0;
+  PLANETS.forEach((_, q) => { if (S.supply[q][ai.tag] <= S.supply[d][ai.tag]) d = q; });
   ai.dest = d;
-  if (ai.cash < 0) { ai.loan += -ai.cash; ai.cash = 0; }
-  if (ai.loan > 0 && ai.cash > ai.loan * 1.5) { ai.cash -= ai.loan; ai.loan = 0; }
 }
 
 // ---------- handelen ----------
@@ -1071,9 +1054,7 @@ function depart(dest) {
 
   // Concurrenten die na jou aankwamen, handelen nu.
   for (const item of S.late) {
-    const k = typeof item === 'number' ? item : item.i;
-    const prev = typeof item === 'number' ? undefined : item.prev;
-    aiTrade(S.ais[k], null, prev);
+    aiTrade(S.ais[typeof item === 'number' ? item : item.i], null);
   }
   S.late = [];
 
@@ -1266,10 +1247,10 @@ function endWeek(dest, report, myTime) {
   for (const ai of S.ais) {
     const prev = ai.planet;
     ai.planet = ai.dest;
-    const t = dist(prev, ai.planet) / SHIPS[ai.ship].speed;
-    ai.loan = Math.round(ai.loan * (1 + LOAN_RATE));
-    if (!report.stayed && ai.planet === dest && t > myTime) S.late.push({ i: ai.i, prev });
-    else aiTrade(ai, report, prev);
+    const t = dist(prev, ai.planet) / aiSpeed(ai);
+    // Wie even snel is: een muntworp beslist wie eerst handelt (zoals in het origineel).
+    if (!report.stayed && ai.planet === dest && (t > myTime || (t === myTime && rand() < 0.5))) S.late.push({ i: ai.i });
+    else aiTrade(ai, report);
   }
 
   // Faciliteiten
@@ -2674,7 +2655,7 @@ function showIntro(saved) {
   const free = !sw || !sw.context.assignment;
   const st = (sw && sw.context.settings) || {};
   const weeks = [10, 20, 30].includes(+st.weeks) ? +st.weeks : 20;
-  const level = LEVELS[st.level] ? st.level : 'normaal';
+  const level = ORIG[st.level] ? st.level : 'normaal';
   // Versie: de leerkracht kiest Kadet of Kapitein, of laat de leerling kiezen (instelling "versie").
   const versie = ['kadet', 'kapitein'].includes(st.versie) ? st.versie : 'kiezen';
   // Mag de leerling kiezen? Dan staat de versie van het vorige spel al aangeduid (een Kadet blijft Kadet).
@@ -2691,7 +2672,7 @@ function showIntro(saved) {
       <button class="mode" data-mode="kapitein" aria-pressed="${choice.mode === 'kapitein'}"><b>Kapitein</b><span>Alle opties: beurs, Flitskrediet, investeren, heffingen.</span></button>
     </div>` : ''}
     ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === choice.weeks}">${w}</button>`).join('')}</div>
-      <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(LEVELS).map((l) => `<button data-level="${l}" aria-pressed="${l === choice.level}">${l}</button>`).join('')}</div></div>` : ''}
+      <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(ORIG).map((l) => `<button data-level="${l}" aria-pressed="${l === choice.level}">${l}</button>`).join('')}</div></div>` : ''}
     <div class="actions" id="intro-actions">
       ${saved ? cont()
         : `<button class="btn big mint" data-start="new" data-autofocus>Start je bedrijf</button>`}
@@ -3303,6 +3284,25 @@ function origTest(errors) {
     const kadetIds = new Set();
     for (let k = 0; k < 300; k++) { const e = evRun(5, k % 2 ? 85 : 15, 'kadet', 2600 + k); if (e) kadetIds.add(e.id); }
     c.kadetEvents = kadetIds.size >= 4 && [...kadetIds].every((id) => KADET_EVENTS.includes(id));
+    // Concurrenten (OPPONENTS): het goed met de grootste marge tot het plafond, als de prijs onder 90% van het plafond ligt.
+    // Hoeveel: laadruim × iQ / 100 (iQ 50, 75 of 100). Bestemming: de planeet met het laagste aanbod van dat goed.
+    // Ze veranderen de prijs niet en betalen geen loon, brandstof of heffingen. Hun geld mag onder nul.
+    newGame(10, 'normaal', 30); S.events = [];
+    const ai = S.ais[0]; ai.planet = 0; ai.cargo = null;
+    S.avail = S.avail.map((r) => r.map(() => 999));
+    let bestG = -1, bestM = 0;
+    GOODS.forEach((_, g) => { const top = Math.round(priceTop(g)), pr = price(0, g); if (pr < 0.9 * top && top - pr > bestM) { bestM = top - pr; bestG = g; } });
+    let lowP = 0; PLANETS.forEach((_, p) => { if (S.supply[p][bestG] <= S.supply[lowP][bestG]) lowP = p; });
+    const supplyBefore = JSON.stringify(S.supply), cashAi = ai.cash, prAi = price(0, bestG);
+    aiTrade(ai, null);
+    const choiceOk = ai.cargo && ai.cargo.g === bestG && ai.cargo.qty === 30 && ai.dest === lowP && JSON.stringify(S.supply) === supplyBefore && ai.cash === cashAi - 30 * prAi;
+    const ai2 = S.ais[1]; ai2.planet = 2; ai2.cargo = null; S.avail = S.avail.map((r) => r.map(() => 0)); const cash2 = ai2.cash = -500;
+    aiTrade(ai2, null);
+    const noCosts = ai2.cash === cash2 && !ai2.cargo && !ai2.loan;
+    const startCash = (a) => a.cash + (a.cargo ? a.cargo.qty * a.cargo.avg : 0); // geld vóór de eerste lading
+    const starts = ['makkelijk', 'normaal', 'moeilijk'].map((l) => { newGame(10, l, 31); return startCash(S.ais[0]); });
+    newGame(10, 'makkelijk', 31, 'kadet'); const kadetStart = startCash(S.ais[0]);
+    c.opponents = choiceOk && noCosts && JSON.stringify(starts) === '[-5000,-8500,-12000]' && kadetStart === START_CASH;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
@@ -3422,7 +3422,7 @@ async function kadetTest(errors) {
     // Ook de concurrenten veranderen de prijzen niet.
     const ai = S.ais[0], before = JSON.stringify(S.supply);
     ai.planet = 1; ai.cash = 1e6; ai.cargo = { g: 0, qty: 30, avg: 1 };
-    aiTrade(ai, null, 1);
+    aiTrade(ai, null);
     c.fixedPrice = buyFixed && sellFixed && hintOk && JSON.stringify(S.supply) === before;
     // Een eenvoudige speler speelt een Kadet-spel uit.
     newGame(10, 'makkelijk', 4345, 'kadet'); render();
