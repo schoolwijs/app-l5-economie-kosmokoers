@@ -689,7 +689,7 @@ function quote(p, g, q, dir, start) {
 // Zoals in het origineel groeit het per uitbreiding met 2 tot 10, afhankelijk van je scheepstype (Kadet: +6 per klasse).
 // Een verzekering is geen schild tegen elk verlies (OPERATIONS). Ze voorkomt schade en ladingverlies onderweg,
 // maar een staking, een controle, de sleepboot of een hogere rente betaal je ook als je verzekerd bent.
-// Nieuw: bij de verzekeraars (Kadet: Kaskado) is de premie 30% lager.
+// Nieuw in Kadet: op Kaskado is de premie 30% lager. Kapitein: de verzekeraar speelt Frac uit het origineel (zie fracVisit).
 // Bewust anders: tussen 10 en 200 × het bereik (€ 90 tot € 1.800 voor de Kruimel) in plaats van 1 tot 1.000 ×.
 // Gemiddeld is dat ongeveer de verwachte schade per reis. In het origineel is de premie gemiddeld 4 tot 9 keer
 // de verwachte schade: wie altijd verzekert (en het spel waarschuwt als je dat niet doet), verloor bijna altijd
@@ -697,7 +697,7 @@ function quote(p, g, q, dir, start) {
 const insRange = () => 15 + ship().ins * S.ship + (S.insAdd || 0); // in kubar
 const INS_SPREAD = [10, 200];
 function premium() {
-  return Math.max(1, Math.round((S.insBase ?? 50) * (hasSpecial(S.planet, 'verzekering') ? 0.7 : 1)));
+  return Math.max(1, Math.round((S.insBase ?? 50) * (kadet() && hasSpecial(S.planet, 'verzekering') ? 0.7 : 1)));
 }
 const adsBase = () => 60 * (S.ship + 1);
 // Passagiers zoals in het origineel (OPERATIONS). De vraag is toeval tot je aantal plaatsen, plus reclame: het budget
@@ -1388,6 +1388,7 @@ function rollSpecial() {
   if (kadet() || !s) { S.visit = null; return; }
   const [a, b] = s.roll || [1, 100];
   S.visit = { p: S.planet, id, r: rint(1, 100), n: rint(1, 100), k: rint(a, b), done: false, text: '' };
+  if (s.prep) s.prep(S.visit);
 }
 // De bezoeken van deze planeet die nog kunnen (of al gebeurden).
 const visitHere = (id) => (S.visit && S.visit.p === S.planet && S.visit.id === id ? S.visit : null);
@@ -1568,13 +1569,209 @@ function fortuneBox() {
   return head + `<p class="small">Ze leest je geluk: hoe groot is je kans op goed nieuws onderweg? Een lezing kost <b>${fmt(fee)}</b>. Is je geluk hoger dan 60? Dan win je met 1 kans op 2 een prijs. Hoe hoger je geluk, hoe groter de prijs: geluk tot 65 geeft 5 keer wat je betaalde, tot 70 10 keer, tot 75 15 keer, tot 80 20 keer en hoger 25 keer. Is je geluk 60 of lager? Dan krijg je niets terug.</p>
     <button class="btn" data-service="reading">Laat je geluk lezen (${fmt(fee)})</button></div>`;
 }
+// Op je lening: een korte zin als betalen met payFrom (subtract_cash) niet genoeg geld en spaargeld vond.
+const onLoanText = (onLoan) => (onLoan ? ' ' + fmt(onLoan) + ' daarvan kwam op je lening.' : '');
+// Persbureau (Hork), zoals in het origineel: verhalen over jou in de pers. Sommige brengen geld op of kosten geld:
+// k × tonnage van je schip in kubar, met k = rnd(25, 75). Welke worp wat doet, staat niet in de docs (een schatting):
+// r 1–30 een goed verhaal (geld erbij), 31–50 een slecht verhaal (geld eraf, zoals subtract_cash), 51–100 alleen een verhaal.
+function horkVisit(v) {
+  const amt = kub(v.k * ship().tons);
+  if (v.r <= 30) {
+    S.cash += amt;
+    return ['Een krant schrijft een mooi artikel over jou. Een sponsor wil je steunen.',
+      'Je wint de prijs "Handelaar van de week".',
+      'Een filmpje over je schip gaat de hele ruimte rond. Een merk betaalt je voor reclame.'][v.n % 3] + ' Je krijgt ' + fmt(amt) + '.';
+  }
+  if (v.r <= 50) {
+    const onLoan = payFrom(amt);
+    return ['Een krant schrijft dat je schip vuil is. Je laat het schoonmaken om je naam te redden.',
+      'Een roddelsite zet een vals bericht over jou online. Je huurt een advocaat.',
+      'Een reporter filmt hoe je een krat laat vallen. Je betaalt de schade.'][v.n % 3] + ' Dat kost je ' + fmt(amt) + '.' + onLoanText(onLoan);
+  }
+  return ['Een reporter stelt je een paar vragen. Het artikel komt pas later. Er verandert niets.',
+    'De pers wil een foto van je schip. Je lacht naar de camera. Er verandert niets.',
+    'Niemand bij het persbureau heeft tijd voor jou. Er verandert niets.'][v.n % 3];
+}
+// Verzekeraar (Frac), zoals in het origineel: het bereik van je premie verandert, je krijgt deze week een lage premie,
+// of je krijgt of betaalt geld: random × laadruim (in ton) × 4 kubar. Welke worp wat doet, staat niet in de docs
+// (een schatting), met de nieuwsworp n: 1–20 bereik −5 kubar (niet onder 5), 21–30 bereik +5, 31–50 de laagste premie
+// van deze week (10 × het bereik), 51–65 geld erbij, 66–75 geld eraf (zoals subtract_cash), 76–100 alleen een bericht.
+// Een nieuw bereik geldt vanaf de premie van volgende week (zie rollNoise).
+// Bewust anders: in Kapitein is de premie hier niet altijd 30% lager. Dat blijft alleen in Kadet (Kaskado, zie premium).
+const insSpan = () => fmt(kub(insRange() * INS_SPREAD[0])) + ' tot ' + fmt(kub(insRange() * INS_SPREAD[1]));
+function fracVisit(v) {
+  if (v.n <= 30) {
+    const add = S.insAdd || 0, base = insRange() - add;
+    S.insAdd = v.n <= 20 ? Math.max(add - 5, 5 - base) : add + 5;
+    if (S.insAdd === add) return 'De verzekeraar wil je premie verlagen, maar ze is al zo laag als het kan. Er verandert niets.';
+    return (v.n <= 20 ? 'De verzekeraar vindt je een veilige klant. Vanaf volgende week is je premie meestal lager'
+      : 'De verzekeraar vindt je reizen gevaarlijk. Vanaf volgende week is je premie meestal hoger') + ': tussen ' + insSpan() + '.';
+  }
+  if (v.n <= 50) {
+    S.insBase = kub(insRange() * INS_SPREAD[0]);
+    return 'De verzekeraar doet je een aanbod: deze week kost een verzekering maar ' + fmt(premium()) + '.'
+      + (S.insured ? ' Maar je bent al verzekerd voor je volgende reis.' : ' Dat is de laagste premie. Verzeker je links bij Verzekering.');
+  }
+  const amt = kub(v.r * ship().cargo * 2.5 * 4); // laadruim in ton: kratten × 2,5
+  if (v.n <= 65) {
+    S.cash += amt;
+    return 'De verzekeraar betaalt een oude schade aan je laadruim terug: ' + fmt(amt) + '.';
+  }
+  if (v.n <= 75) {
+    const onLoan = payFrom(amt);
+    return 'De verzekeraar vindt een fout in je oude papieren. Je moet ' + fmt(amt) + ' terugbetalen.' + onLoanText(onLoan);
+  }
+  return 'De verzekeraar legt uit: een verzekering betaalt je schade op de volgende reis. Er verandert niets.';
+}
+// Casino (Tilo), zoals in het origineel: je eerste inzet is hoogstens 5% van je geld. Een worp van 1 tot 20: boven 10 verlies
+// je je inzet. Anders krijg je je inzet dubbel terug, en mag je die pot nog eens wagen: eerst met een kans van 9 op 20,
+// dan 8 op 20, enzovoort. Win je, dan verdubbelt de pot. Verlies je, dan is de pot weg. Stoppen mag altijd: je houdt de pot.
+// Dicht als de nieuwsworp deelbaar is door 6. Een ongeldige inzet telt niet: dan mag je opnieuw.
+// Bewust anders (eenvoudiger): de pot staat meteen in je geld. Wie vertrekt zonder te stoppen, houdt de pot (zoals stoppen).
+// Een pot die je verliest, betaal je zoals subtract_cash (ook als je het geld intussen uitgaf).
+const casinoClosed = (v) => v.n % 6 === 0;
+const casinoMax = () => Math.max(0, Math.floor(S.cash * 0.05));
+function casinoBet(amount) {
+  const v = visitHere('casino');
+  if (kadet() || !v || v.done || casinoClosed(v)) return;
+  const a = Math.floor(Number(amount)), max = casinoMax();
+  if (!(a >= 1 && a <= max)) return toast(max >= 1 ? 'Kies een inzet van ' + fmt(1) + ' tot ' + fmt(max) + ' (5% van je geld).' : 'Je hebt te weinig geld om te spelen.');
+  v.done = true;
+  S.cash -= a;
+  const d = rint(1, 20);
+  if (d > 10) {
+    v.bet = { stake: a, pot: 0, need: 10, open: false };
+    v.text = 'Je gooit ' + d + '. Dat is meer dan 10: je verliest je inzet van ' + fmt(a) + '.';
+  } else {
+    S.cash += 2 * a;
+    v.bet = { stake: a, pot: 2 * a, need: 9, open: true };
+    v.text = 'Je gooit ' + d + '. Gewonnen! Je krijgt je inzet dubbel terug: ' + fmt(2 * a) + '.';
+  }
+  toast(v.text); save(); render();
+}
+function casinoAgain() {
+  const v = visitHere('casino'), b = v && v.bet;
+  if (kadet() || !b || !b.open || b.need < 1) return;
+  const d = rint(1, 20), old = b.pot, need = b.need;
+  if (d <= need) {
+    S.cash += old; b.pot = 2 * old; b.need = need - 1;
+    if (b.need < 1) b.open = false;
+    v.text = 'Je gooit ' + d + ' (' + need + ' of minder was nodig). Gewonnen! Je pot is nu ' + fmt(b.pot) + '.';
+  } else {
+    const onLoan = payFrom(old);
+    b.pot = 0; b.open = false;
+    v.text = 'Je gooit ' + d + ' (' + need + ' of minder was nodig). Verloren: je pot van ' + fmt(old) + ' is weg.' + onLoanText(onLoan);
+  }
+  toast(v.text); save(); render();
+}
+function casinoStop() {
+  const v = visitHere('casino'), b = v && v.bet;
+  if (!b || !b.open) return;
+  b.open = false;
+  v.text = 'Je stopt en houdt je pot van ' + fmt(b.pot) + '. Je inzet was ' + fmt(b.stake) + '.';
+  toast(v.text); save(); render();
+}
+function casinoBox() {
+  const v = visitHere('casino');
+  const head = `<div class="box"><h3>Casino van ${PLANETS[S.planet].name}</h3>`;
+  if (!v) return head + '</div>';
+  if (casinoClosed(v)) return head + '<p class="small">Het casino is deze week dicht. Kom een andere week terug.</p></div>';
+  if (!v.done) {
+    const max = casinoMax();
+    return head + `<p class="small">Zet geld in en gooi een getal van 1 tot 20. Gooi je 10 of minder? Dan krijg je je inzet dubbel terug. Daarna mag je je winst nog eens wagen, maar je kans wordt elke keer kleiner.</p>
+      <p class="small"><b>Je kans om te winnen is 50%.</b> Bij de eerste worp win je gemiddeld even veel als je verliest. Je inzet is hoogstens 5% van je geld: ${fmt(max)}.</p>
+      ${max >= 1 ? `<div class="row"><label for="casinoamt" class="small">Inzet in euro</label><input id="casinoamt" type="number" min="1" max="${max}" step="1" value="${Math.min(max, 100)}" style="width:7rem"><button class="btn" data-service="bet">Zet in en gooi</button></div>` : '<p class="small muted" style="margin:0">Je hebt te weinig geld om te spelen.</p>'}</div>`;
+  }
+  const b = v.bet;
+  let more = '<p class="small muted" style="margin:0">Je kunt één keer spelen per keer dat je hier landt.</p>';
+  if (b && b.open) {
+    const chance = b.need * 5, loss = Math.round(b.pot * (1 - b.need / 10)); // kans need op 20; gemiddeld: pot × (2 × kans − 1)
+    more = `<p class="small">Je pot is ${fmt(b.pot)}. Die staat al in je geld. Nog eens? Gooi je ${b.need} of minder, dan wordt je pot ${fmt(2 * b.pot)}. Anders ben je ${fmt(b.pot)} kwijt.</p>
+      <p class="small"><b>Je kans om te winnen is ${chance}%.</b> Gemiddeld verlies je ${fmt(loss)} als je het nog eens probeert. Stoppen is dus slimmer.</p>
+      <div class="row"><button class="btn" data-service="again">Nog eens (${chance}% kans)</button><button class="btn plain" data-service="stop">Stop en hou ${fmt(b.pot)}</button></div>`;
+  }
+  return head + `<p class="small"><b>Je spel:</b> ${v.text}</p>${more}</div>`;
+}
+// Groothandel (Queg), zoals in het origineel: een grote partij van één goed, goedkoper dan op de markt.
+// Welk goed: groep week % 3 en nummer random % 4, met de goederen van goedkoop naar duur. Bewust anders: het origineel
+// kiest met random % 6 uit groepen van 6. Wij hebben 12 goederen, dus 3 groepen van 4.
+// Hoeveel: max(laadruim × random / 100, laadruim / 2) kratten (naar beneden afgerond). Prijs per krat: tussen de laagste en
+// de hoogste prijs volgens de nieuwsworp, maar hoogstens 90% van de prijs hier (naar beneden afgerond). Het aanbod ligt vast
+// bij aankomst. De hele partij moet in je schip passen; past ze niet, dan mag je het opnieuw proberen. Zoals in het origineel
+// verandert alleen je lading (aantal en gemiddelde prijs), niet de gewone markt. Dicht als de nieuwsworp deelbaar is door 5.
+const bulkOrder = () => GOODS.map((_, g) => g).sort((a, b) => GOODS[a].base - GOODS[b].base);
+function bulkPrep(v) {
+  if (v.n % 5 === 0) { v.offer = null; return; }
+  const g = bulkOrder()[(S.week % 3) * 4 + v.r % 4], cap = ship().cargo;
+  const qty = Math.max(Math.floor(cap * v.r / 100), Math.floor(cap / 2));
+  const unit = Math.min(Math.round(priceFloor(g) + (priceTop(g) - priceFloor(g)) * (v.n / 100)), Math.floor(price(S.planet, g) * 0.9));
+  v.offer = { g, qty, unit: Math.max(1, unit) };
+}
+function buyBulk() {
+  const v = visitHere('bulk'), o = v && v.offer;
+  if (kadet() || !o || v.done) return;
+  const free = ship().cargo - cargoUsed();
+  if (o.qty > free) return toast('De hele partij moet in je schip passen. Je hebt ' + free + ' kratten vrij en de partij is ' + o.qty + ' kratten. Maak plaats en probeer opnieuw.');
+  const total = o.qty * o.unit, onLoan = payFrom(total);
+  const c = S.cargo[o.g] || { qty: 0, avg: 0 };
+  c.avg = (c.avg * c.qty + total) / (c.qty + o.qty);
+  c.qty += o.qty;
+  S.cargo[o.g] = c;
+  v.done = true;
+  v.text = 'Je kocht ' + o.qty + ' kratten ' + GOODS[o.g].name.toLowerCase() + ' voor ' + fmt(o.unit) + ' per krat: ' + fmt(total) + ' samen.' + onLoanText(onLoan);
+  beep(520); toast(v.text); save(); render();
+}
+function bulkBox() {
+  const v = visitHere('bulk');
+  const head = `<div class="box"><h3>Groothandel van ${PLANETS[S.planet].name}</h3>`;
+  if (!v) return head + '</div>';
+  if (v.done) return head + `<p class="small"><b>Je aankoop:</b> ${v.text}</p><p class="small muted" style="margin:0">Eén partij per keer dat je hier landt.</p></div>`;
+  const o = v.offer;
+  if (!o) return head + '<p class="small">De groothandel is deze week dicht. Misschien bij je volgende bezoek.</p></div>';
+  const free = ship().cargo - cargoUsed(), total = o.qty * o.unit;
+  return head + `<p class="small">Een grote partij: <b>${o.qty} kratten ${GOODS[o.g].name.toLowerCase()}</b> voor <b>${fmt(o.unit)}</b> per krat (${fmt(total)} samen). Op de markt hier kost een krat nu ${fmt(price(S.planet, o.g))}. Je koopt alles of niets: de hele partij moet in je schip passen. Je hebt ${free} kratten vrij.</p>
+    ${total > S.cash ? `<p class="small bad">Let op: je hebt maar ${fmt(Math.max(0, S.cash))}. De rest gaat van je spaargeld of komt op je lening.</p>` : ''}
+    <button class="btn" data-service="bulk" ${o.qty > free ? 'disabled' : ''}>Koop de partij (${fmt(total)})</button>${o.qty > free ? '<p class="small muted" style="margin:.3rem 0 0">Maak eerst plaats: verkoop iets.</p>' : ''}</div>`;
+}
+// Sleutelaars (Xeen), zoals in het origineel: bij 2 op 3 bezoeken (k = 1 of 2, van 1 tot 3) kun je een kleine verbetering
+// kopen, gekozen met random % 4: motor +1, laadruim +10 ton, 1 passagier meer of tank +5 eenheden (zie upgradeShip).
+// De prijs staat niet in de docs (een schatting): random × newsData × 6 kubar, zoals bij de motorwerkplaats (Pyke).
+// Betalen gaat zoals subtract_cash: cash, dan spaargeld, dan je lening.
+const upgradeOffer = (v) => (v && v.k <= 2 ? { kind: v.r % 4, price: Math.max(1, kub(v.r * v.n * 6)) } : null);
+function buyUpgrade() {
+  const v = visitHere('upgrade'), o = upgradeOffer(v);
+  if (kadet() || !o || v.done) return;
+  const onLoan = payFrom(o.price);
+  const what = upgradeShip(o.kind);
+  v.done = true;
+  v.text = 'De sleutelaars geven je schip ' + what + '. Dat kost ' + fmt(o.price) + '.' + onLoanText(onLoan);
+  toast(v.text); save(); render();
+}
+function upgradeBox() {
+  const v = visitHere('upgrade'), o = upgradeOffer(v);
+  const head = `<div class="box"><h3>Sleutelaars van ${PLANETS[S.planet].name}</h3>`;
+  if (!v) return head + '</div>';
+  if (v.done) return head + `<p class="small"><b>Je aankoop:</b> ${v.text}</p><p class="small muted" style="margin:0">Eén verbetering per keer dat je hier landt.</p></div>`;
+  if (!o) return head + '<p class="small">De sleutelaars hebben deze week geen onderdelen. Misschien bij je volgende bezoek.</p></div>';
+  return head + `<p class="small">Te koop: <b>${UPGRADE_TEXT[o.kind]}</b> voor ${fmt(o.price)}. Je schip blijft even zwaar.</p>
+    ${o.price > S.cash ? `<p class="small bad">Let op: je hebt maar ${fmt(Math.max(0, S.cash))}. De rest gaat van je spaargeld of komt op je lening.</p>` : ''}
+    <button class="btn" data-service="upgrade">Koop (${fmt(o.price)})</button></div>`;
+}
 // De nieuwe diensten. roll: het bereik van k. run: wat een bezoek doet (de tekst komt in je verslag). box: een eigen blok.
+// prep: wat bij aankomst al vastligt (een aanbod).
 const SERVICES = {
   bemanning: { roll: [100, 400], run: loroVisit, title: 'Bemanningsbureau',
     intro: 'Ga langs bij het bureau voor bemanningen. Misschien betaalt het bureau je loon, zakt het loon of krijg je een volle tank. Maar je bemanning moet soms ook een betaalde cursus volgen.' },
   geluk: { run: miraVisit, title: 'Geluksbeeld',
     intro: 'Wrijf over de neus van het geluksbeeld. Meestal krijg je meer geluk: dan krijg je onderweg vaker goed nieuws. Maar met wat pech zakt je geluk juist.' },
-  waarzegger: { box: fortuneBox },
+  waarzegger: { box: fortuneBox, title: 'Waarzegster' },
+  pers: { roll: [25, 75], run: horkVisit, title: 'Persbureau',
+    intro: 'Praat met de pers. Een goed verhaal over jou brengt geld op. Een slecht verhaal kost geld. Vaak is het gewoon een verhaal.' },
+  verzekering: { run: fracVisit, title: 'Verzekeraar',
+    intro: 'Ga langs bij de verzekeraar. Misschien krijg je deze week een lage premie of wordt je premie voortaan lager. Je kunt ook geld terugkrijgen of moeten bijbetalen. Vaak verandert er niets.' },
+  casino: { box: casinoBox, title: 'Casino' },
+  bulk: { prep: bulkPrep, box: bulkBox, title: 'Groothandel' },
+  upgrade: { roll: [1, 3], box: upgradeBox, title: 'Sleutelaars' },
   bank: { roll: [1, 31], run: styeVisit, title: 'Bankkantoor',
     intro: 'Ga langs bij de bankdirecteur. Misschien stijgt je kredietlimiet, zakt je rente of schrapt de bank een deel van je lening. Maar je rente kan ook stijgen. Vaak verandert er niets.' },
   flits: { roll: [1, 31], run: zileVisit, title: 'Kantoor van Flitskrediet',
@@ -1594,6 +1791,11 @@ const tabServices = (tab) => (kadet() ? '' : specialsOf(S.planet).filter((id) =>
 function serviceAct(act) {
   if (act === 'visit') return visitSpecial();
   if (act === 'reading') return readFortune();
+  if (act === 'bulk') return buyBulk();
+  if (act === 'upgrade') return buyUpgrade();
+  if (act === 'bet') return casinoBet(($('#casinoamt') || {}).value);
+  if (act === 'again') return casinoAgain();
+  if (act === 'stop') return casinoStop();
 }
 
 // ---------- een week vliegen ----------
@@ -2330,7 +2532,7 @@ function renderHUD() {
 }
 
 const SPECIAL_SHORT = {
-  tip: 'Frituuruitbater met een prijstip', trend: 'Beursanalist: gratis koerstrends', verzekering: 'Verzekering 30% goedkoper',
+  tip: 'Frituuruitbater met een prijstip', trend: 'Beursanalist: gratis koerstrends', verzekering: 'Verzekeraar: andere premie of geld',
   brandstof: 'Brandstof met korting (soms dicht)', reclame: 'Reclame werkt 50% beter', werf: 'Scheepswerf: groter schip', motor: 'Werkplaats: snellere motor',
   belasting: 'Belastingkantoor: andere heffingen', geluk: 'Geluksbeeld: meer of minder geluk', bank: 'Bankkantoor: andere rente of limiet',
   bemanning: 'Bemanningsbureau: loon en bemanning', flits: 'Kantoor van Flitskrediet', casino: 'Casino: dubbel of niets',
@@ -2343,7 +2545,7 @@ const SPECIAL_KADET = {
   brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip',
 };
 // In welk tabblad je de dienst gebruikt (de ★ links brengt je daarheen). Wat hier niet staat: Nieuws.
-const SPECIAL_TAB = { werf: 'schip', motor: 'schip', bank: 'bank', flits: 'bank', belasting: 'bank', bemanning: 'schip' };
+const SPECIAL_TAB = { werf: 'schip', motor: 'schip', bank: 'bank', flits: 'bank', belasting: 'bank', bemanning: 'schip', upgrade: 'schip', bulk: 'markt', verzekering: 'bank' };
 const specialLabel = (id) => (kadet() ? SPECIAL_KADET : SPECIAL_SHORT)[id] || '';
 const specialShort = (p) => specialsOf(p).map(specialLabel).filter(Boolean).join(' · ');
 
@@ -2514,6 +2716,7 @@ function viewMarket() {
   return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> ${kd ? 'Na je laatste reis is het spel voorbij. Verkoop nu je lading! Wat je nu nog koopt, kun je niet meer verkopen.' : 'Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).'}</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
     ${S.cash < 0 ? `<p class="small bad" style="margin:0"><b>Je geld staat onder nul (${fmt(S.cash)}).</b> Verkoop eerst goederen of haal/leen geld bij Bank voor je weer kunt kopen of vertrekken.</p>` : ''}
     ${kd && hasSpecial(p, 'tip') ? fryTipBox() : ''}
+    ${tabServices('markt')}
     <div>
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
     <table class="market">
@@ -2800,8 +3003,8 @@ function shipServices() {
   const p = S.planet, boxes = [];
   if (hasSpecial(p, 'werf')) boxes.push(shipyardBox());
   if (hasSpecial(p, 'motor')) boxes.push(motorBox());
-  const where = (id, txt) => { const q = specialAt(id); return q >= 0 ? ` ${txt} <b>${PLANETS[q].name}</b>.` : ''; };
-  if (!boxes.length) boxes.push(`<div class="box small muted">${kadet() ? 'Een groter schip koop je' : 'Je schip uitbreiden doe je'} op <b>${PLANETS[YARD].name}</b>.${where('motor', 'Een snellere motor koop je op')}</div>`);
+  const where = (id, txt) => { const q = specialAt(id); return q >= 0 && q !== p ? ` ${txt} <b>${PLANETS[q].name}</b>.` : ''; };
+  if (!boxes.length) boxes.push(`<div class="box small muted">${kadet() ? 'Een groter schip koop je' : 'Je schip uitbreiden doe je'} op <b>${PLANETS[YARD].name}</b>.${where('motor', 'Een snellere motor koop je op')}${kadet() ? '' : where('upgrade', 'Kleine verbeteringen vind je soms op')}</div>`);
   return boxes.join('') + tabServices('schip');
 }
 
@@ -2976,7 +3179,6 @@ function newsBox(id) {
   }
   const tab = TABS.find(([k]) => k === SPECIAL_TAB[id]);
   const txt = {
-    verzekering: ['Verzekeraars van ' + name, 'Op ' + name + ' is een verzekering 30% goedkoper dan op andere planeten.'],
     brandstof: ['Brandstofdepot van ' + name, S.fuelDeal && !S.fuelDeal.open ? 'Het depot is deze week dicht. Misschien bij je volgende bezoek.' : S.fuelDeal ? 'Deze week krijg je hier ' + pct(S.fuelDeal.cut) + ' korting op brandstof. Tank hier vol.' : name + ' heeft de goedkoopste brandstof. Tank hier vol.'],
     reclame: ['Reclamebureau van ' + name, 'Reclame die je op ' + name + ' koopt, werkt 50% beter.'],
     werf: ['Scheepswerf van ' + name, 'Hier koop je een groter schip. Kijk bij Schip.'],
@@ -4658,6 +4860,100 @@ function visitTest(errors) {
       if (!$(`#view [data-service="${act}"]`) || !spec || spec.dataset.tab !== tab) crewUI = false;
     }
     c.crewUI = crewUI;
+    // Groothandel (Queg): goed = groep (week % 3) en random % 4, hoeveel = max(laadruim × random / 100, laadruim / 2),
+    // prijs tussen bodem en plafond volgens newsData, hoogstens 90% van de prijs hier. Alles moet passen. De markt blijft gelijk.
+    game('bulk');
+    const qu = {}, order = GOODS.map((_, g) => g).sort((a, b) => GOODS[a].base - GOODS[b].base);
+    const bulk = (r, n, week = 2) => { S.week = week; S.visit = { p: S.planet, id: 'bulk', r, n, k: 1, done: false, text: '' }; SERVICES.bulk.prep(S.visit); return S.visit.offer; };
+    qu.closed = bulk(37, 10) === null && bulk(37, 45) === null;
+    S.cargo = {}; S.cash = 1e6; S.savings = 0; S.loan = 0;
+    const o = bulk(37, 42, 2), gq = order[2 * 4 + 1];
+    const unitWant = Math.min(Math.round(priceFloor(gq) + (priceTop(gq) - priceFloor(gq)) * 0.42), Math.floor(price(0, gq) * 0.9));
+    qu.offer = o && o.g === gq && o.qty === 20 && o.unit === Math.max(1, unitWant) && bulk(90, 42, 3).qty === 36 && bulk(90, 42, 3).g === order[0 * 4 + 2];
+    bulk(37, 42, 2);
+    S.cargo = { 0: { qty: 25, avg: 10 } }; const cq = S.cash; buyBulk();
+    qu.space = !S.visit.done && S.cash === cq && S.cargo[0].qty === 25;
+    S.cargo = {}; const av = JSON.stringify(S.avail), sup = JSON.stringify(S.supply); buyBulk();
+    qu.buy = S.visit.done && S.cargo[gq].qty === 20 && S.cargo[gq].avg === o.unit && S.cash === cq - 20 * o.unit && JSON.stringify(S.avail) === av && JSON.stringify(S.supply) === sup;
+    buyBulk(); qu.once = S.cargo[gq].qty === 20;
+    S.cargo = {}; S.cash = 0; bulk(37, 42, 2); buyBulk(); qu.loan = S.loan === 20 * o.unit && S.cash === 0;
+    c.queg = Object.values(qu).every(Boolean) || 'queg: ' + Object.keys(qu).filter((k) => !qu[k]);
+    // Sleutelaars (Xeen): bij 2 op 3 bezoeken een kleine verbetering, gekozen met random % 4. Prijs: random × newsData × 6 kubar.
+    game('upgrade');
+    const xe = {};
+    let open = 0;
+    for (let k = 0; k < 300; k++) { rollSpecial(); if (upgradeOffer(S.visit)) open++; }
+    xe.chance = open > 170 && open < 230;
+    const up = (r, k = 1, n = 10) => { S.visit = { p: S.planet, id: 'upgrade', r, n, k, done: false, text: '' }; buyUpgrade(); };
+    S.cash = 1e5; const sp0 = speed(), cg0 = ship().cargo, tk0 = ship().tank, px0 = (S.extra || {}).pax || 0;
+    up(4, 3); xe.noOffer = speed() === sp0 && S.cash === 1e5 && !S.visit.done;
+    up(4); xe.engine = speed() === sp0 + 1 && S.cash === 1e5 - kub(4 * 10 * 6) && S.visit.done;
+    up(5); xe.cargo = ship().cargo === cg0 + 4;
+    up(6); xe.pax = S.extra.pax === px0 + 1;
+    up(7); xe.tank = ship().tank === tk0 + 15;
+    const c2 = S.cash; buyUpgrade(); xe.once = S.cash === c2 && ship().tank === tk0 + 15;
+    S.cash = 0; S.savings = 100; S.loan = 0; up(8, 1, 50); xe.loan = S.savings === 0 && S.loan === kub(8 * 50 * 6) - 100;
+    c.xeen = Object.values(xe).every(Boolean) || 'xeen: ' + Object.keys(xe).filter((k) => !xe[k]);
+    // Persbureau (Hork): goed nieuws (+ k × tonnage kubar), slecht nieuws (− k × tonnage) of alleen een verhaal.
+    game('pers');
+    const ho = {}, tons = ship().tons;
+    S.cash = 1e5; visit('pers', 50, 10); ho.good = S.cash === 1e5 + kub(50 * tons);
+    S.cash = 1e5; visit('pers', 30, 40); ho.bad = S.cash === 1e5 - kub(30 * tons);
+    S.cash = 1000; S.savings = 0; S.loan = 0; visit('pers', 30, 45); ho.loan = S.cash === 0 && S.loan === kub(30 * tons) - 1000;
+    S.cash = 1e5; visit('pers', 30, 80); ho.story = S.cash === 1e5 && S.visit.text.length > 10;
+    c.hork = Object.values(ho).every(Boolean) || 'hork: ' + Object.keys(ho).filter((k) => !ho[k]);
+    // Casino (Tilo): inzet hoogstens 5% van je geld. Een worp van 1 tot 20: boven 10 verlies je. Daarna dubbel of niets met
+    // een kans van 9 op 20, dan 8 op 20, enzovoort. Een ongeldige inzet telt niet. Dicht als newsData deelbaar is door 6.
+    game('casino');
+    const ca = {};
+    const table = (n = 7) => { S.visit = { p: S.planet, id: 'casino', r: 50, n, k: 1, done: false, text: '' }; };
+    S.cash = 10000; table(12); casinoBet(100); ca.closed = S.cash === 10000 && !S.visit.done;
+    table(); casinoBet(0); casinoBet(501); ca.invalid = S.cash === 10000 && !S.visit.done;
+    casinoBet(100); ca.bet = S.visit.done && (S.cash === 9900 || S.cash === 10100);
+    const c3 = S.cash; casinoBet(100); ca.once = S.cash === c3;
+    let wins = 0;
+    for (let k = 0; k < 400; k++) { S.cash = 10000; table(); casinoBet(500); if (S.cash > 10000) wins++; }
+    let again = 0, againOk = true;
+    for (let k = 0; k < 400; k++) {
+      S.cash = 10200; table(); S.visit.done = true; S.visit.bet = { stake: 100, pot: 200, need: 9, open: true };
+      casinoAgain();
+      const b = S.visit.bet;
+      if (S.cash === 10400 && b.pot === 400 && b.need === 8 && b.open) again++;
+      else if (!(S.cash === 10000 && !b.open)) againOk = false;
+    }
+    ca.odds = wins > 170 && wins < 230 && again > 150 && again < 210 && againOk;
+    table(); S.cash = 10000; ui.tab = 'nieuws'; render();
+    const txt0 = textOf('#view');
+    S.visit.done = true; S.visit.bet = { stake: 100, pot: 200, need: 9, open: true }; render();
+    const txt1 = textOf('#view');
+    ca.odds2 = /kans om te winnen is 50%/.test(txt0) && /gemiddeld/i.test(txt0) && !!$('#view [data-service="again"]') && /kans om te winnen is 45%/.test(txt1) && txt1.includes('Gemiddeld verlies je ' + fmt(20));
+    c.tilo = Object.values(ca).every(Boolean) || 'tilo: ' + Object.keys(ca).filter((k) => !ca[k]);
+    // Verzekeraar (Frac): het bereik van de premie, een lage premie deze week, of geld: random × laadruim (ton) × 4 kubar.
+    // Kapitein: de premie is hier niet meer altijd 30% lager. Kadet: wel, op Kaskado.
+    game('verzekering');
+    const fr = {}, cargoTons = ship().cargo / 0.4;
+    const ir0 = insRange(); visit('verzekering', 1, 50, 10); fr.rangeDown = insRange() === ir0 - 5;
+    visit('verzekering', 1, 50, 25); fr.rangeUp = insRange() === ir0;
+    S.insBase = kub(insRange() * 150); S.insured = false; visit('verzekering', 1, 50, 40); fr.quote = S.insBase === kub(insRange() * 10) && premium() === S.insBase;
+    S.cash = 1e5; visit('verzekering', 1, 50, 60); fr.plus = S.cash === 1e5 + kub(50 * cargoTons * 4);
+    S.cash = 1e5; visit('verzekering', 1, 50, 70); fr.minus = S.cash === 1e5 - kub(50 * cargoTons * 4);
+    S.cash = 1e5; const i0 = [S.insAdd, S.insBase]; visit('verzekering', 1, 50, 90); fr.report = S.cash === 1e5 && same(i0, [S.insAdd, S.insBase]);
+    S.insBase = 1000; fr.noDiscount = premium() === 1000;
+    newGame(10, 'makkelijk', 9903, 'kadet'); S.planet = 3; S.insBase = 1000; fr.kadet = premium() === 700;
+    c.frac = Object.values(fr).every(Boolean) || 'frac: ' + Object.keys(fr).filter((k) => !fr[k]);
+    // In beeld: de groothandel bij Markt, de sleutelaars bij Schip, pers en casino bij Nieuws, de verzekeraar bij Bank.
+    let tradeUI = true;
+    for (const [id, tab, act] of [['bulk', 'markt', 'bulk'], ['upgrade', 'schip', 'upgrade'], ['pers', 'nieuws', 'visit'], ['casino', 'nieuws', 'bet'], ['verzekering', 'bank', 'visit']]) {
+      for (let seed = 9910; seed < 9960; seed++) {
+        game(id, seed); S.week = 2; S.cash = 1e5; S.cargo = {};
+        if (S.visit.n % 30 && (id !== 'upgrade' || S.visit.k <= 2)) break; // open: de groothandel, het casino en de sleutelaars zijn soms dicht
+      }
+      SERVICES[id].prep && SERVICES[id].prep(S.visit);
+      ui.tab = tab; render();
+      const spec = $('#side .spec');
+      if (!$(`#view [data-service="${act}"]`) || !spec || spec.dataset.tab !== tab) tradeUI = id;
+    }
+    c.tradeUI = tradeUI === true || 'in beeld: ' + tradeUI;
     // In beeld: de dienst staat bij Bank, de ★ links brengt je daarheen, en Nieuws zegt waar ze staat.
     let uiOk = true;
     for (const id of ['bank', 'flits', 'belasting']) {
