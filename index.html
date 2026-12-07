@@ -927,16 +927,36 @@ function bank(action, amount) {
   save(); render();
 }
 
+// Zoals subtract_cash in het origineel (FINANCE): eerst cash, dan spaargeld. Wat overblijft, komt op je lening.
+function payFrom(amount) {
+  const fromCash = Math.min(amount, Math.max(0, S.cash));
+  S.cash -= fromCash;
+  let rest = amount - fromCash;
+  const fromSavings = Math.min(rest, S.savings);
+  S.savings -= fromSavings; rest -= fromSavings;
+  S.loan += rest;
+  return rest;
+}
+
+// Aandelen zoals in het origineel (ECONOMY): per aankoop hoogstens 1% van je cash + spaargeld, of € 1.000 als dat meer is.
+// De commissie (1%, naar beneden afgerond) telt niet mee in je gemiddelde aankoopprijs.
+const stockMax = () => {
+  const st = S.stocks[S.planet];
+  if (!(st.price > 0)) return 0;
+  return Math.max(Math.floor(0.01 * Math.max(0, S.cash + S.savings) / st.price), Math.floor(1000 / st.price));
+};
+const shareCost = (n, pr) => round2(n * pr) + Math.floor(COMMISSION * pr * n);
 function buyShares(n) {
   const i = S.planet;
   const st = S.stocks[i];
   n = Math.floor(n);
   if (n <= 0 || st.price <= 0) return;
   if (S.stockWeek === S.week) return toast('Je kocht deze week al aandelen. Dat mag maar één keer per week.');
-  const cost = Math.round(n * st.price * (1 + COMMISSION));
-  if (cost > S.cash * 0.5) return toast('Je mag maximaal de helft van je geld beleggen.');
-  S.cash -= cost; S.shares[i] += n; S.shareCost[i] += cost; S.stockWeek = S.week;
-  toast('Je kocht ' + n + ' aandelen voor ' + fmt(cost) + ' (met 1% commissie).');
+  if (n > stockMax()) return toast('Je mag nu hoogstens ' + stockMax() + ' aandelen kopen.');
+  const cost = shareCost(n, st.price);
+  const onLoan = payFrom(cost);
+  S.shares[i] += n; S.shareCost[i] += round2(n * st.price); S.stockWeek = S.week;
+  toast('Je kocht ' + n + ' aandelen voor ' + fmt(cost) + ' (met 1% commissie).' + (onLoan > 0 ? ' ' + fmt(onLoan) + ' staat op je lening.' : ''));
   save(); render();
 }
 
@@ -945,7 +965,7 @@ function sellShares(n) {
   const st = S.stocks[i];
   n = Math.min(Math.floor(n), S.shares[i]);
   if (n <= 0) return;
-  const net = Math.round(n * st.price * (1 - COMMISSION));
+  const net = round2(n * st.price) - Math.floor(COMMISSION * st.price * n);
   S.shareCost[i] = S.shares[i] ? S.shareCost[i] * (S.shares[i] - n) / S.shares[i] : 0;
   S.shares[i] -= n; S.cash += net;
   toast('Je verkocht ' + n + ' aandelen voor ' + fmt(net) + ' (na 1% commissie).');
@@ -2191,11 +2211,11 @@ function viewStocks() {
       <td class="num">${qty ? qty + ' <span class="muted small">(gem. ' + fmt2(avg) + ')</span>' : '<span class="muted">–</span>'}</td>
       <td class="num">${qty ? fmt(val) + ' <span class="small ' + (pnl >= 0 ? 'good' : 'bad') + '">(' + (pnl >= 0 ? '+' : '−') + fmt(Math.abs(pnl)) + ')</span>' : '<span class="muted">–</span>'}</td></tr>`;
   }).join('');
-  const maxAff = st.price > 0 ? Math.max(0, Math.floor(S.cash * 0.5 / (st.price * (1 + COMMISSION)))) : 0;
+  const maxAff = stockMax();
   const n = Math.max(1, ui.buyShares);
   const bought = S.stockWeek === S.week;
   const sellN = Math.min(n, S.shares[i]);
-  const sellNet = Math.round(sellN * st.price * (1 - COMMISSION));
+  const sellNet = round2(sellN * st.price) - Math.floor(COMMISSION * st.price * sellN);
   const sellCost = S.shares[i] ? S.shareCost[i] * sellN / S.shares[i] : 0;
   const sellGain = S.shares[i] ? Math.round(sellNet - sellCost) : 0;
   return `${tip('Koop aandelen als de koers stijgt. Verkoop ze voor de koers daalt. Zakt een koers naar nul, dan verlies je alles.')}
@@ -2203,12 +2223,12 @@ function viewStocks() {
   <table class="market"><thead><tr><th>Beurs</th><th class="num">Koers</th><th class="num">Sinds vorige week</th><th>Verloop</th><th class="num">Jouw aandelen</th><th class="num">Waarde (winst/verlies)</th></tr></thead><tbody>${rows}</tbody></table></div>
   <div class="box">
     <h3>Beurs van ${PLANETS[i].name}</h3>
-    <p class="small">Je handelt alleen op de beurs van de planeet waar je bent. <b>Let op:</b> je mag maar <b>één aankoop per week</b> doen (voor maximaal de helft van je geld), dus kies meteen het juiste aantal. De makelaar vraagt 1% commissie bij kopen én verkopen.</p>
+    <p class="small">Je handelt alleen op de beurs van de planeet waar je bent. <b>Let op:</b> je mag maar <b>één aankoop per week</b> doen, dus kies meteen het juiste aantal. Per aankoop beleg je hoogstens 1% van je geld en spaargeld samen, of ${fmt(1000)} als dat meer is. Heb je te weinig geld? Dan betaal je met je spaargeld en daarna met een lening. De makelaar vraagt 1% commissie bij kopen én verkopen.</p>
     <div class="row"><label for="shares" class="small">Aantal aandelen</label><input id="shares" type="number" min="1" value="${n}">
       <button class="btn small plain" data-shareset="${maxAff}" ${maxAff && !bought ? '' : 'disabled'}>Max (${maxAff})</button>
       ${S.shares[i] ? `<button class="btn small plain" data-shareset="${S.shares[i]}">Alles (${S.shares[i]})</button>` : ''}</div>
     <div class="row" style="margin-top:.45rem">
-      <button class="btn mint" data-shares="buy" ${!bought && st.price > 0 && n <= maxAff ? '' : 'disabled'}>Koop voor ${fmt(n * st.price * (1 + COMMISSION))}</button>
+      <button class="btn mint" data-shares="buy" ${!bought && st.price > 0 && n <= maxAff ? '' : 'disabled'}>Koop voor ${fmt(shareCost(n, st.price))}</button>
       <button class="btn tomato" data-shares="sell" ${S.shares[i] ? '' : 'disabled'}>Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellNet) : ''}</button>
       <span id="share-gain" class="small ${S.shares[i] ? (sellGain >= 0 ? 'good' : 'bad') : ''}">${S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na commissie)' : ''}</span>
       ${bought ? '<span class="small muted">Je kocht deze week al aandelen (max. 1 aankoop per week).</span>' : ''}
@@ -2405,15 +2425,15 @@ function syncQtyUI() {
 
 function syncSharesUI() {
   const i = S.planet, st = S.stocks[i];
-  const maxAff = st.price > 0 ? Math.max(0, Math.floor(S.cash * 0.5 / (st.price * (1 + COMMISSION)))) : 0;
+  const maxAff = stockMax();
   const n = Math.max(1, ui.buyShares);
   const bought = S.stockWeek === S.week;
   const sellN = Math.min(n, S.shares[i]);
-  const sellNet = Math.round(sellN * st.price * (1 - COMMISSION));
+  const sellNet = round2(sellN * st.price) - Math.floor(COMMISSION * st.price * sellN);
   const sellCost = S.shares[i] ? S.shareCost[i] * sellN / S.shares[i] : 0;
   const sellGain = S.shares[i] ? Math.round(sellNet - sellCost) : 0;
   const buyBtn = $('[data-shares="buy"]');
-  if (buyBtn) { buyBtn.textContent = `Koop voor ${fmt(n * st.price * (1 + COMMISSION))}`; buyBtn.disabled = !(!bought && st.price > 0 && n <= maxAff); }
+  if (buyBtn) { buyBtn.textContent = `Koop voor ${fmt(shareCost(n, st.price))}`; buyBtn.disabled = !(!bought && st.price > 0 && n <= maxAff); }
   const sellBtn = $('[data-shares="sell"]');
   if (sellBtn) { sellBtn.textContent = `Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellNet) : ''}`; sellBtn.disabled = !S.shares[i]; }
   const gainEl = $('#share-gain');
@@ -3029,6 +3049,16 @@ function origTest(errors) {
       S.week = 5; later += genEvents().filter((e) => e.type.startsWith('beurs')).length;
     }
     c.stockNews = jump >= 125 && jump <= 150 && S.stocks[2].trend === 50 && early === 0 && later / 400 > 0.1 && later / 400 < 0.2;
+    // Aandelen kopen (ECONOMY): per aankoop hoogstens 1% van cash + spaargeld, of € 1.000 als dat meer is.
+    // Commissie 1% (naar beneden afgerond), niet in de gemiddelde aankoopprijs. Betalen: cash, dan spaargeld, dan lening.
+    newGame(10, 'normaal', 15); S.planet = 0;
+    S.cash = 200000; S.savings = 100000; buyShares(18);
+    const refused = S.shares[0] === 0;
+    buyShares(17);
+    const limitOk = refused && S.shares[0] === 17 && S.cash === 200000 - 2890 - 28 && S.shareCost[0] === 2890;
+    newGame(10, 'normaal', 15); S.planet = 0; S.cash = 100; S.savings = 5000; S.loan = 0;
+    buyShares(5);
+    c.shareLimit = limitOk && S.shares[0] === 5 && S.cash === 0 && S.savings === 5000 - 758 && S.loan === 0;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
   const fails = Object.keys(c).filter((k) => !c[k]);
