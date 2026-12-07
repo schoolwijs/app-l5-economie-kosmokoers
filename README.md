@@ -10,8 +10,10 @@ Elke week stelt de econoom één vraag over wat er net gebeurde: vraag en aanbod
 
 Bij de start kies je een versie.
 
-- **Kapitein** is het volledige spel, zoals hierboven. De regels volgen het origineel zo goed als het kan: prijzen en aanbod, de beurs, de bank en Flitskrediet, belasting met een kans op controle, brandstof en verzekering met een prijs die elke week verandert, goede en slechte gebeurtenissen op reis met een geluksmeter, en concurrenten die met een schuld starten en inhalen als ze achterstaan. Je start met een schuld bij Flitskrediet: die betaalde je schip. Je nettowaarde is geld + spaargeld + aandelen − schulden. Je schip en je lading tellen niet mee.
+- **Kapitein** is het volledige spel, zoals hierboven. De regels volgen het origineel zo goed als het kan: prijzen en aanbod, de beurs, de bank en Flitskrediet, belasting met een kans op controle, brandstof en verzekering met een prijs die elke week verandert, goede en slechte gebeurtenissen op reis met een geluksmeter, en concurrenten die met een schuld starten en inhalen als ze achterstaan. Je start met een schuld bij Flitskrediet: die betaalde je schip. Los die eerst af: pas daarna verkoopt de scheepswerf je een groter schip en kun je aandelen kopen. Je nettowaarde is geld + spaargeld + aandelen − schulden. Je schip en je lading tellen niet mee.
 - **Kadet** is eenvoudiger. Er zijn 4 tabbladen (Markt, Reizen, Bank, Stand) en 6 goederen. Zes planeten maken er elk één, op Nordra is brandstof goedkoop. Loon en brandstof betaal je vanzelf als je vertrekt. Er zijn geen heffingen, geen beurs, geen Flitskrediet en geen investeringen. De prijs per krat blijft de hele week gelijk, hoeveel je ook koopt of verkoopt (zoals in het origineel). Sparen, lenen, verzekeren, de ticketprijs en reclame blijven. Onderweg gebeuren alleen eenvoudige dingen. Je schip en je lading tellen mee in je nettowaarde. Er zijn geen weekvragen over heffingen, winst in procent of aandelen, en geen vragen over samengestelde rente. Kiest een leerling zelf Kadet, dan staat het spel op 10 weken met makkelijke concurrenten. Dat kan de leerling nog veranderen.
+
+Na de laatste week kun je verder spelen, in beide versies. Je uitslag blijft dan zoals hij was en er zijn geen weekvragen meer. Zoals in het origineel wint wie als eerste meer dan € 3 miljoen nettowaarde heeft (5 miljoen kubar). Daarna gaat het doel omhoog.
 
 Het spel is gemaakt voor [Schoolwijs](https://www.schoolwijs.be). De taal is Nederlands op B1-niveau. Alle bedragen staan in euro.
 
@@ -56,6 +58,8 @@ Wil je het spel als apart venster? Installeer [Node.js](https://nodejs.org) en t
 Zelftest: `npx electron . --self-test verslag.json` speelt het spel automatisch en schrijft een verslag. Ligt er een `mechanics.json` naast (een lijst met spelwaarden, zoals `{"version":1,"values":[{"name":"import tax","value":3}]}`), dan meet de zelftest die waarden in het spel en zet ze ernaast.
 
 Voor een automatische test open je `index.html?selftest`. De uitkomst verschijnt als JSON op de pagina.
+
+Hoe winbaar is het spel? `npm run bench` laat testspelers telkens 20 spellen spelen en toont hoe vaak ze winnen en hoe rijk de concurrenten worden. Er zijn drie testspelers: `simpel` speelt zoals de zelftest, `slim` leent om zijn ruim te vullen en lost zijn schulden af, `invest` koopt ook grotere schepen. Bijvoorbeeld `npm run bench -- --weeks 30 --level normaal --bot slim --at 10,20 --detail`. Met `--detail` zie je per week waar het geld van jou en van de concurrenten vandaan komt. Het script gebruikt Chrome. Staat Chrome niet op de gewone plaats, geef dan het pad mee met `CHROME=/pad/naar/chrome`.
 
 ## Licentie
 
