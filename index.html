@@ -52,6 +52,8 @@ p { margin: 0 0 .5rem; }
 
 /* ---------- layout ---------- */
 .app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .6rem; padding: .6rem; }
+body.flying .app { pointer-events: none; }
+body.flying .tabs, body.flying .side { opacity: .82; }
 main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 17.5rem) minmax(0, 1fr); min-height: 0; }
 @media (max-width: 800px) {
   main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
@@ -64,8 +66,9 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 
 .dock .kick { font-size: .64rem; text-transform: uppercase; letter-spacing: .09em; color: #b9b4d8; font-weight: 700; }
 .dock h2 { margin: 0; font-size: 1.25rem; color: #fff; }
 .dock p { margin: .1rem 0 0; font-size: .76rem; color: #d9d5ee; line-height: 1.3; }
-.spec { all: unset; cursor: pointer; display: block; padding: .35rem .75rem; background: var(--sun); border-top: 2px solid var(--ink); font-size: .8rem; font-weight: 700; }
+.spec { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: .4rem; padding: .38rem .75rem; background: var(--sun); border-top: 2px solid var(--ink); font-size: .8rem; font-weight: 700; }
 .spec:hover { text-decoration: underline; }
+.spec .spec-go { font-size: .72rem; opacity: .78; white-space: nowrap; flex: none; }
 .spec:focus-visible { outline: 3px solid var(--sky); outline-offset: -3px; }
 .spec.static { cursor: default; }
 .spec.static:hover { text-decoration: none; }
@@ -95,7 +98,11 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 
 }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(255, 198, 66, .55), 2px 2px 0 var(--ink); } }
 @media (max-width: 800px) {
-  .side { max-height: 36vh; }
+  .app { height: auto; min-height: 100vh; min-height: 100dvh; }
+  main { grid-template: auto auto / minmax(0, 1fr); }
+  .side { max-height: none; overflow-y: visible; }
+  .panel { overflow: visible; }
+  .view { overflow-y: visible; }
   .dock { grid-template-columns: 2.8rem 1fr; padding: .4rem .6rem; }
   .dock svg { width: 2.8rem; height: 2.8rem; }
   .dock p { display: none; }
@@ -155,6 +162,11 @@ main { display: grid; gap: .6rem; grid-template: minmax(0, 1fr) / minmax(15rem, 
 .tip b { margin-right: .35rem; }
 .box { border: 2px solid var(--ink); border-radius: 12px; padding: .6rem .75rem; background: #fff; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.opt-group { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: nowrap; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.report-log { border: 2px solid var(--ink); border-radius: 10px; padding: .45rem .65rem; background: #fff; }
+.report-log summary { cursor: pointer; font-weight: 700; font-size: .9rem; }
+.report-log[open] summary { margin-bottom: .45rem; }
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .7rem; align-items: start; }
 .kv { display: grid; grid-template-columns: 1fr auto; gap: .15rem .8rem; font-size: .92rem; margin: 0; }
 .kv dt { color: var(--ink-soft); }
@@ -346,8 +358,10 @@ const $ = (s, r = document) => r.querySelector(s);
 const eur0 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 });
 const eur2 = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nf = new Intl.NumberFormat('nl-BE');
-const fmt = (v) => eur0.format(Math.round(v));
-const fmt2 = (v) => eur2.format(v);
+const nf1 = new Intl.NumberFormat('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmt = (v) => { const n = Math.round(v); return (n < 0 ? '− ' : '') + eur0.format(Math.abs(n)); };
+const fmt2 = (v) => { const n = round2(v); return (n < 0 ? '− ' : '') + eur2.format(Math.abs(n)); };
+const kratten = (n) => n + (n === 1 ? ' krat' : ' kratten');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const round2 = (v) => Math.round(v * 100) / 100;
 
@@ -516,7 +530,7 @@ const SHIP_TYPES = [
   { name: 'Libel', about: 'Snel en licht, met een kleine tank en een klein laadruim.', o: [7, 30, 80, 7, 4], up: [1, 10, 40, 3, 2, 6] },
   { name: 'Valk', about: 'Vrij snel, met een groot laadruim. Weinig plaatsen.', o: [6, 40, 110, 5, 4], up: [0, 15, 55, 3, 2, 6] },
   { name: 'Pendel', about: 'Veel plaatsen voor passagiers, maar wat traag.', o: [4, 40, 90, 10, 3], up: [0, 15, 45, 5, 2, 4] },
-  { name: 'Vrachtezel', about: 'Het grootste laadruim, maar maar één plaats. Traag.', o: [3, 35, 150, 1, 2], up: [0, 10, 75, 1, 1, 10] },
+  { name: 'Vrachtezel', about: 'Het grootste laadruim, maar één plaats. Traag.', o: [3, 35, 150, 1, 2], up: [0, 10, 75, 1, 1, 10] },
   { name: 'Lijnbus', about: 'Heel veel plaatsen, maar een klein laadruim en een grote bemanning.', o: [6, 30, 75, 16, 12], up: [0, 10, 40, 8, 6, 2] },
   { name: 'Duizendpoot', about: 'Snel en een groot laadruim, maar een grotere bemanning.', o: [6, 40, 110, 8, 6], up: [0, 15, 55, 4, 3, 6] },
 ];
@@ -677,7 +691,7 @@ const MILESTONES = {
 
 // ---------- toestand ----------
 let S = null;
-const ui = { tab: 'markt', sel: null, qty: 1, dest: null, showSupply: false, chart: 'prijs', buyShares: 1, bankAmount: 1000 };
+const ui = { tab: 'markt', sel: null, qty: 1, dest: null, showSupply: false, showMarketSupply: false, chart: 'prijs', buyShares: 1, bankAmount: 1000 };
 
 function rand() {
   let t = (S.rng = (S.rng + 0x6D2B79F5) >>> 0);
@@ -704,8 +718,8 @@ const cargoValue = () => Object.values(S.cargo).reduce((a, c) => a + c.qty * c.a
 const shipValue = () => (kadet() ? Math.round(SHIPS[S.ship].price * 0.7) : 0); // Kapitein: je schip telt niet mee en je ruilt het niet in
 const stockValue = () => S.shares.reduce((a, n, i) => a + n * S.stocks[i].price, 0);
 // Kapitein, zoals in het origineel (TURNS): geld + spaargeld + aandelen − lening − Flitskrediet.
-// Schip en lading tellen niet mee. Kadet telt ze wel mee (en trekt loon af dat je nog moet betalen): zo zien kinderen wat ze bezitten.
-const netWorth = () => Math.round(S.cash + S.savings + stockValue() - S.loan - (S.flits || 0) + (kadet() ? cargoValue() + shipValue() - S.wageDue : 0));
+// Schip en lading tellen niet mee. Kadet telt ze wel mee (zonder loon af te trekken, net als bij de concurrenten): zo starten iedereen gelijk en zien kinderen wat ze bezitten.
+const netWorth = () => Math.round(S.cash + S.savings + stockValue() - S.loan - (S.flits || 0) + (kadet() ? cargoValue() + shipValue() : 0));
 // Kapitein, zoals in het origineel (FINANCE): een vaste limiet. Goed nieuws onderweg kan ze hoger maken.
 // Kadet: 80% van je nettowaarde, minstens de gewone limiet (eenvoudig, bewust anders).
 const creditLimit = () => (kadet() ? Math.max(CREDIT_BASE, Math.round(netWorth() * 0.8)) : (S.loanMax ?? CREDIT_BASE));
@@ -854,20 +868,21 @@ function aiNetWorth(ai) {
 }
 
 // ---------- nieuw spel ----------
+const SAVE_VERSION = 2;
 function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
   applyMode(mode);
   const o = ORIG[level] || ORIG.normaal;
   S = {
-    v: 1, rng: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
+    v: SAVE_VERSION, rng: (seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
     week: 1, weeks, level, mode, model,
     planet: 0, cash: mode === 'kadet' ? START_CASH : kub(o.cash), savings: 0, loan: 0, loanRate: LOAN_RATE, loanMax: CREDIT_BASE, ship: 0, engine: 0,
     fuel: 0, cargo: {}, bought: {}, wageDue: 0, insured: false,
     adsPax: 0, adsGoods: 0, ticket: kub(450),
-    shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), stockWeek: 0,
+    shares: PLANETS.map(() => 0), shareCost: PLANETS.map(() => 0), shareBuyFee: PLANETS.map(() => 0), stockWeek: 0,
     // Beurs zoals in het origineel (ECONOMY): 1.700 − 100 × planeet kubar, trend 50.
     stocks: PLANETS.map((_, i) => kub(1700 - 100 * i)).map((p) => ({ price: p, trend: 50, hist: [p], crashed: false })),
     supply: SUPPLY0.map((r) => r.slice()), avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: mode === 'kadet' ? 0 : kub(o.zinn), facs: [], offer: null,
-    events: [], next: [], ais: [], late: [], hist: [],
+    events: [], next: [], ais: [], late: [], hist: [], reports: [],
     rates: { pax: PAX_TAX, ex: EXPORT_TAX, im: IMPORT_TAX }, taxDue: 0, luck: (LUCK[level] || LUCK.normaal)[0], lastGood: false,
     q: { asked: 0, right: 0, again: [], seen: {}, count: {}, rightBy: {}, missed: [] },
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
@@ -890,7 +905,7 @@ function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
   rollFuelDeal(); rollMotorDeal(); rollSpecial();
   S.startNW = netWorth();
   S.hist.push(snapshot());
-  ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.qty = 1;
+  ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.qty = 1; ui.showSupply = false; ui.showMarketSupply = false;
 }
 
 function rollNoise() {
@@ -1300,7 +1315,7 @@ function buy(g, q) {
   q = Math.floor(q);
   if (q <= 0) return;
   if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop eerst iets.');
-  if (q > S.avail[p][g]) return toast('Er zijn maar ' + S.avail[p][g] + ' kratten te koop.');
+  if (q > S.avail[p][g]) return toast('Er ' + (S.avail[p][g] === 1 ? 'is maar 1 krat' : 'zijn maar ' + S.avail[p][g] + ' kratten') + ' te koop.');
   if (q > ship().cargo - cargoUsed()) return toast('Je schip heeft niet genoeg plaats.');
   const qb = quote(p, g, q, 1);
   if (qb.total > S.cash) return toast('Je hebt niet genoeg geld.');
@@ -1315,7 +1330,7 @@ function buy(g, q) {
   b.qty += q; b.total += qb.total;
   S.bought[g] = b;
   beep(520);
-  toast('Je kocht ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' voor ' + fmt(qb.total) + '.');
+  toast('Je kocht ' + kratten(q) + ' ' + GOODS[g].name.toLowerCase() + ' voor ' + fmt(qb.total) + '.');
   save(); render();
 }
 
@@ -1349,8 +1364,8 @@ function sell(g, q) {
   c.qty -= q;
   if (c.qty <= 0) delete S.cargo[g];
   beep(780);
-  if (sq.refundQty === q) toast('Je bracht ' + q + ' kratten terug. Je krijgt je geld terug.');
-  else toast('Je verkocht ' + q + ' kratten voor ' + fmt(sq.total) + '. ' + (profit >= 0 ? 'Winst: ' : 'Verlies: ') + fmt(Math.abs(profit)) + '.');
+  if (sq.refundQty === q) toast('Je bracht ' + kratten(q) + ' terug. Je krijgt je geld terug.');
+  else toast('Je verkocht ' + kratten(q) + ' voor ' + fmt(sq.total) + '. ' + (profit >= 0 ? 'Winst: ' : 'Verlies: ') + fmt(Math.abs(profit)) + '.');
   if (sq.rest > 0) S.stats.profit += profit;
   if (sq.rest > 0 && profit > 0) milestone('eerste-winst');
   save(); render();
@@ -1380,7 +1395,7 @@ function storeGoods(g, q) {
   if (q <= 0) return toast('Je opslag op ' + PLANETS[p].name + ' is vol (' + storeCap() + ' kratten).');
   S.store = S.store || {};
   moveGoods(S.cargo, (S.store[p] = S.store[p] || {}), g, q);
-  toast('Je zette ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' in je opslag op ' + PLANETS[p].name + '.');
+  toast('Je zette ' + kratten(q) + ' ' + GOODS[g].name.toLowerCase() + ' in je opslag op ' + PLANETS[p].name + '.');
   save(); render();
 }
 function takeGoods(g, q) {
@@ -1390,7 +1405,7 @@ function takeGoods(g, q) {
   if (q <= 0) return toast('Je schip heeft niet genoeg plaats.');
   moveGoods(st, S.cargo, g, q);
   if (!storeUsed(p)) delete S.store[p];
-  toast('Je haalde ' + q + ' kratten ' + GOODS[g].name.toLowerCase() + ' uit je opslag.');
+  toast('Je haalde ' + kratten(q) + ' ' + GOODS[g].name.toLowerCase() + ' uit je opslag.');
   save(); render();
 }
 // Brand in een opslag (slecht nieuws −3, EVENTS): op een planeet met voorraad, gekozen door het toeval
@@ -1427,6 +1442,35 @@ function payTax() {
   if (S.taxDue > S.cash) return toast('Je hebt niet genoeg geld om je belasting te betalen.');
   S.cash -= S.taxDue; S.taxDue = 0;
   toast('Je betaalde je belasting. Een controle kan je nu niets maken.');
+  save(); render();
+}
+
+function prepAll() {
+  const done = [], missed = [];
+  let spent = 0;
+  if (S.wageDue > 0) {
+    if (S.wageDue <= S.cash) { S.cash -= S.wageDue; spent += S.wageDue; S.wageDue = 0; done.push('loon'); }
+    else missed.push('loon');
+  }
+  if (S.taxDue > 0) {
+    if (S.taxDue <= S.cash) { S.cash -= S.taxDue; spent += S.taxDue; S.taxDue = 0; done.push('belasting'); }
+    else missed.push('belasting');
+  }
+  const want = ship().tank - S.fuel;
+  if (want > 0) {
+    const pr = fuelPrice();
+    const afford = Math.min(want, Math.floor(Math.max(0, S.cash) / pr));
+    if (afford > 0) {
+      const cost = Math.round(afford * pr);
+      S.cash -= cost; S.fuel += afford; spent += cost;
+      done.push(afford < want ? afford + ' van ' + want + ' l brandstof' : afford + ' l brandstof');
+      if (afford < want) missed.push('de rest van je brandstof');
+    } else missed.push('brandstof');
+  }
+  if (!done.length && !missed.length) return;
+  if (!done.length) return toast('Niet genoeg geld voor ' + missed.join(' en ') + '.');
+  const msg = 'Geregeld: ' + done.join(', ') + ' (' + fmt(spent) + ').' + (missed.length ? ' Niet genoeg geld voor ' + missed.join(' en ') + '.' : '');
+  toast(msg);
   save(); render();
 }
 
@@ -1520,10 +1564,12 @@ function buyShares(n) {
   if (!debtPaid()) return toast('De beurs gaat pas open als je schuld bij Flitskrediet is afgelost.');
   if (S.stockWeek === S.week) return toast('Je kocht deze week al aandelen. Dat mag maar één keer per week.');
   if (n > stockMax()) return toast('Je mag nu hoogstens ' + stockMax() + ' aandelen kopen.');
-  const cost = shareCost(n, st.price);
+  const fee = Math.floor(COMMISSION * st.price * n);
+  const cost = round2(n * st.price) + fee;
   const onLoan = payFrom(cost);
-  S.shares[i] += n; S.shareCost[i] += round2(n * st.price); S.stockWeek = S.week;
-  toast('Je kocht ' + n + ' aandelen voor ' + fmt(cost) + ' (met 1% commissie).' + (onLoan > 0 ? ' ' + fmt(onLoan) + ' staat op je lening.' : ''));
+  S.shareBuyFee = S.shareBuyFee || PLANETS.map(() => 0);
+  S.shares[i] += n; S.shareCost[i] += round2(n * st.price); S.shareBuyFee[i] += fee; S.stockWeek = S.week;
+  toast('Je kocht ' + n + (n === 1 ? ' aandeel' : ' aandelen') + ' voor ' + fmt(cost) + ' (met 1% commissie).' + (onLoan > 0 ? ' ' + fmt(onLoan) + ' staat op je lening.' : ''));
   save(); render();
 }
 
@@ -1533,9 +1579,11 @@ function sellShares(n) {
   n = Math.min(Math.floor(n), S.shares[i]);
   if (n <= 0) return;
   const net = round2(n * st.price) - Math.floor(COMMISSION * st.price * n);
-  S.shareCost[i] = S.shares[i] ? S.shareCost[i] * (S.shares[i] - n) / S.shares[i] : 0;
+  const frac = S.shares[i] ? (S.shares[i] - n) / S.shares[i] : 0;
+  S.shareCost[i] = S.shareCost[i] * frac;
+  if (S.shareBuyFee) S.shareBuyFee[i] = (S.shareBuyFee[i] || 0) * frac;
   S.shares[i] -= n; S.cash += net;
-  toast('Je verkocht ' + n + ' aandelen voor ' + fmt(net) + ' (na 1% commissie).');
+  toast('Je verkocht ' + n + (n === 1 ? ' aandeel' : ' aandelen') + ' voor ' + fmt(net) + ' (na 1% commissie).');
   save(); render();
 }
 
@@ -1840,7 +1888,7 @@ function horkVisit(v) {
     const onLoan = payFrom(amt);
     return ['Een krant schrijft dat je schip vuil is. Je laat het schoonmaken om je naam te redden.',
       'Een roddelsite zet een vals bericht over jou online. Je huurt een advocaat.',
-      'Een reporter filmt hoe je een krat laat vallen. Je betaalt de schade.'][v.n % 3] + ' Dat kost je ' + fmt(amt) + '.' + onLoanText(onLoan);
+      cargoUsed() > 0 ? 'Een reporter filmt hoe je een krat laat vallen. Je betaalt de schade.' : 'Een reporter filmt hoe je schip scheef parkeert. Je betaalt een boete.'][v.n % 3] + ' Dat kost je ' + fmt(amt) + '.' + onLoanText(onLoan);
   }
   return ['Een reporter stelt je een paar vragen. Het artikel komt pas later. Er verandert niets.',
     'De pers wil een foto van je schip. Je lacht naar de camera. Er verandert niets.',
@@ -1864,7 +1912,7 @@ function fracVisit(v) {
   if (v.n <= 50) {
     S.insBase = kub(insRange() * INS_SPREAD[0]);
     return 'De verzekeraar doet je een aanbod: deze week kost een verzekering maar ' + fmt(premium()) + '.'
-      + (S.insured ? ' Maar je bent al verzekerd voor je volgende reis.' : ' Dat is de laagste premie. Verzeker je links bij Verzekering.');
+      + (S.insured ? ' Maar je bent al verzekerd voor je volgende reis.' : ' Dat is de laagste premie. Verzeker je bij Verzekering.');
   }
   const amt = kub(v.r * ship().cargo * 2.5 * 4); // laadruim in ton: kratten × 2,5
   if (v.n <= 65) {
@@ -2055,7 +2103,7 @@ function serviceAct(act) {
 // ---------- een week vliegen ----------
 function depart(dest) {
   const from = S.planet;
-  if (dest === from || S.over) return;
+  if (dest === from || S.over || flying) return;
   if (overLimit()) return toast('Je schuld is hoger dan je limiet. Betaal eerst iets terug bij Bank. Lukt dat niet? Dan kun je daar failliet gaan.');
   if (S.cash < 0) return toast('Je geld staat onder nul. Verkoop iets of neem een lening.');
   const report = { from, to: dest, week: S.week, lines: [], rivals: [], incident: null, stayed: false, tax: { ex: 0, pax: 0, im: 0 } };
@@ -2305,7 +2353,7 @@ function detourOffer(r, title, text, done) {
     yes: (rr) => { rr.to = t; gainLine(rr, 'Betaald voor de omweg naar ' + PLANETS[t].name, q); return { text: done(PLANETS[t].name, fmt(q)) }; },
     no: () => ({ tone: 'info', text: 'Je vloog gewoon naar ' + PLANETS[was].name + '.' }) };
 }
-const said = (what) => () => ({ tone: 'info', text: 'Je zei nee tegen ' + what + '.' });
+const said = (what) => () => ({ tone: 'info', declined: true, text: 'Je zei nee tegen ' + what + '.' });
 // Goed nieuws, in de volgorde van het origineel (de nummers zijn die van EVENTS.md). "Goed" is de soort in het origineel,
 // geen belofte: sommige gebeurtenissen kosten je geld. Een aanbod (ja of nee) geldt pas als je ja zegt.
 // Bewust anders: in het origineel zijn ook 7 tot 10, 27 en 30 een aanbod. Daar is nee nooit beter, dus hier gebeuren ze meteen.
@@ -2450,14 +2498,14 @@ const GOOD_SCAN = [
     const n = S.shares[i], each = round2(S.stocks[i].price * 1.15), total = round2(n * each);
     return { ask: true, kind: 'veilig', title: 'Een belegger',
       text: 'Een belegger wil je ' + nf.format(n) + ' aandelen van ' + PLANETS[i].name + ' kopen voor ' + fmt2(each) + ' per aandeel. Dat is 15% meer dan de koers (' + fmt2(S.stocks[i].price) + '). Je krijgt ' + fmt(total) + '. Verkoop je?',
-      yes: (r) => { S.shares[i] = 0; S.shareCost[i] = 0; gainLine(r, 'Aandelen van ' + PLANETS[i].name + ' verkocht', total); return { text: 'Je verkocht je aandelen van ' + PLANETS[i].name + ' voor ' + fmt(total) + '.' }; },
+      yes: (r) => { S.shares[i] = 0; S.shareCost[i] = 0; if (S.shareBuyFee) S.shareBuyFee[i] = 0; gainLine(r, 'Aandelen van ' + PLANETS[i].name + ' verkocht', total); return { text: 'Je verkocht je aandelen van ' + PLANETS[i].name + ' voor ' + fmt(total) + '.' }; },
       no: said('de belegger') };
   } },
   // 29: aandelen van de vertrekplaneet voor 80% van de koers. Budget: 25% van je geld en spaargeld, hoogstens 2 miljoen kubar.
   { id: 29, p: 1 / 40, ok: (r) => debtPaid() && S.stocks[r.from].price > 0 && Math.min(0.25 * Math.max(0, S.cash + S.savings), kub(2e6)) >= S.stocks[r.from].price * 0.8, run: (r) => {
     const i = r.from, each = round2(S.stocks[i].price * 0.8), n = Math.floor(Math.min(0.25 * Math.max(0, S.cash + S.savings), kub(2e6)) / each), cost = round2(n * each);
     return { ask: true, kind: 'aandelen', cost, title: 'Aandelen met korting',
-      text: 'Een makelaar verkoopt aandelen van ' + PLANETS[i].name + ' met 20% korting: ' + fmt2(each) + ' per aandeel in plaats van ' + fmt2(S.stocks[i].price) + '. Je kunt er ' + nf.format(n) + ' kopen voor ' + fmt(cost) + '. Koop je ze?',
+      text: 'Een makelaar verkoopt aandelen van ' + PLANETS[i].name + ' met 20% korting: ' + fmt2(each) + ' per aandeel in plaats van ' + fmt2(S.stocks[i].price) + '. Je kunt er ' + nf.format(n) + ' kopen voor ' + fmt(cost) + '.' + costNote(cost) + ' Koop je ze?',
       yes: (rr) => { payLine(rr, nf.format(n) + ' aandelen van ' + PLANETS[i].name + ' met korting', cost); S.shares[i] += n; S.shareCost[i] += cost; return { text: 'Je kocht ' + nf.format(n) + ' aandelen van ' + PLANETS[i].name + ' voor ' + fmt(cost) + '.' }; },
       no: said('de aandelen met korting') };
   } },
@@ -2686,9 +2734,11 @@ function addNews(r, res, good) {
 // Een aanbod: de haak antwoordt meteen (zelftest, testspelers), anders een venster met Ja en Nee.
 function askOffer(o, then) {
   if (answerOffer) return then(!!answerOffer(o));
+  const cashInfo = o.cost > 0 ? `<p class="small muted" style="margin:0">Je hebt nu ${fmt(S.cash)} kasgeld${S.savings > 0 ? ' en ' + fmt(S.savings) + ' spaargeld' : ''}.</p>` : '';
   openDialog(`<div class="kicker">Onderweg</div>
     <h2 id="dlg-title">${o.title}</h2>
     <p style="margin:0">${o.text}</p>
+    ${cashInfo}
     <div class="actions"><button class="btn plain" data-offer="nee" data-dismiss>Nee</button><button class="btn mint" data-offer="ja">Ja</button></div>`);
   $('#overlay').onclick = (ev) => {
     const b = ev.target.closest('[data-offer]');
@@ -2835,6 +2885,15 @@ function endWeek(dest, report, myTime) {
 
   checkGoal(report);
   S.hist.push(snapshot());
+  S.reports = S.reports || [];
+  S.reports.push({
+    week: report.week, from: report.from, to: report.to, stayed: !!report.stayed,
+    lines: report.lines.slice(),
+    news: (report.news || [report.good && { tone: 'good', text: report.good }, report.incident && { ...report.incident, tone: 'bad' }].filter(Boolean)).filter((n) => !n.declined),
+    rivals: (report.rivals || []).slice(0, 3),
+    aiNews: report.aiNews || null,
+  });
+  if (S.reports.length > 30) S.reports.shift();
   // Start je met een schuld (Kapitein)? Dan telt het startgeld van Kadet als beginwaarde.
   if (netWorth() >= 2 * Math.max(S.startNW, START_CASH)) milestone('vermogen-verdubbeld');
   // Kadet: een lening boven de limiet is meteen failliet. Kapitein: je kunt niet vertrekken (zie overLimit).
@@ -2865,8 +2924,12 @@ function updateStocks(report) {
       else { st.trend = st.trend <= 50 ? Math.max(15, st.trend - 5) : 50; st.price = Math.max(0, round2(st.price - ch)); }
       if (st.price <= 0) {
         st.price = 0; st.crashed = true;
-        if (S.shares[i] > 0 && report) report.lines.push(['Beurskrach op ' + PLANETS[i].name + '! Je aandelen daar zijn niets meer waard.', null]);
+        if (report && !kadet()) {
+          if (S.shares[i] > 0) report.lines.push(['Beurskrach op ' + PLANETS[i].name + '! Je ' + S.shares[i] + (S.shares[i] === 1 ? ' aandeel' : ' aandelen') + ' daar ' + (S.shares[i] === 1 ? 'is' : 'zijn') + ' niets meer waard.', null]);
+          else report.lines.push(['Beurskrach op ' + PLANETS[i].name + '! De koers zakte naar € 0. Volgende week herstart de beurs op ' + fmt(STOCK_RESTART) + '.', null]);
+        }
         S.shares[i] = 0; S.shareCost[i] = 0;
+        if (S.shareBuyFee) S.shareBuyFee[i] = 0;
       }
     }
     st.hist.push(st.price);
@@ -2902,10 +2965,14 @@ function checkGoal(report) {
 const shownWeek = () => (S.free ? S.week : Math.min(S.week, S.weeks));
 
 // ---------- mijlpalen ----------
+function milestoneLabel(id) {
+  if (id === 'vermogen-verdubbeld' && S && S.startNW <= 0) return 'Boven ' + fmt(2 * START_CASH) + ' nettowaarde gekomen';
+  return MILESTONES[id] || id;
+}
 function milestone(id) {
   if (S.ms[id]) return;
   S.ms[id] = S.week;
-  toast('Mijlpaal: ' + MILESTONES[id] + '!', true);
+  toast('Mijlpaal: ' + milestoneLabel(id) + '!', true);
   send(sw?.evidence.milestone(id));
 }
 
@@ -3271,18 +3338,27 @@ function renderMap() {
   </svg>`;
 }
 
+let flying = false;
 function animateTrip(from, to, done) {
   const reduce = (sw && sw.context && sw.context.preferences && sw.context.preferences.reducedMotion) || matchMedia('(prefers-reduced-motion: reduce)').matches || SELFTEST;
   const g = $('#myship');
   if (reduce || from === to || !g) return done();
+  flying = true;
+  document.body.classList.add('flying');
   const a = PLANETS[from], b = PLANETS[to];
   const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
   const t0 = performance.now();
+  const finish = () => {
+    flying = false;
+    document.body.classList.remove('flying');
+    renderMap();
+    done();
+  };
   const step = (t) => {
     const k = Math.min(1, (t - t0) / 900);
     const e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
     g.innerHTML = shipShape(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, '#fbf8f1', ang, 1.4);
-    if (k < 1) requestAnimationFrame(step); else { renderMap(); done(); }
+    if (k < 1) requestAnimationFrame(step); else finish();
   };
   requestAnimationFrame(step);
 }
@@ -3293,13 +3369,20 @@ function logoMark() {
 
 function renderHUD() {
   const warnLoan = S.loan > creditLimit() * 0.8;
+  const flits = S.flits || 0;
+  const warnFlits = flits > flitsLimit() * 0.8;
+  const nwTip = kadet()
+    ? 'Geld + spaargeld + lading + schip − lening'
+    : 'Geld + spaargeld + aandelen − lening − Flitskrediet (schip en lading tellen niet mee)';
   $('#hud').innerHTML = `
     <div class="brand">${logoMark()}<span>Kosmokoers</span></div>
     <div class="chip accent">${S.free ? `<span>Vrij spel</span><b>week ${S.week}</b>` : `<span>Week</span><b>${Math.min(S.week, S.weeks)} / ${S.weeks}</b>`}</div>
     <div class="chip"><span>Geld</span><b class="${S.cash < 0 ? 'bad' : ''}">${fmt(S.cash)}</b></div>
-    <div class="chip"><span>Nettowaarde</span><b>${fmt(netWorth())}</b></div>
-    <button class="btn small plain help" data-act="help">Hoe speel je?</button>
+    <div class="chip" title="${nwTip}"><span>Nettowaarde</span><b>${fmt(netWorth())}</b></div>
     ${S.loan > 0 ? `<div class="chip ${warnLoan ? 'warn' : ''}"><span>Lening</span><b>${fmt(S.loan)}</b></div>` : ''}
+    ${!kadet() && flits > 0 ? `<div class="chip ${warnFlits ? 'warn' : ''}"><span>Flitskrediet</span><b>${fmt(flits)}</b></div>` : ''}
+    ${S.q && S.q.asked > 0 ? `<div class="chip" title="Goed beantwoorde vragen over economie"><span>Vragen</span><b>${S.q.right} / ${S.q.asked}</b></div>` : ''}
+    <button class="btn small plain help" data-act="help">Hoe speel je?</button>
 `;
 }
 
@@ -3314,7 +3397,7 @@ const SPECIAL_SHORT = {
 // Kadet: zonder motor en beursanalist.
 const SPECIAL_KADET = {
   tip: 'De frituuruitbater geeft je een prijstip', verzekering: 'Verzekering is hier goedkoper',
-  brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip',
+  brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip (bij Markt)',
 };
 // In welk tabblad je de dienst gebruikt (de ★ links brengt je daarheen). Wat hier niet staat: Nieuws.
 const SPECIAL_TAB = { werf: 'schip', motor: 'schip', bank: 'bank', flits: 'bank', belasting: 'bank', bemanning: 'schip', upgrade: 'schip', bulk: 'markt', verzekering: 'bank' };
@@ -3326,7 +3409,9 @@ function renderSide() {
   const p = S.planet, pl = PLANETS[p], sh = ship();
   const fuelK = S.fuel / sh.tank, cargoK = cargoUsed() / sh.cargo;
   const fillCost = Math.round((sh.tank - S.fuel) * fuelPrice());
-  const debt = S.loan + (S.flits || 0);
+  const flits = S.flits || 0;
+  const prepCount = (!kadet() ? (S.wageDue > 0 ? 1 : 0) + (S.taxDue > 0 ? 1 : 0) + (S.fuel < sh.tank ? 1 : 0) : 0);
+  const prepCost = (S.wageDue || 0) + (S.taxDue || 0) + (S.fuel < sh.tank ? fillCost : 0);
   const coach = coachStep();
   $('#side').innerHTML = `
     <div class="dock">
@@ -3340,9 +3425,10 @@ function renderSide() {
         : '<p>Klik op de kaart op een planeet.</p>'}</div>
     ${coach ? `<p class="coach" role="status"><b>${coach.step}</b>${coach.text}</p>` : ''}
     ${kadet() ? (specialShort(p) ? `<div class="spec static">★ ${specialShort(p)}</div>` : '')
-      : specialsOf(p).map((id) => { const t = TABS.find(([k]) => k === (SPECIAL_TAB[id] || 'nieuws')); return `<button class="spec" data-tab="${t[0]}" title="Meer bij ${t[1]}">★ ${SPECIAL_SHORT[id]}</button>`; }).join('')}
+      : specialsOf(p).map((id) => { const t = TABS.find(([k]) => k === (SPECIAL_TAB[id] || 'nieuws')); return `<button class="spec" data-tab="${t[0]}" title="Open ${t[1]}"><span>★ ${SPECIAL_SHORT[id]}</span><span class="spec-go">${t[1]} →</span></button>`; }).join('')}
     <div class="side-sec">
       <h3>Voor je vertrekt</h3>
+      ${prepCount >= 2 ? `<button class="btn small mint" data-act="prep-all" ${S.cash >= prepCost ? '' : 'disabled'} title="Betaal loon, belasting en tank vol in één klik">Regel alles (${fmt(prepCost)})</button>` : ''}
       ${kadet() ? '' : `<div class="srow"><div><div class="lbl">Loon bemanning</div><div class="val ${S.wageDue ? 'bad' : 'good'}">${S.wageDue ? fmt(S.wageDue) + ' te betalen' : '✓ Betaald'}</div></div>
         ${S.wageDue ? '<button class="btn small" data-act="pay">Betaal</button>' : ''}</div>
       <div class="srow"><div><div class="lbl">Belasting</div><div class="val ${S.taxDue >= auditLimit() ? 'bad' : S.taxDue ? '' : 'good'}">${S.taxDue ? fmt(S.taxDue) + ' te betalen' : '✓ Betaald'}</div></div>
@@ -3361,7 +3447,8 @@ function renderSide() {
     <div class="side-sec">
       <h3>${kadet() ? 'Bank' : 'Bank en beurs'}</h3>
       <button class="money" data-tab="bank"><span>Spaarrekening</span><b>${fmt(S.savings)}</b></button>
-      <button class="money" data-tab="bank"><span>${kadet() ? 'Lening' : 'Leningen'}</span><b class="${debt ? 'bad' : ''}">${fmt(debt)}</b></button>
+      <button class="money" data-tab="bank"><span>Lening</span><b class="${S.loan ? 'bad' : ''}">${fmt(S.loan)}</b></button>
+      ${!kadet() && flits > 0 ? `<button class="money" data-tab="bank"><span>Flitskrediet</span><b class="bad">${fmt(flits)}</b></button>` : ''}
       ${kadet() ? '' : `<button class="money" data-tab="beurs"><span>Aandelen</span><b>${fmt(stockValue())}</b></button>`}
     </div>
 `;
@@ -3376,7 +3463,7 @@ function coachStep() {
   const cargo = cargoUsed() > 0;
   if (S.week === 1 && !cargo) return { step: 'Stap 1 van 3', text: (S.cash < 100 ? 'Je start zonder geld. Leen eerst geld bij Bank. ' : '') + 'Koop goederen bij Markt. Kies goederen met een groen bolletje: die zijn hier goedkoop.' };
   if (S.week === 1 && (S.wageDue > 0 || S.fuel < ship().tank * 0.5)) return { step: 'Stap 2 van 3', text: 'Betaal het loon van je bemanning' + (S.fuel < ship().tank * 0.5 ? ' en tank bij' : '') + '. Dat doe je hieronder.' };
-  if (S.week === 1) return { step: 'Stap 3 van 3', text: 'Klik op Vertrek. Kies een planeet waar je goederen duur zijn. Een reis duurt één week.', go: true };
+  if (S.week === 1) return { step: 'Stap 3 van 3', text: ui.tab === 'reizen' ? 'Kies op de kaart of in de lijst een planeet waar je goederen duur zijn. Een reis duurt één week.' : 'Klik op Vertrek. Kies een planeet waar je goederen duur zijn. Een reis duurt één week.', go: true };
   if (cargo && Object.keys(S.bought).length === 0) return { step: 'Verkopen', text: 'Ga naar Markt en verkoop je goederen. Is de prijs hoger dan wat je betaalde? Dan maak je winst.' };
   return { step: 'Zo ga je verder', text: 'Koop weer goedkope goederen, betaal het loon en vertrek. Elke reis is één week.', go: cargo && !S.wageDue };
 }
@@ -3387,12 +3474,13 @@ function coachKadet() {
   if (S.week === S.weeks) return { step: 'Laatste week!', text: 'Na deze reis is het spel voorbij. Verkoop nu je lading.', go: !cargo };
   if (S.week > 3) return null;
   if (S.week === 1 && !cargo) return { step: 'Stap 1 van 3', text: 'Koop bij Markt wat hier goedkoop is (groen bolletje).' };
-  if (S.week === 1) return { step: 'Stap 2 van 3', text: 'Klik op Vertrek en kies een planeet. Loon en brandstof betaal je vanzelf.', go: true };
+  if (S.week === 1) return { step: 'Stap 2 van 3', text: ui.tab === 'reizen' ? 'Kies op de kaart of in de lijst een planeet. Loon en brandstof betaal je vanzelf.' : 'Klik op Vertrek en kies een planeet. Loon en brandstof betaal je vanzelf.', go: true };
   if (cargo && Object.keys(S.bought).length === 0) return { step: 'Stap 3 van 3', text: 'Verkoop je goederen bij Markt. Krijg je meer dan je betaalde? Dan maak je winst.' };
   return { step: 'Zo ga je verder', text: 'Koop weer iets goedkoops en vertrek. Elke reis is één week.', go: cargo };
 }
 
-function showQuickStart(next) {
+function showQuickStart(next, reopen = false) {
+  const btnLbl = reopen ? 'Sluiten' : 'Ik begin';
   if (kadet()) {
     openDialog(`<p class="kicker">Hoe speel je?</p>
     <h2 id="dlg-title">Handelen in 3 stappen</h2>
@@ -3403,21 +3491,24 @@ function showQuickStart(next) {
       <li><b>Verkopen.</b> Ga op de nieuwe planeet naar <b>Markt</b>. Krijg je meer dan je betaalde? Verkoop dan. Dat is winst.</li>
     </ol>
     <p class="small muted" style="margin:0">Na elke reis krijg je één vraag. Deze uitleg vind je terug via "Hoe speel je?" bovenaan.</p>
-    <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>Ik begin</button></div>`);
+    <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>${btnLbl}</button></div>`);
     $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
     return;
   }
+  const flitsLine = (S.flits || 0) > 0
+    ? `Flitskrediet betaalde je schip. ${S.week === 1 ? 'Daarom start je met een schuld van' : 'Je hebt daar nog een schuld van'} ${fmt(S.flits)}.${S.cash < 100 ? ' Je hebt nog geen geld: leen eerst bij <b>Bank</b>.' : ''} Los die schuld eerst af: daarna gaat de beurs open.`
+    : 'Je schuld bij Flitskrediet is afgelost: de beurs is open.';
   openDialog(`<p class="kicker">Hoe speel je?</p>
     <h2 id="dlg-title">Handelen in 3 stappen</h2>
-    <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven (alles wat je bezit min je schulden).</p>
-    <p style="margin:0">Flitskrediet betaalde je schip. Daarom start je met een schuld van ${fmt(S.flits)}.${S.cash < 100 ? ' Je hebt nog geen geld: leen eerst bij <b>Bank</b>.' : ''} Los die schuld eerst af: daarna gaat de beurs open.</p>
+    <p style="margin:0"><b>Je doel:</b> na ${S.weeks} weken heb jij de hoogste nettowaarde van alle bedrijven (geld, spaargeld en aandelen min je leningen; schip en lading tellen niet mee).</p>
+    <p style="margin:0">${flitsLine}</p>
     <ol class="steps">
       <li><b>Kopen.</b> Ga naar <b>Markt</b>. Koop goederen die hier goedkoop zijn (groen bolletje).</li>
-      <li><b>Vertrekken.</b> Betaal links het loon en tank bij. Klik dan links bovenaan op <b>Vertrek: kies een planeet</b> en kies een planeet waar je goederen duur zijn. Een reis duurt één week.</li>
+      <li><b>Vertrekken.</b> Betaal onder <b>Voor je vertrekt</b> het loon en tank bij. Klik dan op <b>Vertrek: kies een planeet</b> en kies een planeet waar je goederen duur zijn. Een reis duurt één week.</li>
       <li><b>Verkopen.</b> Op de nieuwe planeet ga je naar <b>Markt</b>. Is de prijs hoger dan wat je betaalde? Verkoop dan: je maakt winst.</li>
     </ol>
     <p class="small muted" style="margin:0">Na elke reis krijg je één vraag over economie. Je vindt deze uitleg altijd terug via "Hoe speel je?" bovenaan.</p>
-    <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>Ik begin</button></div>`);
+    <div class="actions"><button class="btn big mint" data-qs="ok" data-dismiss data-autofocus>${btnLbl}</button></div>`);
   $('#overlay').onclick = (ev) => { if (ev.target.closest('[data-qs]')) { closeDialog(); render(); if (next) next(); } };
 }
 
@@ -3436,6 +3527,19 @@ function supplyColor(s) {
   return `rgb(${c1.map((v, i) => Math.round(v + (c2[i] - v) * t)).join(',')})`;
 }
 
+function fmtAvg(v) {
+  return Math.abs(v - Math.round(v)) >= 0.005 ? fmt2(v) : fmt(v);
+}
+
+function buyBlockReason(p, g, q, free) {
+  if (S.cash < 0) return 'Je geld staat onder nul';
+  if (S.avail[p][g] <= 0) return 'Niets meer te koop';
+  if (free <= 0) return 'Laadruim is vol';
+  if (q > S.avail[p][g]) return 'Maar ' + kratten(S.avail[p][g]) + ' te koop';
+  if (q > free) return 'Maar ' + kratten(free) + ' vrij in je ruim';
+  return 'Te weinig geld';
+}
+
 function viewMarket() {
   const p = S.planet;
   const free = ship().cargo - cargoUsed();
@@ -3445,16 +3549,17 @@ function viewMarket() {
     const own = S.cargo[i];
     const k = clamp((pr - lo) / (hi - lo), 0, 1);
     const kd = kadet();
-    const tier = k < 0.35 ? ['low', kd ? 'goedkoop' : 'laag', 'Goedkoop: goede prijs om te kopen'] : k > 0.65 ? ['high', kd ? 'duur' : 'hoog', 'Duur: goede prijs om te verkopen'] : ['mid', kd ? 'normaal' : 'gem.', 'Gemiddelde prijs'];
+    const boosted = !kd && pr > hi;
+    const tier = k < 0.35 ? ['low', kd ? 'goedkoop' : 'laag', 'Goedkoop: goede prijs om te kopen'] : k > 0.65 ? ['high', kd ? 'duur' : 'hoog', boosted ? 'Extra duur door nieuws (boven het gewone bereik)' : 'Duur: goede prijs om te verkopen'] : ['mid', kd ? 'normaal' : 'gem.', 'Gemiddelde prijs'];
     return `<tr class="${ui.sel === i ? 'sel' : ''}" data-sel-row="${i}">
       <td><button class="rowbtn" data-sel="${i}" aria-pressed="${ui.sel === i}">${icon(g.icon)}<span>${g.name}</span></button></td>
-      <td class="num"><b>${fmt(pr)}</b><span class="pbadge ${tier[0]}" title="${tier[2]}" aria-label="${tier[2]}"><i class="meter" aria-hidden="true"></i>${tier[1]}</span></td>
+      <td class="num"><b>${fmt(pr)}</b><span class="pbadge ${tier[0]}" title="${tier[2]}" aria-label="${tier[2]}"><i class="meter" aria-hidden="true"></i>${boosted ? 'extra hoog' : tier[1]}</span></td>
       ${kd ? '' : `<td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>`}
       <td class="num">${S.avail[p][i]}</td>
-      <td class="num">${own ? own.qty + ' <span class="muted small">(gekocht: ' + fmt(own.avg) + ')' + '</span>' : '<span class="muted">–</span>'}</td>
+      <td class="num">${own ? own.qty + ' <span class="muted small">(gekocht: ' + fmtAvg(own.avg) + ')' + '</span>' : '<span class="muted">–</span>'}</td>
     </tr>`;
   }).join('');
-  let trade = `<div class="trade"><p class="muted small" style="margin:0">Kies een goed in de lijst. Dan kun je kopen of verkopen. Vrije plaats: ${free} kratten.</p></div>`;
+  let trade = `<div class="trade"><p class="muted small" style="margin:0">Kies een goed in de lijst. Dan kun je kopen of verkopen. Vrije plaats: ${kratten(free)}.</p></div>`;
   if (ui.sel !== null) {
     const g = ui.sel;
     const own = S.cargo[g] ? S.cargo[g].qty : 0;
@@ -3464,8 +3569,9 @@ function viewMarket() {
     const sellN = Math.min(q, own);
     const sq = own ? sellQuote(g, sellN) : null;
     const gain = sq ? sq.total - S.cargo[g].avg * sellN : 0;
+    const buyReason = q <= maxBuy ? '' : buyBlockReason(p, g, q, free);
     trade = `<div class="trade" aria-label="Kopen en verkopen">
-      <div class="head"><b>${icon(GOODS[g].icon)} ${GOODS[g].name} · ${fmt(price(p, g))} per krat</b><span class="muted small">Vrije plaats: ${free} · In je ruim: ${own}</span></div>
+      <div class="head"><b>${icon(GOODS[g].icon)} ${GOODS[g].name} · ${fmt(price(p, g))} per krat</b><span class="muted small">Vrije plaats: ${kratten(free)} · In je ruim: ${own}</span></div>
       <div class="row">
         <label for="qty" class="small">Kratten</label>
         <button class="btn small plain" data-qty="-10" aria-label="10 kratten minder">−10</button>
@@ -3474,11 +3580,12 @@ function viewMarket() {
         <button class="btn small plain" data-qty="1" aria-label="1 krat meer">+1</button>
         <button class="btn small plain" data-qty="10" aria-label="10 kratten meer">+10</button>
         <button class="btn small plain" data-qtyset="${Math.max(1, maxBuy)}" ${maxBuy ? '' : 'disabled'}>Max kopen (${maxBuy})</button>
-        ${own ? `<button class="btn small plain" data-qtyset="${own}">Alles (${own})</button>` : ''}
+        ${own ? `<button class="btn small plain" data-qtyset="${own}">Alles in ruim (${own})</button>` : ''}
       </div>
       <div class="row">
         <button class="btn mint" data-buy="${g}" ${q <= maxBuy ? '' : 'disabled'}>Koop ${q} voor ${fmt(bq.total)}</button>
         <button class="btn tomato" data-sell="${g}" ${own ? '' : 'disabled'}>Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}</button>
+        <span id="trade-why" class="small muted">${buyReason}</span>
         <span id="trade-gain" class="small ${sq ? (gain >= 0 ? 'good' : 'bad') : ''}">${sq ? (sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))) : ''}</span>
       </div>
       ${kadet() ? '' : storeRow(g)}
@@ -3486,16 +3593,17 @@ function viewMarket() {
     </div>`;
   }
   const kd = kadet();
-  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> ${kd ? 'Na je laatste reis is het spel voorbij. Verkoop nu je lading! Wat je nu nog koopt, kun je niet meer verkopen.' : 'Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).'}</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik links op Vertrek.')}
+  return `${S.week === S.weeks && !S.over ? `<div class="tip"><b>Laatste week (${S.week} van ${S.weeks}):</b> ${kd ? 'Na je laatste reis is het spel voorbij. Verkoop nu je lading! Wat je nu nog koopt, kun je niet meer verkopen.' : 'Na je laatste reis eindigt het spel meteen. Verkoop nu je lading met winst! Goederen die je nu nog koopt kun je na aankomst niet meer verkopen (ze tellen enkel mee aan aankoopprijs en je betaalt wel heffingen).'}</div>` : tip('Koop goederen waar ze goedkoop zijn (groen bolletje). Verkoop ze op een planeet waar ze duur zijn (rood bolletje). Bij Prijzen op andere planeten zie je waar je het meest krijgt. Klaar met kopen? Klik op Vertrek.')}
     ${S.cash < 0 ? `<p class="small bad" style="margin:0"><b>Je geld staat onder nul (${fmt(S.cash)}).</b> Verkoop eerst goederen of haal/leen geld bij Bank voor je weer kunt kopen of vertrekken.</p>` : ''}
     ${kd && hasSpecial(p, 'tip') ? fryTipBox() : ''}
     ${tabServices('markt')}
     <div>
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare">Prijzen op andere planeten</button></div>
-    <table class="market">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare" aria-pressed="${!!ui.showMarketSupply}">${ui.showMarketSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
+    ${ui.showMarketSupply ? supplyChart() : ''}
+    <div class="table-scroll"><table class="market">
       <thead><tr><th>Goed</th><th class="num">Prijs per krat</th>${kd ? '' : '<th class="num rng">Laagste – hoogste</th>'}<th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table></div>
+    </table></div></div>
     ${kd ? '' : storeBox()}
     ${kd && hasSpecial(p, 'werf') ? shipyardBox() : ''}
     ${trade}`;
@@ -3667,7 +3775,7 @@ function supplyChart() {
       const [lo, hi] = range(gi);
       const k = clamp((pr - lo) / (hi - lo), 0, 1);
       const diff = pr - price(cur, gi);
-      const tip = p === cur ? PLANETS[p].name + ' (hier): ' + fmt(pr) : PLANETS[p].name + ': ' + fmt(pr) + ' (' + (diff >= 0 ? '+' : '−') + fmt(Math.abs(diff)) + ' tegenover hier)';
+      const tip = p === cur ? PLANETS[p].name + ' (hier): ' + fmt(pr) : PLANETS[p].name + ': ' + fmt(pr) + ' (' + (diff >= 0 ? '+ ' : '− ') + fmt(Math.abs(diff)) + ' tegenover hier)';
       return `<td class="${p === cur ? 'here' : ''}" style="background:${supplyColor(1 - k)}" title="${tip}">${nf.format(pr)}</td>`;
     }).join('');
     return `<tr class="${ui.sel === gi ? 'sel' : ''}"><th class="g">${g.name}${own ? ' <span class="muted">(' + own.qty + ')</span>' : ''}</th>${cells}</tr>`;
@@ -3676,8 +3784,8 @@ function supplyChart() {
       <button data-chart="prijs" aria-pressed="${prices}">Prijzen</button><button data-chart="aanbod" aria-pressed="${!prices}">Aanbod</button></div>`;
   const note = prices
     ? 'Prijs per krat in euro, deze week. Groen is goedkoop. Rood is duur. De kolom met een rand is je eigen planeet. Het getal tussen haakjes is wat je in je ruim hebt.' + (kd ? '' : ' De laatste rij is de prijs van 1 liter brandstof.') + ' Let op: de prijzen kunnen veranderen voor je aankomt.'
-    : 'Hoeveel er te koop is, op een schaal van 0 tot 100. Groen: veel te koop, dus een lage prijs. Rood: weinig te koop, dus een hoge prijs.';
-  return `<div class="box"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${prices ? 'Prijzen op alle planeten' : 'Aanbod op alle planeten'}</h3>${toggle}</div>
+    : 'Marktindex van 0 tot 100 (bepaalt de prijs). Groen: ruim aanbod, dus een lage prijs. Rood: schaars, dus een hoge prijs. Hoeveel kratten er echt te koop zijn (Te koop), kan ook 0 zijn.';
+  return `<div class="box" id="supply-chart"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${prices ? 'Prijzen op alle planeten' : 'Aanbod op alle planeten'}</h3>${toggle}</div>
     <p class="small muted">${note}</p>
     <div class="chart-scroll"><table class="supply"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
@@ -3713,7 +3821,7 @@ function planetOverview(i) {
       <dt>Brandstof voor de reis</dt><dd>${need} l ${S.fuel >= need ? '(daarna nog ' + left + ' l in je tank)' : '<span class="bad">(je hebt maar ' + S.fuel + ' l)</span>'}</dd>
       <dt>Brandstof hier</dt><dd>${fmt2(here)} per liter</dd>
       <dt>Brandstof op ${pl.name}</dt><dd><b>${fmt2(there)}</b> per liter</dd>
-      <dt>Passagiers (geschat)</dt><dd>± <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> van ${ship().seats} (netto ± <span data-paxrev="${i}">${fmt(Math.round(expectedPax(dist(cur, i)) * S.ticket * (1 - PAX_TAX / 100)))}</span>)</dd>
+      <dt>Passagiers (geschat)</dt><dd>± <span data-pax="${i}">${expectedPax(dist(cur, i))}</span> van ${ship().seats} (netto ± <span data-paxrev="${i}">${fmt(Math.round(expectedPax(dist(cur, i)) * S.ticket * (1 - paxTax() / 100)))}</span>)</dd>
       <dt>Invoerheffing</dt><dd>${tariff(i)}%</dd>
       ${(S.facs || []).filter((f) => f.p === i && f.owner !== -1).map((f) => `<dt>${f.name} (${COMPANIES[f.owner].name})</dt><dd class="bad">− ${fmt(f.fee)} gebruiksvergoeding bij aankomst</dd>`).join('')}
       ${exportTax() > 0 ? `<dt>Uitvoerheffing (${rates().ex}%)</dt><dd>${fmt(exportTax())} bij vertrek</dd>` : ''}
@@ -3756,13 +3864,15 @@ function ticketSummaryHTML() {
   const after = paxTax() ? ` na ${paxTax()}% belasting` : '';
   if (ui.dest !== null && ui.dest !== cur) {
     const n = expectedPax(dist(cur, ui.dest));
-    return `Naar <b>${PLANETS[ui.dest].name}</b>: ${pm}<b>${n}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(n))}</b>${after}).`;
+    return `Naar <b>${PLANETS[ui.dest].name}</b>: ${pm}<b>${n}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(n))}</b>${after}).`
+      + (n === 0 ? ' <span class="bad">Te duur voor dit schip (zonder extra reclame): niemand stapt in.</span>' : '');
   }
   const counts = PLANETS.map((_, i) => i === cur ? null : expectedPax(dist(cur, i))).filter((v) => v !== null);
   const lo = Math.min(...counts), hi = Math.max(...counts);
-  return lo === hi
+  return (lo === hi
     ? `Verwacht: ${pm}<b>${lo}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(lo))}</b>${after}).`
-    : `Verwacht: <b>${lo}–${hi}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(lo))}</b> tot <b>${fmt(net(hi))}</b>), afhankelijk van de afstand.`;
+    : `Verwacht: <b>${lo}–${hi}</b> van ${ship().seats} passagiers (${netto}${pm}<b>${fmt(net(lo))}</b> tot <b>${fmt(net(hi))}</b>), afhankelijk van de afstand.`)
+    + (hi === 0 ? ' <span class="bad">Te duur voor dit schip (zonder extra reclame): niemand stapt in.</span>' : '');
 }
 
 function shipyardBox() {
@@ -3836,6 +3946,9 @@ function viewBank() {
   const loanDanger = S.loan > 0 && nextLoan > lim;
   const minRepay = loanDanger ? Math.max(1, S.loan - Math.floor(lim / (1 + loanRate()))) : 0;
   const share = lim ? clamp(S.loan / lim, 0, 1) : 0;
+  const maxCashPreset = Math.max(0, Math.floor(S.cash));
+  const loanPayAll = Math.min(S.loan, maxCashPreset);
+  const flitsPayAll = Math.min(S.flits || 0, maxCashPreset);
   const stuck = overLimit() ? `<div class="box"><h2>Je kunt niet vertrekken</h2><p class="small bad" style="margin:0 0 .4rem">Je ${S.loan > creditLimit() ? 'lening' : 'schuld bij Flitskrediet'} is hoger dan de limiet. Betaal eerst genoeg terug. Lukt dat niet? Dan kun je failliet gaan. Het spel is dan voorbij.</p><button class="btn tomato" data-act="bankrupt">Ik ga failliet</button></div>` : '';
   return `${tip('Geld op de spaarrekening brengt rente op. Een lening kost rente. De rente komt elke week bij je schuld.')}
   ${stuck}
@@ -3855,12 +3968,14 @@ function viewBank() {
   <div class="box">
     <label for="bankamt" class="small">Bedrag in euro</label>
     <div class="row"><input id="bankamt" type="number" min="0" step="100" value="${ui.bankAmount}" style="width:8rem">
-      ${[500, 1000, 5000].map((v) => `<button class="btn small plain" data-bankset="${v}">${fmt(v)}</button>`).join('')}</div>
+      ${[500, 1000, 5000].map((v) => `<button class="btn small plain" data-bankset="${v}">${fmt(v)}</button>`).join('')}
+      ${maxCashPreset > 0 ? `<button class="btn small plain" data-bankset="${maxCashPreset}">Al je geld (${fmt(maxCashPreset)})</button>` : ''}</div>
     <div class="row" style="margin-top:.5rem">
       <button class="btn mint" data-bank="stort" ${S.cash > 0 ? '' : 'disabled'}>Zet op spaarrekening</button>
       <button class="btn plain" data-bank="haal" ${S.savings > 0 ? '' : 'disabled'}>Haal van spaarrekening</button>
       <button class="btn sky" data-bank="leen" ${room > 0 ? '' : 'disabled'}>Leen (max ${fmt(room)})</button>
       <button class="btn tomato" data-bank="betaal" ${S.loan > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal lening terug</button>
+      ${loanPayAll > 0 ? `<button class="btn plain" data-bank="betaal-all">${loanPayAll >= S.loan ? 'Hele lening afbetalen' : 'Max terugbetalen'} (${fmt(loanPayAll)})</button>` : ''}
     </div>
   </div>
   ${kadet() ? '' : `<div class="split">
@@ -3870,6 +3985,7 @@ function viewBank() {
       <p class="small muted" style="margin:.3rem 0 .4rem">Flitskrediet betaalde je eerste schip. Daarom start je met een schuld. Elke week komt er ${pct(flitsRate())} rente bij. Bijlenen kan niet, terugbetalen wel. Is je schuld hoger dan ${fmt(flitsLimit())}? Dan kun je niet vertrekken. Het bedrag kies je hierboven.</p>
       <div class="row">
         <button class="btn tomato" data-bank="flitsbetaal" ${S.flits > 0 && S.cash > 0 ? '' : 'disabled'}>Betaal terug</button>
+        ${flitsPayAll > 0 ? `<button class="btn plain" data-bank="flits-all">${flitsPayAll >= S.flits ? 'Alles afbetalen' : 'Max terugbetalen'} (${fmt(flitsPayAll)})</button>` : ''}
       </div>
     </div>
     ${facilityBox()}
@@ -3884,7 +4000,12 @@ function facilityBox() {
   let offer = '<p class="small muted">Nu is er geen faciliteit te koop. Elke 3 weken komt er een nieuwe. Kijk ook bij Nieuws.</p>';
   if (o) {
     const perWeek = o.fee * 3;
-    offer = `<p class="small">Te koop tot week ${o.until}: een <b>${o.name.toLowerCase()} op ${PLANETS[o.p].name}</b> voor <b>${fmt(o.price)}</b>. Elk schip dat op ${PLANETS[o.p].name} landt, betaalt jou automatisch ${fmt(o.fee)} gebruiksvergoeding. Met ongeveer 3 schepen per week verdien je ± ${fmt(perWeek)} per week (terugverdiend na ± ${Math.ceil(o.price / perWeek)} weken).</p>
+    const payback = Math.ceil(o.price / perWeek);
+    const weeksLeft = S.free ? null : Math.max(0, S.weeks - S.week + 1);
+    const lateWarn = weeksLeft !== null && weeksLeft < payback
+      ? ` <span class="bad">Let op: er zijn nog maar ${weeksLeft} ${weeksLeft === 1 ? 'week' : 'weken'} over. Waarschijnlijk verdien je dit niet meer terug.</span>`
+      : '';
+    offer = `<p class="small">Te koop tot en met week ${o.until}: een <b>${o.name.toLowerCase()} op ${PLANETS[o.p].name}</b> voor <b>${fmt(o.price)}</b>. Elk schip dat op ${PLANETS[o.p].name} landt, betaalt jou automatisch ${fmt(o.fee)} gebruiksvergoeding. Met ongeveer 3 schepen per week verdien je ± ${fmt(perWeek)} per week (terugverdiend na ± ${payback} weken).${lateWarn}</p>
       ${o.p === S.planet ? `<button class="btn mint" data-act="facility" ${S.cash >= o.price ? '' : 'disabled'}>Koop voor ${fmt(o.price)}</button>` : `<p class="small muted">Je kunt het alleen kopen als je op ${PLANETS[o.p].name} bent.</p>`}`;
   }
   const list = mine.length ? '<ul class="lines">' + mine.map((f) => `<li><span>${f.name} op ${PLANETS[f.p].name}</span><span>${fmt(f.earned)} verdiend</span></li>`).join('') + '</ul>' : '';
@@ -3900,50 +4021,66 @@ function sparkline(hist, color) {
   return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+function shareFundingWarn(cost) {
+  if (cost <= S.cash) return '';
+  const fromSav = Math.min(S.savings, Math.max(0, cost - Math.max(0, S.cash)));
+  const fromLoan = Math.max(0, cost - Math.max(0, S.cash) - fromSav);
+  const parts = [];
+  if (fromSav > 0) parts.push(fmt(fromSav) + ' van je spaargeld');
+  if (fromLoan > 0) parts.push(fmt(fromLoan) + ' via een lening');
+  return parts.length ? 'Let op: je geld is niet genoeg. Je betaalt dan ' + parts.join(' en ') + '.' : '';
+}
+
 function viewStocks() {
   const i = S.planet;
   const st = S.stocks[i];
+  const fees = S.shareBuyFee || PLANETS.map(() => 0);
   const rows = S.stocks.map((s, k) => {
     const prev = s.hist.length > 1 ? s.hist[s.hist.length - 2] : s.price;
     const ch = prev ? (s.price - prev) / prev * 100 : 0;
     const flat = Math.abs(ch) < 0.05;
     const chClass = s.crashed ? 'bad' : flat ? 'muted' : ch > 0 ? 'good' : 'bad';
-    const chLabel = s.crashed ? 'krach' : flat ? '— 0%' : (ch > 0 ? '▲ ' : '▼ ') + nf.format(Math.round(Math.abs(ch) * 10) / 10) + '%';
+    const chLabel = s.crashed ? 'krach' : flat ? '— 0,0%' : (ch > 0 ? '▲ ' : '▼ ') + nf1.format(Math.abs(ch)) + '%';
     const sparkColor = flat ? '#5a566f' : ch > 0 ? '#137a54' : '#c13a22';
     const qty = S.shares[k];
     const val = qty * s.price;
     const avg = qty ? S.shareCost[k] / qty : 0;
-    const pnl = qty ? Math.round(val * (1 - COMMISSION) - S.shareCost[k]) : 0;
+    const pnl = qty ? Math.round(val - Math.floor(COMMISSION * s.price * qty) - S.shareCost[k] - (fees[k] || 0)) : 0;
     return `<tr class="${k === i ? 'sel' : ''}"><td><b>${PLANETS[k].name}</b></td><td class="num">${fmt2(s.price)}</td>
       <td class="num ${chClass}">${chLabel}</td>
       <td>${sparkline(s.hist, sparkColor)}</td>
       <td class="num">${qty ? qty + ' <span class="muted small">(gem. ' + fmt2(avg) + ')</span>' : '<span class="muted">–</span>'}</td>
-      <td class="num">${qty ? fmt(val) + ' <span class="small ' + (pnl >= 0 ? 'good' : 'bad') + '">(' + (pnl >= 0 ? '+' : '−') + fmt(Math.abs(pnl)) + ')</span>' : '<span class="muted">–</span>'}</td></tr>`;
+      <td class="num">${qty ? fmt(val) + ' <span class="small ' + (pnl >= 0 ? 'good' : 'bad') + '">(' + (pnl >= 0 ? '+ ' : '− ') + fmt(Math.abs(pnl)) + ')</span>' : '<span class="muted">–</span>'}</td></tr>`;
   }).join('');
   const maxAff = stockMax();
   const n = Math.max(1, ui.buyShares);
   const bought = S.stockWeek === S.week;
   const sellN = Math.min(n, S.shares[i]);
   const sellNet = round2(sellN * st.price) - Math.floor(COMMISSION * st.price * sellN);
-  const sellCost = S.shares[i] ? S.shareCost[i] * sellN / S.shares[i] : 0;
+  const sellCost = S.shares[i] ? (S.shareCost[i] + (fees[i] || 0)) * sellN / S.shares[i] : 0;
   const sellGain = S.shares[i] ? Math.round(sellNet - sellCost) : 0;
+  const buyTotal = shareCost(n, st.price);
+  const fundWarn = !bought && st.price > 0 && n <= maxAff ? shareFundingWarn(buyTotal) : '';
   const closed = !debtPaid();
+  const crashedHere = st.crashed || st.price <= 0;
   return `${tip('Koop aandelen als de koers stijgt. Verkoop ze voor de koers daalt. Zakt een koers naar nul, dan verlies je alles.')}
   ${closed ? `<div class="box"><h3>De beurs is nog dicht voor jou</h3><p class="small">Los eerst je schuld bij Flitskrediet af. Je moet nog ${fmt(S.flits)} terugbetalen (bij Bank). Daarna kun je aandelen kopen. De koersen kun je nu al volgen.</p></div>` : ''}
   <div><h2>Beurzen</h2>
-  <table class="market"><thead><tr><th>Beurs</th><th class="num">Koers</th><th class="num">Sinds vorige week</th><th>Verloop</th><th class="num">Jouw aandelen</th><th class="num">Waarde (winst/verlies)</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="table-scroll"><table class="market"><thead><tr><th>Beurs</th><th class="num">Koers</th><th class="num">Sinds vorige week</th><th>Verloop</th><th class="num">Jouw aandelen</th><th class="num">Waarde (winst/verlies)</th></tr></thead><tbody>${rows}</tbody></table></div></div>
   ${closed ? '' : `<div class="box">
     <h3>Beurs van ${PLANETS[i].name}</h3>
+    ${crashedHere ? `<p class="small bad"><b>Beurskrach:</b> de beurs van ${PLANETS[i].name} staat op € 0,00. Deze week kun je hier geen aandelen kopen. Later start de beurs opnieuw op.</p>` : ''}
     <p class="small">Je handelt alleen op de beurs van de planeet waar je bent. <b>Let op:</b> je mag maar <b>één aankoop per week</b> doen, dus kies meteen het juiste aantal. Per aankoop beleg je hoogstens 1% van je geld en spaargeld samen, of ${fmt(SHARE_FLOOR)} als dat meer is. Heb je te weinig geld? Dan betaal je met je spaargeld en daarna met een lening. De makelaar vraagt 1% commissie bij kopen én verkopen.</p>
     <div class="row"><label for="shares" class="small">Aantal aandelen</label><input id="shares" type="number" min="1" value="${n}">
-      <button class="btn small plain" data-shareset="${maxAff}" ${maxAff && !bought ? '' : 'disabled'}>Max (${maxAff})</button>
-      ${S.shares[i] ? `<button class="btn small plain" data-shareset="${S.shares[i]}">Alles (${S.shares[i]})</button>` : ''}</div>
+      <button class="btn small plain" data-shareset="${maxAff}" ${maxAff && !bought ? '' : 'disabled'}>Max kopen (${maxAff})</button>
+      ${S.shares[i] ? `<button class="btn small plain" data-shareset="${S.shares[i]}">Alles in bezit (${S.shares[i]})</button>` : ''}</div>
     <div class="row" style="margin-top:.45rem">
-      <button class="btn mint" data-shares="buy" ${!bought && st.price > 0 && n <= maxAff ? '' : 'disabled'}>Koop voor ${fmt(shareCost(n, st.price))}</button>
+      <button class="btn mint" data-shares="buy" ${!bought && st.price > 0 && n <= maxAff ? '' : 'disabled'}>Koop voor ${fmt(buyTotal)}</button>
       <button class="btn tomato" data-shares="sell" ${S.shares[i] ? '' : 'disabled'}>Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellNet) : ''}</button>
-      <span id="share-gain" class="small ${S.shares[i] ? (sellGain >= 0 ? 'good' : 'bad') : ''}">${S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na commissie)' : ''}</span>
+      <span id="share-gain" class="small ${S.shares[i] ? (sellGain >= 0 ? 'good' : 'bad') : ''}">${S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na koop- en verkoopcommissie)' : ''}</span>
       ${bought ? '<span class="small muted">Je kocht deze week al aandelen (max. 1 aankoop per week).</span>' : ''}
     </div>
+    <p id="share-fund" class="small bad" style="margin:.35rem 0 0" ${fundWarn ? '' : 'hidden'}>${fundWarn}</p>
   </div>`}`;
 }
 
@@ -3977,6 +4114,19 @@ function newsBox(id) {
   return `<div class="box"><h3>${txt[0]}</h3>${txt[1] ? `<p class="small">${txt[1]}</p>` : ''}</div>`;
 }
 
+function reportLogBox() {
+  const reps = (S.reports || []).slice().reverse();
+  if (!reps.length) return '';
+  const items = reps.map((r, idx) => {
+    const title = r.stayed ? 'Week ' + r.week + ': gebleven op ' + PLANETS[r.from].name : 'Week ' + r.week + ': ' + PLANETS[r.from].name + ' → ' + PLANETS[r.to].name;
+    const sum = (r.lines || []).filter(([, v]) => v !== null).reduce((a, [, v]) => a + v, 0);
+    const rows = (r.lines || []).map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+ ' : '− '}${fmt(Math.abs(v))}</span></li>`).join('');
+    const notes = (r.notes || []).map((n) => `<p class="small" style="margin:.25rem 0 0">${n}</p>`).join('');
+    return `<details class="report-log"${idx === 0 ? ' open' : ''}><summary><span>${title}</span><span class="${sum >= 0 ? 'good' : 'bad'}">${sum >= 0 ? '+ ' : '− '}${fmt(Math.abs(sum))}</span></summary>${notes}<ul class="lines" style="margin-top:.35rem">${rows}</ul></details>`;
+  }).join('');
+  return `<div class="box"><h3>Vorige reisverslagen</h3>${items}</div>`;
+}
+
 function viewNews() {
   const news = S.events.filter((e) => !isWeather(e));
   const weather = S.events.filter(isWeather);
@@ -3989,7 +4139,8 @@ function viewNews() {
       <p class="small muted" style="margin:.4rem 0 0">Een verzekering betaalt je schade terug als er iets misgaat.</p></div>
   </div>
   <div class="box"><h2>${cur.name}</h2><p class="small" style="margin:0">${about(S.planet)}</p></div>
-  ${specialsOf(S.planet).map(newsBox).join('')}`;
+  ${specialsOf(S.planet).map(newsBox).join('')}
+  ${reportLogBox()}`;
 }
 
 function viewStanding() {
@@ -4000,11 +4151,22 @@ function viewStanding() {
   const rows = list.map((l, i) => `<tr ${l.me ? 'class="sel"' : ''}><td class="num">${i + 1}</td><td><b>${l.name}</b></td><td class="num">${fmt(l.nw)}</td>
     <td style="width:32%"><div class="bar" style="width:${clamp(l.nw / max, 0.02, 1) * 100}%;background:${l.color}"></div></td><td class="small muted">${l.ship}</td></tr>`).join('');
   const done = (S.free ? S.week : Math.min(S.week, S.weeks + 1)) - 1;
-  return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min wat je moet terugbetalen (lening, loon).' : 'Nettowaarde = geld + spaargeld + aandelen − lening − schuld bij Flitskrediet. Je schip en je lading tellen niet mee: verkoop je lading op tijd.')}
-  ${S.free ? `<div class="box"><h3>Vrij spel</h3><p class="small">Zoals in het origineel: wie als eerste meer dan <b>${fmt(kub(S.free.target))}</b> nettowaarde heeft en minstens zo rijk is als elke concurrent, wint.${S.free.winners.length ? ' Al gehaald: ' + S.free.winners.map((w) => fmt(w.goal) + ' door ' + (w.who === -1 ? 'jou' : COMPANIES[w.who].name) + ' (week ' + w.week + ')').join(', ') + '.' : ''} Je uitslag na ${S.weeks} weken blijft zoals hij was.</p></div>` : ''}
+  const rightBy = S.q.rightBy || {};
+  const topicRows = Object.keys(SKILL_LABEL)
+    .filter((t) => (S.q.count[t] || 0) > 0)
+    .map((t) => {
+      const tot = S.q.count[t] || 0;
+      const ok = rightBy[t] || 0;
+      const cls = ok === tot ? 'good' : ok === 0 ? 'bad' : '';
+      return `<li><span>${SKILL_LABEL[t]}</span><span class="${cls}">${ok} / ${tot}</span></li>`;
+    }).join('');
+  return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min je lening.' : 'Nettowaarde = geld + spaargeld + aandelen − lening − schuld bij Flitskrediet. Je schip en je lading tellen niet mee: verkoop je lading op tijd.')}
+  ${S.free ? `<div class="box"><h3>Vrij spel</h3><p class="small">Wie als eerste meer dan <b>${fmt(kub(S.free.target))}</b> nettowaarde heeft en minstens zo rijk is als elke concurrent, wint.${S.free.winners.length ? ' Al gehaald: ' + S.free.winners.map((w) => fmt(w.goal) + ' door ' + (w.who === -1 ? 'jou' : COMPANIES[w.who].name) + ' (week ' + w.week + ')').join(', ') + '.' : ''} Je uitslag na ${S.weeks} weken blijft zoals hij was.</p></div>` : ''}
   <div><h2>${done ? 'Stand na ' + done + ' ' + (done === 1 ? 'week' : 'weken') : 'Stand bij de start'}</h2>
-  <table class="market"><thead><tr><th class="num">#</th><th>Bedrijf</th><th class="num">Nettowaarde</th><th></th><th>Schip</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="box"><h3>Verloop van de nettowaarde</h3>${historyChart()}</div>`;
+  <div class="table-scroll"><table class="market"><thead><tr><th class="num">#</th><th>Bedrijf</th><th class="num">Nettowaarde</th><th></th><th>Schip</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="box"><h3>Verloop van de nettowaarde</h3>${historyChart()}</div>
+  ${S.q.asked > 0 ? `<div class="box"><h3>Economievragen (${S.q.right} van ${S.q.asked} juist)</h3><ul class="lines">${topicRows}</ul></div>` : ''}
+  ${kadet() ? reportLogBox() : ''}`;
 }
 
 function historyChart() {
@@ -4073,7 +4235,7 @@ function keyOf(el) {
 document.addEventListener('click', (ev) => {
   if (!$('#overlay').hidden) return;
   const t = ev.target.closest('button, [data-planet], [data-sel-row]');
-  if (!t || !S) return;
+  if (!t || !S || flying) return;
   const d = t.dataset;
   if (d.tab) { ui.tab = d.tab; render(); $('#tab-' + d.tab).focus(); return; }
   if (d.planet !== undefined) { selectPlanet(+d.planet); return; }
@@ -4092,27 +4254,40 @@ document.addEventListener('click', (ev) => {
   if (d.go !== undefined) { depart(+d.go); return; }
   if (d.ads) { setAds(d.ads, +d.amount); return; }
   if (d.fuel) { buyFuel(+d.fuel); return; }
-  if (d.bank) { bank(d.bank, ui.bankAmount); return; }
+  if (d.bank) {
+    if (d.bank === 'betaal-all') { bank('betaal', Math.min(S.loan, Math.max(0, Math.floor(S.cash)))); return; }
+    if (d.bank === 'flits-all') { bank('flitsbetaal', Math.min(S.flits || 0, Math.max(0, Math.floor(S.cash)))); return; }
+    bank(d.bank, ui.bankAmount); return;
+  }
   if (d.bankset) { ui.bankAmount = +d.bankset; render(); return; }
   if (d.shares) { if (d.shares === 'buy') buyShares(ui.buyShares); else sellShares(ui.buyShares); return; }
   if (d.shareset) { ui.buyShares = Math.max(1, +d.shareset); render(); return; }
   if (d.ship) { buyShip(+d.ship); return; }
   if (d.service) return serviceAct(d.service, d.arg);
   if (d.act === 'expand') return buyExpansion();
+  if (d.act === 'prep-all') return prepAll();
   if (d.act === 'pay') return payCrew();
   if (d.act === 'tax') return payTax();
   if (d.act === 'fill') return buyFuel(9999);
   if (d.act === 'insure') return buyInsurance();
   if (d.act === 'engine') return buyEngine();
   if (d.act === 'facility') return buyFacility();
-  if (d.act === 'supply') { ui.showSupply = !ui.showSupply; render(); }
-  if (d.act === 'compare') { ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render(); $('#tab-reizen').focus(); }
+  if (d.act === 'supply') {
+    ui.showSupply = !ui.showSupply; render();
+    if (ui.showSupply) { const sc = $('#supply-chart'); if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    return;
+  }
+  if (d.act === 'compare') {
+    ui.showMarketSupply = !ui.showMarketSupply; ui.chart = 'prijs'; render();
+    if (ui.showMarketSupply) { const sc = $('#supply-chart'); if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    return;
+  }
   if (d.chart) { ui.chart = d.chart; render(); }
   if (d.act === 'closeov') { ui.dest = null; render(); }
   if (d.act === 'end' && S.over) showEnd();
   // Zoals in het origineel (FINANCE): failliet gaan kies je zelf als je schuld boven de limiet blijft.
   if (d.act === 'bankrupt' && overLimit() && !S.over) { S.over = 'failliet'; save(); render(); showEnd(); }
-  if (d.act === 'help') showQuickStart();
+  if (d.act === 'help') showQuickStart(null, true);
 });
 
 function selectPlanet(i) {
@@ -4125,6 +4300,7 @@ function selectPlanet(i) {
 function syncQtyUI() {
   if (ui.sel === null) return;
   const g = ui.sel, p = S.planet;
+  const free = ship().cargo - cargoUsed();
   const own = S.cargo[g] ? S.cargo[g].qty : 0;
   const maxBuy = maxBuyable(p, g);
   const q = Math.max(1, ui.qty);
@@ -4136,6 +4312,8 @@ function syncQtyUI() {
   if (buyBtn) { buyBtn.textContent = `Koop ${q} voor ${fmt(bq.total)}`; buyBtn.disabled = !(q <= maxBuy); }
   const sellBtn = $(`[data-sell="${g}"]`);
   if (sellBtn) { sellBtn.textContent = `Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}`; sellBtn.disabled = !own; }
+  const whyEl = $('#trade-why');
+  if (whyEl) whyEl.textContent = q <= maxBuy ? '' : buyBlockReason(p, g, q, free);
   const gainEl = $('#trade-gain');
   if (gainEl) {
     gainEl.className = 'small ' + (sq ? (gain >= 0 ? 'good' : 'bad') : '');
@@ -4145,27 +4323,35 @@ function syncQtyUI() {
 
 function syncSharesUI() {
   const i = S.planet, st = S.stocks[i];
+  const fees = S.shareBuyFee || PLANETS.map(() => 0);
   const maxAff = stockMax();
   const n = Math.max(1, ui.buyShares);
   const bought = S.stockWeek === S.week;
   const sellN = Math.min(n, S.shares[i]);
   const sellNet = round2(sellN * st.price) - Math.floor(COMMISSION * st.price * sellN);
-  const sellCost = S.shares[i] ? S.shareCost[i] * sellN / S.shares[i] : 0;
+  const sellCost = S.shares[i] ? (S.shareCost[i] + (fees[i] || 0)) * sellN / S.shares[i] : 0;
   const sellGain = S.shares[i] ? Math.round(sellNet - sellCost) : 0;
+  const buyTotal = shareCost(n, st.price);
   const buyBtn = $('[data-shares="buy"]');
-  if (buyBtn) { buyBtn.textContent = `Koop voor ${fmt(shareCost(n, st.price))}`; buyBtn.disabled = !(!bought && st.price > 0 && n <= maxAff); }
+  if (buyBtn) { buyBtn.textContent = `Koop voor ${fmt(buyTotal)}`; buyBtn.disabled = !(!bought && st.price > 0 && n <= maxAff); }
   const sellBtn = $('[data-shares="sell"]');
   if (sellBtn) { sellBtn.textContent = `Verkoop ${S.shares[i] ? sellN + ' voor ' + fmt(sellNet) : ''}`; sellBtn.disabled = !S.shares[i]; }
   const gainEl = $('#share-gain');
   if (gainEl) {
     gainEl.className = 'small ' + (S.shares[i] ? (sellGain >= 0 ? 'good' : 'bad') : '');
-    gainEl.textContent = S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na commissie)' : '';
+    gainEl.textContent = S.shares[i] ? (sellGain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(sellGain)) + ' (na koop- en verkoopcommissie)' : '';
+  }
+  const fundEl = $('#share-fund');
+  if (fundEl) {
+    const warn = !bought && st.price > 0 && n <= maxAff ? shareFundingWarn(buyTotal) : '';
+    fundEl.textContent = warn;
+    fundEl.hidden = !warn;
   }
 }
 
 document.addEventListener('input', (ev) => {
   const t = ev.target;
-  if (!S) return;
+  if (!S || flying) return;
   if (t.id === 'ticket') {
     // Tijdens het schuiven alleen de getallen bijwerken, zodat de schuifknop niet verspringt.
     S.ticket = +t.value;
@@ -4186,13 +4372,14 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('change', (ev) => {
   const t = ev.target;
-  if (!S) return;
+  if (!S || flying) return;
   if (t.id === 'ticket') { save(); }
   if (t.id === 'qty') { ui.qty = clamp(Math.floor(+t.value || 1), 1, 999); t.value = ui.qty; syncQtyUI(); }
   if (t.id === 'bankamt') { ui.bankAmount = Math.max(0, Math.floor(+t.value || 0)); t.value = ui.bankAmount; }
   if (t.id === 'shares') { ui.buyShares = Math.max(1, Math.floor(+t.value || 1)); t.value = ui.buyShares; syncSharesUI(); }
 });
 document.addEventListener('keydown', (ev) => {
+  if (flying) { ev.preventDefault(); return; }
   const inField = ev.target.matches('input, select, textarea');
   if (!$('#overlay').hidden) {
     const n = +ev.key;
@@ -4270,7 +4457,7 @@ function titleArt() {
     <path d="M22 26 Q 55 5 88 28" stroke="#ffc642" stroke-width=".5" stroke-dasharray="1.4 1" fill="none"/>${pl}${shipShape(55, 16.5, '#fbf8f1', 12, 2.1)}</svg>`;
 }
 
-function showIntro(saved) {
+function showIntro(saved, oldSave = false) {
   const free = !sw || !sw.context.assignment;
   const st = (sw && sw.context.settings) || {};
   const weeks = [10, 20, 30].includes(+st.weeks) ? +st.weeks : 20;
@@ -4286,12 +4473,13 @@ function showIntro(saved) {
     <h1 class="logo" id="dlg-title">Kosmo<span>koers</span></h1>
     <p style="margin:0">Je start een handelsbedrijf met één klein ruimteschip. Koop goederen op een planeet waar ze goedkoop zijn. Verkoop ze op een planeet waar ze duur zijn. Zes andere bedrijven doen hetzelfde.</p>
     <p style="margin:0">Na elke reis krijg je één vraag over economie. Wie wint? Het bedrijf met de hoogste nettowaarde na <b id="wk-lbl">${choice.weeks}</b> weken. Je nettowaarde is alles wat je bezit min je schulden.</p>
+    ${oldSave ? '<div class="feedback info" style="margin:0"><b>Oud bewaard spel gewist:</b> dit spel is vernieuwd, dus je vorige spel kon niet veilig hervat worden. Je kunt hieronder een nieuw spel starten.</div>' : ''}
     ${versie === 'kiezen' ? `<div class="modes" role="group" aria-label="Kies je versie">
-      <button class="mode" data-mode="kadet" aria-pressed="${choice.mode === 'kadet'}"><b>Kadet</b><span>Eenvoudig: kopen, vliegen en verkopen.</span></button>
+      <button class="mode" data-mode="kadet" aria-pressed="${choice.mode === 'kadet'}"><b>Kadet</b><span>Eenvoudig: kopen, vliegen en verkopen. Aanbevolen voor je eerste spel.</span></button>
       <button class="mode" data-mode="kapitein" aria-pressed="${choice.mode === 'kapitein'}"><b>Kapitein</b><span>Alle opties: beurs, Flitskrediet, investeren, heffingen.</span></button>
     </div>` : ''}
-    ${free ? `<div class="row"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === choice.weeks}">${w}</button>`).join('')}</div>
-      <span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(ORIG).map((l) => `<button data-level="${l}" aria-pressed="${l === choice.level}">${l}</button>`).join('')}</div></div>` : ''}
+    ${free ? `<div class="row" style="gap:.8rem"><div class="opt-group"><span class="small">Aantal weken</span><div class="seg" role="group" aria-label="Aantal weken">${[10, 20, 30].map((w) => `<button data-weeks="${w}" aria-pressed="${w === choice.weeks}">${w}</button>`).join('')}</div></div>
+      <div class="opt-group"><span class="small">Concurrenten</span><div class="seg" role="group" aria-label="Sterkte van de concurrenten">${Object.keys(ORIG).map((l) => `<button data-level="${l}" aria-pressed="${l === choice.level}">${l}</button>`).join('')}</div></div></div>` : ''}
     <div class="actions" id="intro-actions">
       ${saved ? cont()
         : `<button class="btn big mint" data-start="new" data-autofocus>Start je bedrijf</button>`}
@@ -4333,7 +4521,11 @@ function showIntro(saved) {
       return;
     }
     if (b.dataset.start === 'continue') {
-      S = saved; applyMode(S.mode || 'kapitein'); S.facs = S.facs || []; S.flits = S.flits || 0; ui.tab = 'markt'; ui.sel = null; ui.dest = null;
+      S = saved; applyMode(S.mode || 'kapitein'); S.facs = S.facs || []; S.flits = S.flits || 0;
+      S.shareBuyFee = Array.isArray(S.shareBuyFee) ? S.shareBuyFee : PLANETS.map(() => 0);
+      S.reports = Array.isArray(S.reports) ? S.reports : [];
+      if (!(S.ticket >= MIN_TICKET && S.ticket <= MAX_TICKET)) S.ticket = kub(450);
+      ui.tab = 'markt'; ui.sel = null; ui.dest = null; ui.showSupply = false; ui.showMarketSupply = false;
       closeDialog(); render();
       if (S.over) showEnd(); else if (S.pendingQuestion) showQuestion();
     }
@@ -4357,6 +4549,8 @@ function showShipChoice(choice, saved) {
       : 'Alle schepen wegen 400 ton, maar elk schip kan iets anders goed. Meer kratten = meer goederen per reis. Meer plaatsen = meer passagiers. Een snel schip is vaker als eerste op een planeet. Een grote tank brengt je verder. Een grotere bemanning kost meer loon. Op Grindel kun je je schip later uitbreiden: elk type groeit op zijn eigen manier.'}</p>
     <div class="modes ships" role="group" aria-label="Kies je schip">${SHIP_TYPES.map((_, t) => card(t)).join('')}</div>
     <div class="actions"><button class="btn plain" data-start="back">Terug</button><button class="btn big mint" data-start="go" data-autofocus>Start met de <span id="ship-lbl">${SHIP_TYPES[pick].name}</span></button></div>`, true);
+  const pickedCard = $('#overlay .ships [aria-pressed="true"]');
+  if (pickedCard) pickedCard.scrollIntoView({ block: 'center' });
   $('#overlay').onclick = (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
@@ -4379,7 +4573,8 @@ function showShipChoice(choice, saved) {
 function showArrival(r) {
   const lines = r.lines.map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'} ${fmt(Math.abs(v))}</span></li>`).join('');
   // Wat er onderweg gebeurde: Kapitein kan meer dan één gebeurtenis hebben (r.news), Kadet hoogstens één.
-  const items = r.news || [r.good && { tone: 'good', text: r.good }, r.incident && { ...r.incident, tone: 'bad' }].filter(Boolean);
+  const rawItems = r.news || [r.good && { tone: 'good', text: r.good }, r.incident && { ...r.incident, tone: 'bad' }].filter(Boolean);
+  const items = rawItems.filter((n) => !n.declined);
   const insText = (n) => (n.insured ? (n.loss ? 'Je verzekering betaalt alle schade (' + fmt(n.paid) + ').' : '') : (n.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : ''));
   const news = items.map((n) => (n.tone === 'good' ? `<div class="feedback"><b>Meevaller:</b> ${n.text}</div>`
     : `<div class="feedback ${n.tone === 'bad' ? 'no' : 'info'}"><b>Onderweg:</b> ${n.text}${n.tone === 'bad' ? ' ' + insText(n) : ''}</div>`)).join('');
@@ -4459,9 +4654,9 @@ async function showEnd() {
           <li><span>Nettowaarde nu</span><span>${fmt(netWorth())}</span></li>
           <li><span>Vragen juist</span><span>${S.q.right} van ${S.q.asked}</span></li>
         </ul>
-        <p class="small" style="margin:.5rem 0 0"><b>Mijlpalen:</b> ${msList.length ? msList.map((k) => MILESTONES[k]).join(' · ') : 'nog geen'}</p>
+        <p class="small" style="margin:.5rem 0 0"><b>Mijlpalen:</b> ${msList.length ? msList.map((k) => milestoneLabel(k)).join(' · ') : 'nog geen'}</p>
         ${bankrupt ? '<p class="small" style="margin:.4rem 0 0">Tip: houd je lening onder je kredietlimiet. De rente komt elke week bij je schuld.</p>' : ''}
-        ${S.over === 'einde' ? `<p class="small" style="margin:.4rem 0 0"><b>Verder spelen?</b> In het origineel is er geen laatste week: wie als eerste ${fmt(kub(FREE_GOAL))} nettowaarde heeft, wint. Je uitslag hierboven blijft zoals hij is.</p>` : ''}
+        ${S.over === 'einde' ? `<p class="small" style="margin:.4rem 0 0"><b>Verder spelen?</b> In vrij spel is er geen laatste week: wie als eerste ${fmt(kub(FREE_GOAL))} nettowaarde heeft, wint. Je uitslag hierboven blijft zoals hij is.</p>` : ''}
       </div>
     </div>
     ${topicRows ? `<div class="box" style="margin-top:.1rem"><h3>Vragen per onderwerp</h3><ul class="lines">${topicRows}</ul></div>` : ''}
@@ -4745,8 +4940,10 @@ async function boot() {
   // Achter de startkaart toont een voorbeeldspel de kaart en de markt.
   newGame(20, 'normaal', 12345);
   render();
-  const valid = saved && saved.v === 1 && !saved.completed && Array.isArray(saved.supply) ? saved : null;
-  showIntro(valid);
+  const valid = saved && saved.v === SAVE_VERSION && !saved.completed && Array.isArray(saved.supply) ? saved : null;
+  const oldSave = !!(saved && !valid && !saved.completed);
+  if (oldSave) clearSave();
+  showIntro(valid, oldSave);
   try { if (sw) sw.ready(); } catch (e) { console.warn(e); }
 }
 
