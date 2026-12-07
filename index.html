@@ -627,7 +627,7 @@ function newGame(weeks, level, seed, mode = 'kapitein') {
     // Beurs zoals in het origineel (ECONOMY): 1.700 − 100 × planeet kubar, trend 50.
     stocks: PLANETS.map((_, i) => 170 - 10 * i).map((p) => ({ price: p, trend: 50, hist: [p], crashed: false })),
     supply: SUPPLY0.map((r) => r.slice()), avail: [], fuelNoise: 1, insBase: 50, wageAdd: 0, flits: mode === 'kadet' ? 0 : o.zinn, facs: [], offer: null,
-    events: [], next: [], ais: [], late: [], hist: [], trendPaid: 0,
+    events: [], next: [], ais: [], late: [], hist: [],
     rates: { pax: PAX_TAX, ex: EXPORT_TAX, im: IMPORT_TAX }, taxDue: 0, luck: (LUCK[level] || LUCK.normaal)[0], lastGood: false,
     q: { asked: 0, right: 0, again: [], seen: {}, count: {}, rightBy: {}, missed: [] },
     ms: {}, stats: { profit: 0 }, over: null, completed: false, pendingQuestion: null,
@@ -1169,20 +1169,26 @@ function buyShip(level) {
   save(); render();
 }
 
+// Pixelon speelt Pyke uit het origineel (PLANET_SPECIALS): bij 3 op 4 bezoeken is er een snellere motor te koop,
+// voor (1 tot 100) × (1 tot 100) × 6 kubar (hier gedeeld door 10: € 1 tot € 6.000). Eén per bezoek, geen maximum.
+// Anders dan in het origineel betaal je alleen met je geld, niet met spaargeld of een lening.
+function rollMotorDeal() {
+  S.motorDeal = PLANETS[S.planet].special === 'motor' ? { open: rint(1, 100) % 4 !== 0, price: Math.max(1, Math.round(rint(1, 100) * rint(1, 100) * 6 / 10)) } : null;
+}
 function buyEngine() {
-  if (PLANETS[S.planet].special !== 'motor' || S.engine >= 3) return;
-  const cost = 2500 * (S.engine + 1);
-  if (cost > S.cash) return toast('Je hebt niet genoeg geld.');
-  S.cash -= cost; S.engine++;
+  const deal = S.motorDeal;
+  if (PLANETS[S.planet].special !== 'motor' || !deal || !deal.open || deal.bought) return;
+  if (deal.price > S.cash) return toast('Je hebt niet genoeg geld.');
+  S.cash -= deal.price; S.engine++; deal.bought = true;
   toast('Je motor is sneller. Je komt vaker als eerste aan.');
   save(); render();
 }
 
-function buyTrend() {
-  if (PLANETS[S.planet].special !== 'trend' || S.trendPaid === S.week) return;
-  if (S.cash < 150) return toast('Je hebt niet genoeg geld.');
-  S.cash -= 150; S.trendPaid = S.week;
-  save(); render();
+// Mellow speelt Bass uit het origineel: gratis de koerstrend van de beurs op elke planeet.
+function stockTrendText(st) {
+  if (st.crashed || st.price <= 0) return 'gecrasht: start volgende week opnieuw op ' + fmt(100);
+  const up = Math.round(st.trend / 95 * 100);
+  return (st.trend >= 60 ? 'stijgt waarschijnlijk' : st.trend <= 40 ? 'daalt waarschijnlijk' : 'kan alle kanten op') + ' (' + up + '% kans op stijgen)';
 }
 
 // ---------- een week vliegen ----------
@@ -1383,6 +1389,7 @@ function endWeek(dest, report, myTime) {
   const adsMult = report.stayed ? 1 : goodsAdsMult(S.adsGoods, from);
   S.planet = dest;
   rollFuelDeal();
+  rollMotorDeal();
   computeAvail(adsMult);
 
   // Concurrenten komen aan. Wie sneller op jouw planeet is, handelt voor jou.
@@ -1880,10 +1887,10 @@ function renderHUD() {
 }
 
 const SPECIAL_SHORT = {
-  tip: 'Frituuruitbater met een prijstip', trend: 'Trendwatcher: nieuws van volgende week', verzekering: 'Verzekering 30% goedkoper',
+  tip: 'Frituuruitbater met een prijstip', trend: 'Beursanalist: gratis koerstrends', verzekering: 'Verzekering 30% goedkoper',
   brandstof: 'Brandstof met korting (soms dicht)', reclame: 'Reclame werkt 50% beter', werf: 'Scheepswerf: groter schip', motor: 'Werkplaats: snellere motor',
 };
-// Kadet: zonder motor en trendwatcher.
+// Kadet: zonder motor en beursanalist.
 const SPECIAL_KADET = {
   tip: 'De frituuruitbater geeft je een prijstip', verzekering: 'Verzekering is hier goedkoper',
   brandstof: 'Goedkoopste brandstof', reclame: 'Reclame werkt hier beter', werf: 'Scheepswerf: koop een groter schip',
@@ -2329,9 +2336,9 @@ function viewShip() {
   if (cur.special === 'werf') {
     special = shipyardBox();
   } else if (cur.special === 'motor') {
-    const cost = 2500 * (S.engine + 1);
-    special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten. Niveau: <b>${S.engine} / 3</b> (snelheid nu: <b>${speed()}</b>).</p>
-      ${S.engine < 3 ? `<button class="btn" data-act="engine">Snellere motor: +1 snelheid (${fmt(cost)})</button>` : '<p class="small muted">Je motor is al op zijn snelst (niveau 3/3).</p>'}
+    const deal = S.motorDeal;
+    special = `<div class="box"><h3>Motorwerkplaats van Pixelon</h3><p class="small">Met een snellere motor ben je vaker als eerste op een planeet. Dan koop je voor je concurrenten. Motorniveau: <b>${S.engine}</b> (snelheid nu: <b>${speed()}</b>). De prijs verschilt per bezoek.</p>
+      ${!deal || !deal.open ? '<p class="small muted">De werkplaats heeft deze week geen motor. Misschien bij je volgende bezoek.</p>' : deal.bought ? '<p class="small muted">Je kocht al een motor bij dit bezoek. Kom later terug voor nog een.</p>' : `<button class="btn" data-act="engine">Snellere motor: +1 snelheid (${fmt(deal.price)})</button>`}
       <p class="small muted" style="margin:.4rem 0 0">Je motorupgrade gaat mee naar een groter schip, maar telt niet mee in de inruilwaarde of je nettowaarde.</p></div>`;
   } else {
     special = `<div class="box small muted">Een groter schip koop je op <b>Grindel</b>. Een snellere motor koop je op <b>Pixelon</b>.</div>`;
@@ -2497,9 +2504,8 @@ function viewNews() {
   if (cur.special === 'tip') {
     special = fryTipBox();
   } else if (cur.special === 'trend') {
-    special = `<div class="box"><h3>Trendwatcher van Mellow</h3>${S.trendPaid === S.week
-      ? '<p class="small">Dit nieuws komt volgende week:</p><ul class="lines">' + S.next.map(li).join('') + '</ul>'
-      : `<p class="small">De trendwatcher vertelt je het nieuws van volgende week. Informatie heeft een prijs.</p><button class="btn" data-act="trend">Koop de voorspelling (${fmt(150)})</button>`}</div>`;
+    special = `<div class="box"><h3>Beursanalist van Mellow</h3><p class="small">De analist vertelt je gratis hoe de koers op elke beurs er nu voor staat. Hij weet het niet zeker.</p>
+      <ul class="lines">${S.stocks.map((st, i) => `<li class="note"><b>${PLANETS[i].name}</b> (${fmt(st.price)}): ${stockTrendText(st)}</li>`).join('')}</ul></div>`;
   } else {
     const txt = {
       verzekering: ['Verzekeraars van Kaskado', 'Op Kaskado is een verzekering 30% goedkoper dan op andere planeten.'],
@@ -2627,7 +2633,6 @@ document.addEventListener('click', (ev) => {
   if (d.act === 'fill') return buyFuel(9999);
   if (d.act === 'insure') return buyInsurance();
   if (d.act === 'engine') return buyEngine();
-  if (d.act === 'trend') return buyTrend();
   if (d.act === 'facility') return buyFacility();
   if (d.act === 'supply') { ui.showSupply = !ui.showSupply; render(); }
   if (d.act === 'compare') { ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render(); $('#tab-reizen').focus(); }
@@ -3531,6 +3536,21 @@ function origTest(errors) {
     const nwCap = netWorth() === 1000 + 500 + stockValue() - 300 - 200 && aiNetWorth(S.ais[2]) === 1234;
     nwSet('kadet');
     c.netWorth = nwCap && netWorth() > 1000 + 500 - 300 - 200 + 500 && aiNetWorth(S.ais[2]) > 1234;
+    // Pixelon (Pyke, PLANET_SPECIALS): bij 3 op 4 bezoeken een snellere motor te koop voor (1 tot 100) × (1 tot 100) × 6 / 10.
+    // Eén per bezoek, geen maximum.
+    newGame(10, 'normaal', 33); S.planet = 2; S.cash = 1e6;
+    let mOpen = 0, mPriceOk = true, mMax = 0;
+    for (let k = 0; k < 400; k++) {
+      rollMotorDeal();
+      if (S.motorDeal.open) { mOpen++; mMax = Math.max(mMax, S.motorDeal.price); if (S.motorDeal.price < 1 || S.motorDeal.price > 6000) mPriceOk = false; }
+    }
+    S.engine = 3; S.motorDeal = { open: true, price: 100 }; buyEngine(); buyEngine();
+    const oncePerVisit = S.engine === 4 && S.cash === 1e6 - 100;
+    c.pixelon = mOpen > 260 && mOpen < 340 && mPriceOk && mMax > 3000 && oncePerVisit;
+    // Mellow (Bass): gratis de koerstrend van de beurs op elke planeet, in plaats van betaald nieuws.
+    newGame(10, 'normaal', 34); S.planet = 5; const cashM = S.cash; ui.tab = 'nieuws'; render();
+    const mellowTxt = $('#view').textContent;
+    c.mellow = PLANETS.every((pl) => mellowTxt.includes(pl.name)) && /koers/i.test(mellowTxt) && !document.querySelector('#view [data-act="trend"]') && S.cash === cashM;
     c.aiUpgrade = engCost && engP > 190 && engP < 260 && engG > 25 && engG < 80 && shipCost && ships > 15 && ships < 60 && shipsEqual <= 1 && shipsEarly === 0;
   } catch (e) { errors.push('origineel: ' + e); }
   finally { toast = keep.toast; showArrival = keep.showArrival; beep = keep.beep; }
