@@ -4222,6 +4222,7 @@ function viewStanding() {
       return `<li><span>${SKILL_LABEL[t]}</span><span class="${cls}">${ok} / ${tot}</span></li>`;
     }).join('');
   return `${tip(kadet() ? 'Nettowaarde = alles wat je hebt (geld, spaargeld, lading, schip) min je lening.' : 'Nettowaarde = geld + spaargeld + aandelen − lening − schuld bij Flitskrediet. Je schip en je lading tellen niet mee: verkoop je lading op tijd.')}
+  ${canFinish() ? `<div class="box row" style="justify-content:space-between"><p class="small" style="margin:0">Klaar met spelen? Klik op Klaar. Dan krijg je je XP voor het hele spel.</p><button class="btn mint" data-act="finish">Klaar: naar je XP</button></div>` : ''}
   ${S.free ? `<div class="box"><h3>Vrij spel</h3><p class="small">Wie als eerste meer dan <b>${fmt(kub(S.free.target))}</b> nettowaarde heeft en minstens zo rijk is als elke concurrent, wint.${S.free.winners.length ? ' Al gehaald: ' + S.free.winners.map((w) => fmt(w.goal) + ' door ' + (w.who === -1 ? 'jou' : COMPANIES[w.who].name) + ' (week ' + w.week + ')').join(', ') + '.' : ''} Je uitslag na ${S.weeks} weken blijft zoals hij was.</p></div>` : ''}
   <div><h2>${done ? 'Stand na ' + done + ' ' + (done === 1 ? 'week' : 'weken') : 'Stand bij de start'}</h2>
   <div class="table-scroll"><table class="market"><thead><tr><th class="num">#</th><th>Bedrijf</th><th class="num">Nettowaarde</th><th></th><th>Schip</th></tr></thead><tbody>${rows}</tbody></table></div></div>
@@ -4349,6 +4350,7 @@ document.addEventListener('click', (ev) => {
     if (ui.showSupply) { const sc = $('#supply-chart'); if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
     return;
   }
+  if (d.act === 'finish') return finishPlay();
   if (d.act === 'quick') { S.quick = !S.quick; ui.sel = null; save(); render(); return; }
   if (d.act === 'compare') {
     ui.showMarketSupply = !ui.showMarketSupply; ui.chart = 'prijs'; render();
@@ -4748,16 +4750,26 @@ async function showEnd() {
       <button class="btn plain" id="inspect-end" data-dismiss>Bekijk eindstand</button>
       ${S.over === 'einde' ? '<button class="btn big" id="free">Verder spelen</button>' : ''}
       ${!sw ? '<button class="btn big mint" id="again">Nieuw spel</button>' : ''}
-    </div>`, true);
+      ${canFinish() ? '<button class="btn big mint" id="finish">Klaar: naar je XP</button>' : ''}
+    </div>
+    ${canFinish() ? '<p class="small muted" style="margin:.4rem 0 0;text-align:right">Je XP voor het hele spel krijg je als je op Klaar klikt. Eerst rondkijken of verder spelen mag.</p>' : ''}`, true);
   $('#inspect-end').onclick = () => { closeDialog(); ui.tab = 'stand'; render(); };
   if ($('#free')) $('#free').onclick = () => { closeDialog(); startFree(); };
   if (!sw) $('#again').onclick = () => { clearSave(); closeDialog(); showIntro(null); };
-  if (!S.completed) {
-    S.completed = true;
-    save();
-    await Promise.all(pending);
-    send(sw && sw.evidence.complete({ score: S.q.right, max: Math.max(1, S.q.asked) }));
-  }
+  if ($('#finish')) $('#finish').onclick = finishPlay;
+}
+
+// Schoolwijs toont na evidence.complete meteen een kaart met je XP over het spel.
+// Daarom meldt het spel "klaar" pas als je zelf op Klaar klikt: eerst zie je je einduitslag en kun je verder spelen.
+const canFinish = () => !!sw && !S.completed && (!!S.over || !!S.free);
+async function finishPlay() {
+  if (!canFinish()) return;
+  S.completed = true;
+  save();
+  closeDialog();
+  render();
+  await Promise.all(pending);
+  send(sw.evidence.complete({ score: S.q.right, max: Math.max(1, S.q.asked) }));
 }
 
 // ---------- bewaren ----------
@@ -6809,6 +6821,18 @@ async function freeTest(errors) {
     newGame(2, 'normaal', 73); S.events = []; S.next = [];
     go(); go();
     c.ended = S.over === 'einde';
+    // In Schoolwijs: het eindscherm stuurt nog geen "klaar". Dat gebeurt pas bij een klik op Klaar.
+    const swKeep = sw, done = [];
+    sw = { evidence: { complete: (r) => { done.push(r); return Promise.resolve({}); } }, progress() {} };
+    await showEnd();
+    c.noAutoComplete = done.length === 0 && !S.completed && !!document.querySelector('#overlay #finish');
+    $('#overlay #inspect-end').click();
+    c.finishInStand = ui.tab === 'stand' && !!$('#view [data-act="finish"]');
+    await showEnd();
+    $('#overlay #finish').click();
+    await new Promise((r) => setTimeout(r, 0));
+    c.completeOnClick = done.length === 1 && S.completed && $('#overlay').hidden && !$('#view [data-act="finish"]');
+    S.completed = false; sw = swKeep;
     await showEnd();
     const btn = document.querySelector('#overlay #free');
     c.button = !!btn;
