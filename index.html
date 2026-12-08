@@ -1312,16 +1312,6 @@ function maxBuyable(p, g) {
   return n;
 }
 
-// Snelhandel, zoals "quick buy" in het origineel (MARKET): één klik op een goed verkoopt alles wat je ervan hebt.
-// Heb je het niet, dan koop je zoveel als kan (geld, plaats in je ruim en wat er te koop is).
-function quickTrade(g) {
-  const own = S.cargo[g] ? S.cargo[g].qty : 0;
-  if (own) return sell(g, own);
-  const n = maxBuyable(S.planet, g);
-  if (n > 0) return buy(g, n);
-  toast(buyBlockReason(S.planet, g, 1, ship().cargo - cargoUsed()) + '.');
-}
-
 function buy(g, q) {
   const p = S.planet;
   q = Math.floor(q);
@@ -3601,17 +3591,15 @@ function viewMarket() {
     const boosted = !kd && pr > hi;
     const tier = k < 0.35 ? ['low', kd ? 'goedkoop' : 'laag', 'Goedkoop: goede prijs om te kopen'] : k > 0.65 ? ['high', kd ? 'duur' : 'hoog', boosted ? 'Extra duur door nieuws (boven het gewone bereik)' : 'Duur: goede prijs om te verkopen'] : ['mid', kd ? 'normaal' : 'gem.', 'Gemiddelde prijs'];
     return `<tr class="${ui.sel === i ? 'sel' : ''}" data-sel-row="${i}">
-      <td><button class="rowbtn" data-sel="${i}" ${S.quick ? `title="${own ? 'Verkoop alles' : 'Koop zoveel als kan'}"` : `aria-pressed="${ui.sel === i}"`}>${icon(g.icon)}<span>${g.name}</span></button></td>
+      <td><button class="rowbtn" data-sel="${i}" aria-pressed="${ui.sel === i}">${icon(g.icon)}<span>${g.name}</span></button></td>
       <td class="num"><b>${fmt(pr)}</b><span class="pbadge ${tier[0]}" title="${tier[2]}" aria-label="${tier[2]}"><i class="meter" aria-hidden="true"></i>${boosted ? 'extra hoog' : tier[1]}</span></td>
       ${kd ? '' : `<td class="num muted small rng">${fmt(lo)} – ${fmt(hi)}</td>`}
       <td class="num">${S.avail[p][i]}</td>
       <td class="num">${own ? own.qty + ' <span class="muted small">(gekocht: ' + fmtAvg(own.avg) + ')' + '</span>' : '<span class="muted">–</span>'}</td>
     </tr>`;
   }).join('');
-  let trade = S.quick
-    ? `<div class="trade"><p class="small" style="margin:0"><b>Snelhandel staat aan.</b> Klik op een goed. Heb je het al, dan verkoop je alles. Heb je het nog niet, dan koop je zoveel als kan. Vrije plaats: ${kratten(free)}.</p></div>`
-    : `<div class="trade"><p class="muted small" style="margin:0">Kies een goed in de lijst. Dan kun je kopen of verkopen. Vrije plaats: ${kratten(free)}.</p></div>`;
-  if (ui.sel !== null && !S.quick) {
+  let trade = `<div class="trade"><p class="muted small" style="margin:0">Kies een goed in de lijst. Dan kun je kopen of verkopen. Vrije plaats: ${kratten(free)}.</p></div>`;
+  if (ui.sel !== null) {
     const g = ui.sel;
     const own = S.cargo[g] ? S.cargo[g].qty : 0;
     const maxBuy = maxBuyable(p, g);
@@ -3649,7 +3637,7 @@ function viewMarket() {
     ${kd && hasSpecial(p, 'tip') ? fryTipBox() : ''}
     ${tabServices('markt')}
     <div>
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><div class="row"><button class="btn small ${S.quick ? 'mint' : 'plain'}" data-act="quick" aria-pressed="${!!S.quick}" title="Met één klik alles verkopen of zoveel mogelijk kopen">Snelhandel: ${S.quick ? 'aan' : 'uit'}</button><button class="btn small plain" data-act="compare" aria-pressed="${!!ui.showMarketSupply}">${ui.showMarketSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div></div>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Markt van ${PLANETS[S.planet].name}</h2><button class="btn small plain" data-act="compare" aria-pressed="${!!ui.showMarketSupply}">${ui.showMarketSupply ? 'Verberg prijzen' : 'Prijzen op andere planeten'}</button></div>
     ${ui.showMarketSupply ? supplyChart() : ''}
     <div class="table-scroll"><table class="market">
       <thead><tr><th>Goed</th><th class="num">Prijs per krat</th>${kd ? '' : '<th class="num rng">Laagste – hoogste</th>'}<th class="num">Te koop</th><th class="num">In je ruim</th></tr></thead>
@@ -4312,7 +4300,6 @@ document.addEventListener('click', (ev) => {
   if (d.tab) { ui.tab = d.tab; render(); $('#tab-' + d.tab).focus(); return; }
   if (d.planet !== undefined) { selectPlanet(+d.planet); return; }
   if (d.sel !== undefined || d.selRow !== undefined) {
-    if (S.quick) { quickTrade(+(d.sel !== undefined ? d.sel : d.selRow)); return; }
     ui.sel = +(d.sel !== undefined ? d.sel : d.selRow); render();
     const tr = $('.trade');
     if (tr && getComputedStyle(tr).position !== 'sticky') tr.scrollIntoView({ block: 'nearest' });
@@ -4351,7 +4338,6 @@ document.addEventListener('click', (ev) => {
     return;
   }
   if (d.act === 'finish') return finishPlay();
-  if (d.act === 'quick') { S.quick = !S.quick; ui.sel = null; save(); render(); return; }
   if (d.act === 'compare') {
     ui.showMarketSupply = !ui.showMarketSupply; ui.chart = 'prijs'; render();
     if (ui.showMarketSupply) { const sc = $('#supply-chart'); if (sc) sc.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
@@ -5632,18 +5618,6 @@ async function kadetTest(errors) {
     const logText = textOf('#view details.report-log');
     c.reportLog = logText.includes('Concurrentie: Test Trading was hier eerst') && logText.includes('Meevaller: Je vond een kist.');
     Object.assign(rep0, keepRep); ui.tab = 'markt'; render();
-    // Snelhandel: één klik koopt zoveel als kan, de volgende klik verkoopt alles.
-    const qg = GOODS.findIndex((_, i) => !S.cargo[i] && maxBuyable(S.planet, i) > 0);
-    const qn = maxBuyable(S.planet, qg);
-    const qCash = S.cash;
-    $('#view [data-act="quick"]').click();
-    const qPanel = !$('#view #qty');
-    $('#view [data-sel="' + qg + '"]').click();
-    const qBought = S.cargo[qg] && S.cargo[qg].qty === qn;
-    $('#view [data-sel="' + qg + '"]').click();
-    c.quick = S.quick === true && qPanel && qBought && !S.cargo[qg] && S.cash === qCash;
-    $('#view [data-act="quick"]').click();
-    c.quickOff = !S.quick;
     const paid = lastReport && lastReport.lines.filter((l) => /Loon bemanning|Brandstof/.test(l[0])).reduce((a, l) => a + l[1], 0);
     c.trip = S.planet === 1 && !lastReport.stayed && /Loon bemanning/.test(t1) && /Brandstof/.test(t1) && !/heffing|Belasting/i.test(t1) && paid === -(wageDue + fuelCost);
     // Nooit een staking, ook niet na veel reizen.
