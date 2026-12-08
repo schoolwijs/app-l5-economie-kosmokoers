@@ -4160,8 +4160,9 @@ function reportLogBox() {
     const title = r.stayed ? 'Week ' + r.week + ': gebleven op ' + PLANETS[r.from].name : 'Week ' + r.week + ': ' + PLANETS[r.from].name + ' → ' + PLANETS[r.to].name;
     const sum = (r.lines || []).filter(([, v]) => v !== null).reduce((a, [, v]) => a + v, 0);
     const rows = (r.lines || []).map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+ ' : '− '}${fmt(Math.abs(v))}</span></li>`).join('');
-    const notes = (r.notes || []).map((n) => `<p class="small" style="margin:.25rem 0 0">${n}</p>`).join('');
-    return `<details class="report-log"${idx === 0 ? ' open' : ''}><summary><span>${title}</span><span class="${sum >= 0 ? 'good' : 'bad'}">${sum >= 0 ? '+ ' : '− '}${fmt(Math.abs(sum))}</span></summary>${notes}<ul class="lines" style="margin-top:.35rem">${rows}</ul></details>`;
+    const news = tripNewsHTML(r.news);
+    const rivals = rivalNewsHTML(r.rivals, r.aiNews);
+    return `<details class="report-log"${idx === 0 ? ' open' : ''}><summary><span>${title}</span><span class="${sum >= 0 ? 'good' : 'bad'}">${sum >= 0 ? '+ ' : '− '}${fmt(Math.abs(sum))}</span></summary>${news ? `<div style="margin-top:.35rem">${news}</div>` : ''}${rows ? `<ul class="lines" style="margin-top:.35rem">${rows}</ul>` : ''}${rivals ? `<div style="margin-top:.35rem">${rivals}</div>` : ''}</details>`;
   }).join('');
   return `<div class="box"><h3>Vorige reisverslagen</h3>${items}</div>`;
 }
@@ -4630,16 +4631,25 @@ function showShipChoice(choice, saved) {
   };
 }
 
+// Wat er onderweg gebeurde, zoals bij aankomst en in het reisverslag.
+function tripNewsHTML(items) {
+  const insText = (n) => (n.insured ? (n.loss ? 'Je verzekering betaalt alle schade (' + fmt(n.paid) + ').' : '') : (n.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : ''));
+  return (items || []).map((n) => (n.tone === 'good' ? `<div class="feedback"><b>Meevaller:</b> ${n.text}</div>`
+    : `<div class="feedback ${n.tone === 'bad' ? 'no' : 'info'}"><b>Onderweg:</b> ${n.text}${n.tone === 'bad' ? ' ' + insText(n) : ''}</div>`)).join('');
+}
+
+// Wat de concurrenten deden, zoals bij aankomst en in het reisverslag.
+function rivalNewsHTML(rivals, aiNews) {
+  return ((rivals || []).length ? `<p class="small" style="margin:0"><b>Concurrentie:</b> ${rivals.slice(0, 3).join(' ')}</p>` : '')
+    + (aiNews ? `<p class="small" style="margin:.3rem 0 0"><b>Nieuws over de concurrenten:</b> ${aiNews}</p>` : '');
+}
+
 function showArrival(r) {
   const lines = r.lines.map(([t, v]) => v === null ? `<li class="note">${t}</li>` : `<li><span>${t}</span><span class="${v >= 0 ? 'good' : 'bad'}">${v >= 0 ? '+' : '−'} ${fmt(Math.abs(v))}</span></li>`).join('');
   // Wat er onderweg gebeurde: Kapitein kan meer dan één gebeurtenis hebben (r.news), Kadet hoogstens één.
   const rawItems = r.news || [r.good && { tone: 'good', text: r.good }, r.incident && { ...r.incident, tone: 'bad' }].filter(Boolean);
-  const items = rawItems.filter((n) => !n.declined);
-  const insText = (n) => (n.insured ? (n.loss ? 'Je verzekering betaalt alle schade (' + fmt(n.paid) + ').' : '') : (n.loss ? 'Je was niet verzekerd. Je draagt de schade zelf.' : ''));
-  const news = items.map((n) => (n.tone === 'good' ? `<div class="feedback"><b>Meevaller:</b> ${n.text}</div>`
-    : `<div class="feedback ${n.tone === 'bad' ? 'no' : 'info'}"><b>Onderweg:</b> ${n.text}${n.tone === 'bad' ? ' ' + insText(n) : ''}</div>`)).join('');
-  const rivals = (r.rivals.length ? `<p class="small" style="margin:0"><b>Concurrentie:</b> ${r.rivals.slice(0, 3).join(' ')}</p>` : '')
-    + (r.aiNews ? `<p class="small" style="margin:.3rem 0 0"><b>Nieuws over de concurrenten:</b> ${r.aiNews}</p>` : '');
+  const news = tripNewsHTML(rawItems.filter((n) => !n.declined));
+  const rivals = rivalNewsHTML(r.rivals, r.aiNews);
   openDialog(`<div class="kicker">Week ${r.week} is voorbij</div>
     <h2 id="dlg-title">${r.stayed ? 'Je bleef op ' + PLANETS[r.from].name : 'Aangekomen op ' + PLANETS[r.to].name}</h2>
     ${news}
@@ -5588,6 +5598,14 @@ async function kadetTest(errors) {
     lastReport = null; depart(1);
     await new Promise((r) => setTimeout(r, 30)); closeDialog();
     const t1 = lineText();
+    // Het reisverslag in Stand toont ook wat de concurrenten deden en wat er onderweg gebeurde.
+    const rep0 = S.reports[S.reports.length - 1];
+    const keepRep = { rivals: rep0.rivals, news: rep0.news };
+    rep0.rivals = ['Test Trading was hier eerst en kocht 3 kratten.']; rep0.news = [{ tone: 'good', text: 'Je vond een kist.' }];
+    ui.tab = 'stand'; render();
+    const logText = textOf('#view details.report-log');
+    c.reportLog = logText.includes('Concurrentie: Test Trading was hier eerst') && logText.includes('Meevaller: Je vond een kist.');
+    Object.assign(rep0, keepRep); ui.tab = 'markt'; render();
     const paid = lastReport && lastReport.lines.filter((l) => /Loon bemanning|Brandstof/.test(l[0])).reduce((a, l) => a + l[1], 0);
     c.trip = S.planet === 1 && !lastReport.stayed && /Loon bemanning/.test(t1) && /Brandstof/.test(t1) && !/heffing|Belasting/i.test(t1) && paid === -(wageDue + fuelCost);
     // Nooit een staking, ook niet na veel reizen.
