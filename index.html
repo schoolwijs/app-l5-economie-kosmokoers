@@ -2829,13 +2829,17 @@ function endWeek(dest, report, myTime) {
   computeAvail(adsMult);
 
   // Concurrenten komen aan. Wie sneller op jouw planeet is, handelt voor jou.
+  // aiMoves: waar elke concurrent vandaan kwam en hoe lang hij vloog, voor de animatie op de kaart.
+  const aiMoves = [];
   for (const ai of S.ais) {
     const prev = ai.planet;
     ai.planet = ai.dest;
     const t = dist(prev, ai.planet) / aiSpeed(ai);
     // Wie even snel is: een muntworp beslist wie eerst handelt (zoals in het origineel).
-    if (!report.stayed && ai.planet === dest && (t > myTime || (t === myTime && rand() < 0.5))) S.late.push({ i: ai.i });
+    const late = !report.stayed && ai.planet === dest && (t > myTime || (t === myTime && rand() < 0.5));
+    if (late) S.late.push({ i: ai.i });
     else aiTurn(ai, report);
+    aiMoves.push({ from: prev, t, late, here: !report.stayed && ai.planet === dest });
   }
   aiNews(report);
 
@@ -2908,7 +2912,7 @@ function endWeek(dest, report, myTime) {
   render();
   // Na de reis kom je op de Markt uit: daar handel je meteen verder.
   // Pas na de animatie wisselen, want die tekent het schip op de kaart bij Reizen.
-  animateTrip(from, S.planet, () => { ui.tab = 'markt'; render(); showArrival(report); });
+  animateTrip(from, S.planet, () => { ui.tab = 'markt'; render(); showArrival(report); }, aiMoves, myTime);
 }
 
 // Beurs zoals in het origineel (ECONOMY). Een worp van 1 tot 95 beslist:
@@ -3325,12 +3329,9 @@ function renderMap() {
     </g>`;
   });
   let ais = '';
-  const counts = {};
-  S.ais.forEach((ai) => {
-    const pl = PLANETS[ai.planet];
-    const k = counts[ai.planet] = (counts[ai.planet] || 0) + 1;
-    const ang = (k * 50 + 210) * Math.PI / 180;
-    ais += `<circle cx="${(pl.x + Math.cos(ang) * (pl.r + 2.4)).toFixed(2)}" cy="${(pl.y + Math.sin(ang) * (pl.r + 2.4)).toFixed(2)}" r=".95" fill="${COMPANIES[ai.i].color}" stroke="#1c1a2e" stroke-width=".3"><title>${COMPANIES[ai.i].name}</title></circle>`;
+  const dots = aiDots(S.ais.map((ai) => ai.planet));
+  S.ais.forEach((ai, n) => {
+    ais += `<circle data-ai="${n}" cx="${dots[n].x.toFixed(2)}" cy="${dots[n].y.toFixed(2)}" r=".95" fill="${COMPANIES[ai.i].color}" stroke="#1c1a2e" stroke-width=".3"><title>${COMPANIES[ai.i].name}</title></circle>`;
   });
   const me = PLANETS[cur];
   $('#map').innerHTML = `<svg viewBox="0 0 100 64" preserveAspectRatio="xMidYMid meet">
@@ -3342,15 +3343,45 @@ function renderMap() {
   </svg>`;
 }
 
+// Waar de bolletjes van de concurrenten rond hun planeet staan (planets[n] = planeet van S.ais[n]).
+function aiDots(planets) {
+  const counts = {};
+  return planets.map((p) => {
+    const pl = PLANETS[p];
+    const k = counts[p] = (counts[p] || 0) + 1;
+    const ang = (k * 50 + 210) * Math.PI / 180;
+    return { x: pl.x + Math.cos(ang) * (pl.r + 2.4), y: pl.y + Math.sin(ang) * (pl.r + 2.4) };
+  });
+}
+
+// Hoe lang een concurrent vliegt, als deel van jouw reis (1 = even lang als jij).
+// Wie op jouw planeet eerst handelt, landt voor jou. Wie later komt, landt na jou.
+function aiFlightShare(m, myTime) {
+  let f = myTime > 0 ? m.t / myTime : 1;
+  f = clamp(f, 0.5, 1.5);
+  if (m.here && m.late) f = Math.max(f, 1.15);
+  else if (m.here) f = Math.min(f, 0.85);
+  return f;
+}
+
 let flying = false;
-function animateTrip(from, to, done) {
+function animateTrip(from, to, done, aiMoves = [], myTime = 0) {
   const reduce = (sw && sw.context && sw.context.preferences && sw.context.preferences.reducedMotion) || matchMedia('(prefers-reduced-motion: reduce)').matches || SELFTEST;
   const g = $('#myship');
-  if (reduce || from === to || !g) return done();
+  const moving = aiMoves.map((m, n) => ({ ...m, n, el: $('#map circle[data-ai="' + n + '"]') })).filter((m) => m.from !== S.ais[m.n].planet && m.el);
+  if (reduce || !g || (from === to && !moving.length)) return done();
   flying = true;
   document.body.classList.add('flying');
   const a = PLANETS[from], b = PLANETS[to];
   const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  // De concurrenten vliegen mee: van hun vorige planeet naar hun nieuwe plaats op de kaart.
+  const start = aiDots(aiMoves.map((m) => m.from)), end = aiDots(S.ais.map((ai) => ai.planet));
+  const D = 900;
+  moving.forEach((m) => { m.d = D * aiFlightShare(m, myTime); m.a = start[m.n]; m.b = end[m.n]; });
+  const total = Math.max(from === to ? 0 : D, ...moving.map((m) => m.d));
+  const ease = (k) => (k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
+  const place = (el, p, q, k) => { const e = ease(k); el.setAttribute('cx', (p.x + (q.x - p.x) * e).toFixed(2)); el.setAttribute('cy', (p.y + (q.y - p.y) * e).toFixed(2)); };
+  moving.forEach((m) => place(m.el, m.a, m.b, 0));
   const t0 = performance.now();
   const finish = () => {
     flying = false;
@@ -3359,10 +3390,13 @@ function animateTrip(from, to, done) {
     done();
   };
   const step = (t) => {
-    const k = Math.min(1, (t - t0) / 900);
-    const e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-    g.innerHTML = shipShape(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, '#fbf8f1', ang, 1.4);
-    if (k < 1) requestAnimationFrame(step); else finish();
+    const el = t - t0;
+    if (from !== to) {
+      const e = ease(Math.min(1, el / D));
+      g.innerHTML = shipShape(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, '#fbf8f1', ang, 1.4);
+    }
+    moving.forEach((m) => place(m.el, m.a, m.b, Math.min(1, el / m.d)));
+    if (el < total) requestAnimationFrame(step); else finish();
   };
   requestAnimationFrame(step);
 }
@@ -6794,9 +6828,14 @@ async function selfTest() {
   const answered = S.q.asked === 1;
   closeDialog();
   const hud = $('#hud').textContent + ' ' + $('#side').textContent;
-  ui.tab = 'reizen'; render(); const mapOk = document.querySelectorAll('#map [data-planet]').length === PLANETS.length; ui.tab = 'markt'; render();
-  const hudOk = ['Week', 'Geld', 'Nettowaarde', 'Brandstof', 'Laadruim', 'Loon', 'Verzekering'].every((w) => hud.includes(w)) && mapOk && !!$('#view table');
-  steps.push({ step: 'hud', passed: hudOk && answered, detail: 'week, geld, nettowaarde, laadruim, brandstof, loon, verzekering en markt staan op het scherm, kaart bij Reizen: ' + mapOk + '; weekvraag beantwoord: ' + answered });
+  ui.tab = 'reizen'; render(); const mapOk = document.querySelectorAll('#map [data-planet]').length === PLANETS.length;
+  // De bolletjes van de concurrenten staan waar aiDots ze zet (de reisanimatie eindigt daar), en wie eerst was landt voor jou.
+  const dotPos = aiDots(S.ais.map((ai) => ai.planet));
+  const dotsOk = S.ais.every((ai, n) => { const c = $('#map circle[data-ai="' + n + '"]'); return c && +c.getAttribute('cx') === +dotPos[n].x.toFixed(2); })
+    && aiFlightShare({ t: 2, here: true, late: false }, 1) < 1 && aiFlightShare({ t: 0.5, here: true, late: true }, 1) > 1 && aiFlightShare({ t: 1, here: false, late: false }, 1) === 1;
+  ui.tab = 'markt'; render();
+  const hudOk = ['Week', 'Geld', 'Nettowaarde', 'Brandstof', 'Laadruim', 'Loon', 'Verzekering'].every((w) => hud.includes(w)) && mapOk && dotsOk && !!$('#view table');
+  steps.push({ step: 'hud', passed: hudOk && answered, detail: 'week, geld, nettowaarde, laadruim, brandstof, loon, verzekering en markt staan op het scherm, kaart bij Reizen: ' + mapOk + ', concurrenten op de kaart: ' + dotsOk + '; weekvraag beantwoord: ' + answered });
   // Prijzen op andere planeten, voor vertrek.
   ui.tab = 'reizen'; ui.showSupply = true; ui.chart = 'prijs'; render();
   const cells = [...document.querySelectorAll('#view table.supply tbody tr:not(.fuelrow)')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
