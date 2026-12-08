@@ -2906,7 +2906,9 @@ function endWeek(dest, report, myTime) {
   if (sw) { try { sw.progress(Math.min(S.week - 1, S.weeks), S.weeks); } catch (e) { console.warn(e); } }
   save();
   render();
-  animateTrip(from, S.planet, () => showArrival(report));
+  // Na de reis kom je op de Markt uit: daar handel je meteen verder.
+  // Pas na de animatie wisselen, want die tekent het schip op de kaart bij Reizen.
+  animateTrip(from, S.planet, () => { ui.tab = 'markt'; render(); showArrival(report); });
 }
 
 // Beurs zoals in het origineel (ECONOMY). Een worp van 1 tot 95 beslist:
@@ -6760,9 +6762,10 @@ async function selfTest() {
   const from = S.planet;
   let dest = 1, best = -1;
   for (let d = 1; d < PLANETS.length; d++) if (price(d, g) > best) { best = price(d, g); dest = d; }
+  ui.tab = 'reizen'; render();
   depart(dest);
   await new Promise((r) => setTimeout(r, 50));
-  steps.push({ step: 'move', passed: S.planet !== from && S.week === 2, detail: 'schip vloog van ' + PLANETS[from].name + ' naar ' + PLANETS[S.planet].name + ', nu week ' + S.week });
+  steps.push({ step: 'move', passed: S.planet !== from && S.week === 2 && ui.tab === 'markt', detail: 'schip vloog van ' + PLANETS[from].name + ' naar ' + PLANETS[S.planet].name + ', nu week ' + S.week + ', tab na aankomst: ' + ui.tab });
   closeDialog();
   const before = S.cash;
   const had = S.cargo[g] ? S.cargo[g].qty : 0;
