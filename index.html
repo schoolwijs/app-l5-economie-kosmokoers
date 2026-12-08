@@ -3356,14 +3356,17 @@ function aiDots(planets) {
 
 // Hoe lang een concurrent vliegt, als deel van jouw reis (1 = even lang als jij).
 // Wie op jouw planeet eerst handelt, landt voor jou. Wie later komt, landt na jou.
+// Hoogstens 1,2 keer jouw reis, zodat je niet lang op een late concurrent wacht.
 function aiFlightShare(m, myTime) {
   let f = myTime > 0 ? m.t / myTime : 1;
-  f = clamp(f, 0.5, 1.5);
+  f = clamp(f, 0.5, 1.2);
   if (m.here && m.late) f = Math.max(f, 1.15);
   else if (m.here) f = Math.min(f, 0.85);
   return f;
 }
 
+// Jouw schip vliegt 3 seconden. Een concurrent die na jou aankomt, landt hoogstens 0,6 seconden later.
+const FLIGHT_MS = 3000;
 let flying = false;
 function animateTrip(from, to, done, aiMoves = [], myTime = 0) {
   const reduce = (sw && sw.context && sw.context.preferences && sw.context.preferences.reducedMotion) || matchMedia('(prefers-reduced-motion: reduce)').matches || SELFTEST;
@@ -3376,7 +3379,7 @@ function animateTrip(from, to, done, aiMoves = [], myTime = 0) {
   const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
   // De concurrenten vliegen mee: van hun vorige planeet naar hun nieuwe plaats op de kaart.
   const start = aiDots(aiMoves.map((m) => m.from)), end = aiDots(S.ais.map((ai) => ai.planet));
-  const D = 900;
+  const D = FLIGHT_MS;
   moving.forEach((m) => { m.d = D * aiFlightShare(m, myTime); m.a = start[m.n]; m.b = end[m.n]; });
   const total = Math.max(from === to ? 0 : D, ...moving.map((m) => m.d));
   const ease = (k) => (k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
