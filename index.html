@@ -907,7 +907,7 @@ function newGame(weeks, level, seed, mode = 'kapitein', model = STD_TYPE) {
   rollFuelDeal(); rollMotorDeal(); rollSpecial();
   S.startNW = netWorth();
   S.hist.push(snapshot());
-  ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.qty = 1; ui.showSupply = false; ui.showMarketSupply = false;
+  ui.dest = null; ui.sel = null; ui.tab = 'markt'; ui.showSupply = false; ui.showMarketSupply = false;
 }
 
 function rollNoise() {
@@ -3603,30 +3603,31 @@ function viewMarket() {
     const g = ui.sel;
     const own = S.cargo[g] ? S.cargo[g].qty : 0;
     const maxBuy = maxBuyable(p, g);
-    const q = Math.max(1, ui.qty);
-    const bq = quote(p, g, q, 1);
-    const sellN = Math.min(q, own);
-    const sq = own ? sellQuote(g, sellN) : null;
-    const gain = sq ? sq.total - S.cargo[g].avg * sellN : 0;
-    const buyReason = q <= maxBuy ? '' : buyBlockReason(p, g, q, free);
+    // Elke knop koopt of verkoopt meteen. Rood = verkopen, groen = kopen.
+    const sellBtn = (key, n, label) => {
+      const ok = own > 0 && n > 0 && n <= own;
+      return `<button class="btn small tomato" data-trade="${key}" ${ok ? `title="Verkoop ${kratten(n)} voor ${fmt(sellQuote(g, n).total)}"` : 'disabled'}>${label}</button>`;
+    };
+    const buyBtn = (key, n, label) => {
+      const ok = n > 0 && n <= maxBuy;
+      return `<button class="btn small mint" data-trade="${key}" ${ok ? `title="Koop ${kratten(n)} voor ${fmt(quote(p, g, n, 1).total)}"` : `disabled title="${buyBlockReason(p, g, Math.max(1, n), free)}"`}>${label}</button>`;
+    };
+    const sqAll = own ? sellQuote(g, own) : null;
+    const gain = sqAll ? sqAll.total - S.cargo[g].avg * own : 0;
+    const info = sqAll
+      ? `<span class="${sqAll.refundQty === own ? '' : gain >= 0 ? 'good' : 'bad'}">${sqAll.refundQty === own ? 'Je brengt terug wat je net kocht: je krijgt je geld terug.' : `Verkoop je alles, dan krijg je ${fmt(sqAll.total)}: ${gain >= 0 ? 'winst' : 'verlies'} ${fmt(Math.abs(gain))}.`}</span>`
+      : maxBuy ? `Je kunt hier tot ${kratten(maxBuy)} kopen.` : `<span class="muted">${buyBlockReason(p, g, 1, free)}.</span>`;
     trade = `<div class="trade" aria-label="Kopen en verkopen">
       <div class="head"><b>${icon(GOODS[g].icon)} ${GOODS[g].name} · ${fmt(price(p, g))} per krat</b><span class="muted small">Vrije plaats: ${kratten(free)} · In je ruim: ${own}</span></div>
-      <div class="row">
-        <label for="qty" class="small">Kratten</label>
-        <button class="btn small plain" data-qty="-10" aria-label="10 kratten minder">−10</button>
-        <button class="btn small plain" data-qty="-1" aria-label="1 krat minder">−1</button>
-        <input id="qty" type="number" min="1" max="999" value="${q}" inputmode="numeric">
-        <button class="btn small plain" data-qty="1" aria-label="1 krat meer">+1</button>
-        <button class="btn small plain" data-qty="10" aria-label="10 kratten meer">+10</button>
-        <button class="btn small plain" data-qtyset="${Math.max(1, maxBuy)}" ${maxBuy ? '' : 'disabled'}>Max kopen (${maxBuy})</button>
-        ${own ? `<button class="btn small plain" data-qtyset="${own}">Alles in ruim (${own})</button>` : ''}
+      <div class="row trade-btns">
+        ${sellBtn('sell-max', own, `Max verkopen (${own})`)}
+        ${sellBtn('sell-10', 10, 'Verkoop 10')}
+        ${sellBtn('sell-1', 1, 'Verkoop 1')}
+        ${buyBtn('buy-1', 1, 'Koop 1')}
+        ${buyBtn('buy-10', 10, 'Koop 10')}
+        ${buyBtn('buy-max', maxBuy, `Max kopen (${maxBuy})`)}
       </div>
-      <div class="row">
-        <button class="btn mint" data-buy="${g}" ${q <= maxBuy ? '' : 'disabled'}>Koop ${q} voor ${fmt(bq.total)}</button>
-        <button class="btn tomato" data-sell="${g}" ${own ? '' : 'disabled'}>Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}</button>
-        <span id="trade-why" class="small muted">${buyReason}</span>
-        <span id="trade-gain" class="small ${sq ? (gain >= 0 ? 'good' : 'bad') : ''}">${sq ? (sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))) : ''}</span>
-      </div>
+      <p id="trade-info" class="small" style="margin:0">${info}</p>
       ${kadet() ? '' : storeRow(g)}
       <p class="muted small hint" style="margin:0">${kadet() ? 'De prijs per krat blijft deze week gelijk, hoeveel je ook koopt of verkoopt. Je betaalt: prijs × aantal kratten.' : 'Koop je veel, dan stijgt de prijs per krat. Verkoop je veel, dan daalt de prijs.'}</p>
     </div>`;
@@ -3648,13 +3649,13 @@ function viewMarket() {
     ${trade}`;
 }
 
-// Opslag (Kapitein): bij het gekozen goed zet je het aantal kratten uit het vak Kratten in je opslag of haal je het eruit.
+// Opslag (Kapitein): bij het gekozen goed zet je al je kratten in je opslag of haal je ze eruit (zoveel als past).
 function storeRow(g) {
   const p = S.planet, own = S.cargo[g] ? S.cargo[g].qty : 0, kept = storeAt(p)[g] ? storeAt(p)[g].qty : 0;
   if (!own && !kept) return '';
   return `<div class="row"><span class="small">In je opslag: <b>${kept}</b></span>
-    <button class="btn small plain" data-store="${g}" ${own && storeUsed(p) < storeCap() ? '' : 'disabled'}>Zet in opslag</button>
-    <button class="btn small plain" data-take="${g}" ${kept && cargoUsed() < ship().cargo ? '' : 'disabled'}>Haal uit opslag</button></div>`;
+    <button class="btn small plain" data-store="${g}" ${own && storeUsed(p) < storeCap() ? '' : 'disabled'}>Zet alles in opslag</button>
+    <button class="btn small plain" data-take="${g}" ${kept && cargoUsed() < ship().cargo ? '' : 'disabled'}>Haal alles uit opslag</button></div>`;
 }
 function storeBox() {
   const p = S.planet;
@@ -4284,7 +4285,7 @@ function render() {
 }
 function keyOf(el) {
   if (el.id) return '#' + el.id;
-  for (const a of ['data-sel', 'data-buy', 'data-sell', 'data-store', 'data-take', 'data-qty', 'data-qtyset', 'data-act', 'data-go', 'data-bank', 'data-fuel', 'data-shares', 'data-ship', 'data-bankset', 'data-shareset', 'data-chart']) {
+  for (const a of ['data-sel', 'data-trade', 'data-store', 'data-take', 'data-act', 'data-go', 'data-bank', 'data-fuel', 'data-shares', 'data-ship', 'data-bankset', 'data-shareset', 'data-chart']) {
     if (el.hasAttribute(a)) return `[${a}="${el.getAttribute(a)}"]`;
   }
   if (el.hasAttribute('data-ads')) return `[data-ads="${el.dataset.ads}"][data-amount="${el.dataset.amount}"]`;
@@ -4305,12 +4306,9 @@ document.addEventListener('click', (ev) => {
     if (tr && getComputedStyle(tr).position !== 'sticky') tr.scrollIntoView({ block: 'nearest' });
     return;
   }
-  if (d.qty) { ui.qty = clamp(ui.qty + +d.qty, 1, 999); render(); return; }
-  if (d.qtyset) { ui.qty = clamp(+d.qtyset, 1, 999); render(); return; }
-  if (d.buy !== undefined) { buy(+d.buy, ui.qty); return; }
-  if (d.sell !== undefined) { sell(+d.sell, Math.min(ui.qty, S.cargo[+d.sell] ? S.cargo[+d.sell].qty : 0)); return; }
-  if (d.store !== undefined) { storeGoods(+d.store, ui.qty); return; }
-  if (d.take !== undefined) { takeGoods(+d.take, ui.qty); return; }
+  if (d.trade && ui.sel !== null) { tradeSel(d.trade); return; }
+  if (d.store !== undefined) { storeGoods(+d.store, Infinity); return; }
+  if (d.take !== undefined) { takeGoods(+d.take, Infinity); return; }
   if (d.go !== undefined) { depart(+d.go); return; }
   if (d.ads) { setAds(d.ads, +d.amount); return; }
   if (d.fuel) { buyFuel(+d.fuel); return; }
@@ -4358,28 +4356,12 @@ function selectPlanet(i) {
   if (b) { b.scrollIntoView({ block: 'nearest' }); }
 }
 
-function syncQtyUI() {
-  if (ui.sel === null) return;
-  const g = ui.sel, p = S.planet;
-  const free = ship().cargo - cargoUsed();
+// Een knop in het handelpaneel: "buy-1", "buy-10", "buy-max", "sell-1", "sell-10" of "sell-max".
+function tradeSel(key) {
+  const g = ui.sel, [side, n] = key.split('-');
   const own = S.cargo[g] ? S.cargo[g].qty : 0;
-  const maxBuy = maxBuyable(p, g);
-  const q = Math.max(1, ui.qty);
-  const bq = quote(p, g, q, 1);
-  const sellN = Math.min(q, own);
-  const sq = own ? sellQuote(g, sellN) : null;
-  const gain = sq ? sq.total - S.cargo[g].avg * sellN : 0;
-  const buyBtn = $(`[data-buy="${g}"]`);
-  if (buyBtn) { buyBtn.textContent = `Koop ${q} voor ${fmt(bq.total)}`; buyBtn.disabled = !(q <= maxBuy); }
-  const sellBtn = $(`[data-sell="${g}"]`);
-  if (sellBtn) { sellBtn.textContent = `Verkoop ${own ? sellN : q}${sq ? ' voor ' + fmt(sq.total) : ''}`; sellBtn.disabled = !own; }
-  const whyEl = $('#trade-why');
-  if (whyEl) whyEl.textContent = q <= maxBuy ? '' : buyBlockReason(p, g, q, free);
-  const gainEl = $('#trade-gain');
-  if (gainEl) {
-    gainEl.className = 'small ' + (sq ? (gain >= 0 ? 'good' : 'bad') : '');
-    gainEl.textContent = sq ? (sq.refundQty === sellN ? 'Terugbrengen: je krijgt je geld terug' : (gain >= 0 ? 'Winst ' : 'Verlies ') + fmt(Math.abs(gain))) : '';
-  }
+  if (side === 'buy') buy(g, n === 'max' ? maxBuyable(S.planet, g) : +n);
+  else sell(g, n === 'max' ? own : Math.min(+n, own));
 }
 
 function syncSharesUI() {
@@ -4421,11 +4403,6 @@ document.addEventListener('input', (ev) => {
     document.querySelectorAll('[data-paxrev]').forEach((el) => { el.textContent = fmt(Math.round(expectedPax(dist(S.planet, +el.dataset.paxrev)) * S.ticket * (1 - paxTax() / 100))); });
     const ts = $('#ticket-summary');
     if (ts) ts.innerHTML = ticketSummaryHTML();
-  } else if (t.id === 'qty') {
-    const raw = t.value.trim();
-    if (raw !== '' && (+raw < 1 || !Number.isFinite(+raw))) t.value = '1';
-    ui.qty = clamp(Math.floor(+t.value || 1), 1, 999);
-    syncQtyUI();
   } else if (t.id === 'bankamt') {
     ui.bankAmount = Math.max(0, Math.floor(+t.value || 0));
   } else if (t.id === 'shares') {
@@ -4437,7 +4414,6 @@ document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (!S || flying) return;
   if (t.id === 'ticket') { save(); }
-  if (t.id === 'qty') { ui.qty = clamp(Math.floor(+t.value || 1), 1, 999); t.value = ui.qty; syncQtyUI(); }
   if (t.id === 'bankamt') { ui.bankAmount = Math.max(0, Math.floor(+t.value || 0)); t.value = ui.bankAmount; }
   if (t.id === 'shares') { ui.buyShares = Math.max(1, Math.floor(+t.value || 1)); t.value = ui.buyShares; syncSharesUI(); }
 });
@@ -6841,8 +6817,8 @@ async function selfTest() {
   let g = 0;
   for (let i = 0; i < GOODS.length; i++) if (S.avail[0][i] > S.avail[0][g]) g = i;
   const cash0 = S.cash;
-  ui.sel = g; ui.qty = 10; render();
-  buy(g, 10);
+  ui.sel = g; render();
+  $('#view [data-trade="buy-10"]').click();
   const bought = S.cargo[g] && S.cargo[g].qty === 10 && S.cash < cash0;
   payCrew(); buyInsurance();
   const from = S.planet;
@@ -6855,7 +6831,10 @@ async function selfTest() {
   closeDialog();
   const before = S.cash;
   const had = S.cargo[g] ? S.cargo[g].qty : 0;
-  sell(g, had);
+  ui.sel = g; render();
+  const sellBtns = [...document.querySelectorAll('#view [data-trade]')].map((b) => b.textContent.trim());
+  const maxBefore = maxBuyable(S.planet, g);
+  $('#view [data-trade="sell-max"]').click();
   // De grafiek in Stand: W1 = na week 1, en een punt "Nu" met de verkoop van daarnet.
   ui.tab = 'stand'; render();
   const chartLbl = [...document.querySelectorAll('#view svg.chart text')].map((t) => t.textContent);
@@ -6863,7 +6842,7 @@ async function selfTest() {
   const nowPts = nowLine ? nowLine.getAttribute('points').split(' ') : [];
   const chartOk = ['Start', 'W1', 'Nu'].every((l) => chartLbl.includes(l)) && !chartLbl.includes('W2') && nowPts.length === 2 && nowPts[0] !== nowPts[1];
   ui.tab = 'markt'; render();
-  steps.push({ step: 'act', passed: !!bought && had > 0 && S.cash > before && chartOk, detail: 'kocht 10 kratten ' + GOODS[g].name + ', verkocht ' + had + ' kratten voor ' + fmt(S.cash - before) + '; grafiek: ' + chartLbl.filter((l) => !l.includes('€')).join(' ') + (nowPts.length === 2 ? ', lijn tot nu' : ', geen lijn tot nu') });
+  steps.push({ step: 'act', passed: !!bought && had > 0 && S.cash > before && !S.cargo[g] && sellBtns.join('|') === 'Max verkopen (' + had + ')|Verkoop 10|Verkoop 1|Koop 1|Koop 10|Max kopen (' + maxBefore + ')' && chartOk, detail: 'kocht 10 kratten ' + GOODS[g].name + ', verkocht ' + had + ' kratten voor ' + fmt(S.cash - before) + '; knoppen: ' + sellBtns.join(' | ') + '; grafiek: ' + chartLbl.filter((l) => !l.includes('€')).join(' ') + (nowPts.length === 2 ? ', lijn tot nu' : ', geen lijn tot nu') });
   showQuestion();
   const optBtn = $('#overlay .opt');
   if (optBtn) optBtn.click();
